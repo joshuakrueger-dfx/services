@@ -11,6 +11,14 @@ import {
   HISTORY_TITLES,
   type PasskeyBitcoinHistoryRow,
 } from './passkey-bitcoin';
+import {
+  PASSKEY_CARD,
+  PASSKEY_ICON_BUTTON,
+  PASSKEY_SECONDARY_BUTTON,
+  PASSKEY_SMALL_BUTTON,
+  PASSKEY_TEXT_BUTTON,
+  PasskeyIcon,
+} from './passkey-login-frame';
 import { getOpenPasskey, subscribeOpenPasskey } from './passkey-session';
 
 export const TX_NOT_FOUND = 'Transaction not found';
@@ -92,8 +100,6 @@ export default function PasskeyTxDetail({ txid, onBack }: { txid: string; onBack
   }
 
   const network = open?.bitcoinNetwork ?? 'mainnet';
-  const button =
-    'min-h-[44px] rounded-lg px-4 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
   const title =
     view.status === 'found'
       ? t(HISTORY_TITLES[view.row.direction])
@@ -101,34 +107,44 @@ export default function PasskeyTxDetail({ txid, onBack }: { txid: string; onBack
         ? t(TX_NOT_FOUND)
         : t('Transaction');
 
+  // A bar with Back and the title, then the amount large in the middle with its state under it, the facts as a
+  // card of rows and the explorer as the quieter action at the end.
   return (
-    <main className="mx-auto w-full max-w-[560px] pb-10 text-left text-dfxBlue-800">
-      <div className="flex items-center gap-2 pt-2">
-        <button type="button" className={`${button} -ml-2 flex items-center gap-1`} onClick={onBack}>
-          <span aria-hidden="true">←</span>
+    <main className="mx-auto w-full max-w-[520px] pb-10 text-left text-dfxBlue-800 [font-family:var(--passkey-font)]">
+      <div className="flex min-h-[52px] items-center gap-1 pt-1">
+        <button type="button" className={`${PASSKEY_TEXT_BUTTON} -ml-3`} onClick={onBack}>
+          <PasskeyIcon path="M15 6l-6 6 6 6" className="h-5 w-5" />
           {t('Back')}
         </button>
       </div>
-      <h1 ref={heading} tabIndex={-1} className="mt-2 text-2xl font-bold focus:outline-none">
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        className={`mt-1 px-1 text-xl font-bold leading-tight focus:outline-none ${view.status === 'found' ? 'text-center' : ''}`}
+      >
         {title}
       </h1>
       {view.status === 'loading' && (
-        <p role="status" className="py-5 text-dfxGray-700">
+        <p role="status" className="px-1 py-5 text-base font-medium text-dfxGray-800">
           {t('Loading transaction…')}
         </p>
       )}
       {view.status === 'error' && (
-        <div className="py-5 text-dfxRed-150">
-          <p role="alert">{t(TX_LOAD_ERROR)}</p>
-          <button type="button" className={`${button} -ml-4 underline`} onClick={() => setAttempt((n) => n + 1)}>
+        <div className="grid justify-items-start gap-3 px-1 py-5">
+          <p role="alert" className="text-base font-semibold text-dfxRedBlue-400">
+            {t(TX_LOAD_ERROR)}
+          </p>
+          <button type="button" className={PASSKEY_SMALL_BUTTON} onClick={() => setAttempt((n) => n + 1)}>
             {t('Try again')}
           </button>
         </div>
       )}
       {view.status === 'missing' && (
-        <div className="py-5">
-          <p className="text-dfxGray-700">{t(view.capped ? TX_NOT_LOADED_BODY : TX_NOT_FOUND_BODY)}</p>
-          <button type="button" className={`${button} mt-4 w-full border border-dfxGray-500`} onClick={onBack}>
+        <div className="px-1 py-5">
+          <p className="text-base font-medium leading-normal text-dfxGray-800">
+            {t(view.capped ? TX_NOT_LOADED_BODY : TX_NOT_FOUND_BODY)}
+          </p>
+          <button type="button" className={`${PASSKEY_SECONDARY_BUTTON} mt-6`} onClick={onBack}>
             {t('Back to wallet')}
           </button>
         </div>
@@ -139,7 +155,6 @@ export default function PasskeyTxDetail({ txid, onBack }: { txid: string; onBack
           network={network}
           locale={locale}
           t={t}
-          button={button}
           copied={copied}
           onCopy={(value) => void copyTxid(value)}
         />
@@ -169,7 +184,6 @@ function TxFacts({
   network,
   locale,
   t,
-  button,
   copied,
   onCopy,
 }: {
@@ -177,7 +191,6 @@ function TxFacts({
   network: Parameters<typeof bitcoinLabel>[0];
   locale: string;
   t: Translate;
-  button: string;
   copied?: string;
   onCopy: (txid: string) => void;
 }): JSX.Element {
@@ -203,48 +216,53 @@ function TxFacts({
   return (
     <>
       <p
-        className={`mt-4 text-3xl font-bold ${
-          !row.confirmed ? 'text-[#8A5A00]' : row.direction === 'incoming' ? 'text-dfxGreen-300' : ''
+        className={`mt-4 text-center text-4xl font-bold leading-tight [font-variant-numeric:tabular-nums] ${
+          !row.confirmed ? 'text-dfxYellow-700' : row.direction === 'incoming' ? 'text-dfxGreen-300' : ''
         }`}
       >
         {formatSignedBtc(row.netAmount)}
       </p>
-      <dl className="mt-6 overflow-hidden rounded-[16px] bg-dfxGray-300">
+      <dl className={`${PASSKEY_CARD} mt-7`}>
         {facts.map((fact) => (
           <div
             key={fact.label}
-            className="flex min-h-[52px] items-center justify-between gap-3 border-b border-white px-4 py-3"
+            className="mx-4 flex min-h-[52px] items-center justify-between gap-3 border-t border-dfxGray-400 py-3 first:border-t-0"
           >
-            <dt className="text-dfxGray-800">{fact.label}</dt>
-            <dd className={`text-right font-semibold ${fact.pending ? 'text-[#8A5A00]' : ''}`}>{fact.value}</dd>
+            <dt className="text-sm font-medium text-dfxGray-800">{fact.label}</dt>
+            <dd
+              className={`text-right text-sm font-semibold [font-variant-numeric:tabular-nums] ${fact.pending ? 'text-dfxYellow-700' : ''}`}
+            >
+              {fact.value}
+            </dd>
           </div>
         ))}
-        <div className="px-4 py-3">
-          <dt className="text-dfxGray-800">{t('Transaction ID')}</dt>
+        <div className="mx-4 border-t border-dfxGray-400 py-3">
+          <dt className="text-sm font-medium text-dfxGray-800">{t('Transaction ID')}</dt>
           <dd className="mt-1 flex items-start justify-between gap-2">
-            <span className="min-w-0 break-all font-mono text-sm [font-feature-settings:'calt'_0]">{row.txid}</span>
+            <span className="min-w-0 break-all pt-2.5 font-mono text-sm leading-snug [font-feature-settings:'calt'_0]">
+              {row.txid}
+            </span>
             <button
               type="button"
-              className={button}
+              className={`${PASSKEY_ICON_BUTTON} -mr-2`}
               aria-label={t('Copy transaction ID')}
               onClick={() => onCopy(row.txid)}
             >
-              ⧉
+              <PasskeyIcon path="M9 9h10v10H9zM5 15V5h10" className="h-5 w-5" />
             </button>
           </dd>
         </div>
       </dl>
-      <p role="status" className="min-h-[1.5rem] pt-2 text-sm text-dfxGray-800">
+      <p role="status" className="min-h-[1.5rem] px-1 pt-2 text-sm font-semibold text-dfxGray-800">
         {copied ? t(copied) : ''}
       </p>
       {explorer && (
-        <a
-          href={explorer}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`${button} mt-2 flex w-full items-center justify-center border border-dfxGray-500`}
-        >
+        <a href={explorer} target="_blank" rel="noopener noreferrer" className={`${PASSKEY_SECONDARY_BUTTON} mt-3`}>
           {t('View in block explorer')}
+          <PasskeyIcon
+            path="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"
+            className="h-4 w-4"
+          />
         </a>
       )}
     </>
