@@ -1050,10 +1050,15 @@ interface SparkFixture {
   // The balance wallet-api holds; null while its sync service has none yet.
   sats?: number | null;
   syncedAt?: string | null;
+  // The value of the balance as wallet-api names it (`wallet.balanceFiat`); absent, it names none.
+  fiat?: { chf: string | null; eur: string | null; usd: string | null; priceTime: string | null; stale: boolean };
   // The balance read fails.
   stateFails?: boolean;
   // How a receive answers: with the payment request, never, with a refusal that may be repeated, or a final one.
   receive?: 'ready' | 'hold' | 'retryable' | 'final';
+  // What following a ready invoice reads: wallet-api stored its payment ('paid') or it ran out unpaid ('expired');
+  // absent, it stays unpaid.
+  invoice?: 'paid' | 'expired';
   // How a send goes: it stays in preparation ('hold'), wallet-api refuses it ('retryable', 'final'), the invoice
   // already has a send on its way ('open'), or it is prepared and waits for the confirmation; after that it ends
   // with `outcome` (or stays at the signature without one).
@@ -1098,6 +1103,8 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
       });
     // A listed send was declined: wallet-api closed it, so it lists none any more.
     let declined = false;
+    // The receive wallet-api answered last, for the read that follows it.
+    let lastReceive: Record<string, unknown> = {};
     const session = {
       sessionState: { status: spark.status, attempt: 0, ...(spark.stopReason ? { error: spark.stopReason } : {}) },
       on: () => () => undefined,
@@ -1110,6 +1117,7 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
                 status: 'idle',
                 errorCode: null,
                 balanceSats: spark.sats ?? null,
+                ...(spark.fiat ? { balanceFiat: spark.fiat } : {}),
                 syncedAt: spark.syncedAt ?? null,
               },
             }),
@@ -1183,17 +1191,39 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
         if (spark.receive === 'retryable' || spark.receive === 'final') {
           return Promise.reject(refusal(spark.receive === 'retryable'));
         }
-        return Promise.resolve({
+        const bolt11 = request.method === 'bolt11';
+        lastReceive = {
           id: '5d0c7a52-7a0f-4a0e-9c53-2f1d8e3b6a11',
           method: request.method,
           amountSats: request.amountSats ?? null,
           description: request.description ?? null,
           status: 'ready',
-          paymentRequest: request.method === 'bolt11' ? invoice : address,
+          paymentRequest: bolt11 ? invoice : address,
           errorCode: null,
+          // An invoice names its expiry and is unpaid at first; a Spark address is not paid once.
+          invoiceExpiresAt: bolt11 ? '2026-12-01T11:00:00.000Z' : null,
+          paid: bolt11 ? false : null,
+          paidAt: null,
+          paymentId: null,
           createdAt: '2026-12-01T10:00:00.000Z',
           updatedAt: '2026-12-01T10:00:01.000Z',
-        });
+        };
+        return Promise.resolve(lastReceive);
+      },
+      // The package follows an unpaid invoice (GET /v1/wallet/spark/receive/:id) until it is paid or has run out.
+      followReceive: (_id: string, options: { onUpdate?: (receive: unknown) => void } = {}) => {
+        if (spark.invoice === 'paid') {
+          const paid = {
+            ...lastReceive,
+            paid: true,
+            paidAt: '2026-12-01T10:07:30.000Z',
+            paymentId: '0b7c2d1e-3a4f-4b5c-8d6e-7f8091a2b3c4',
+          };
+          options.onUpdate?.(paid);
+          return Promise.resolve({ receive: paid, outcome: 'paid' });
+        }
+        if (spark.invoice === 'expired') return Promise.resolve({ receive: lastReceive, outcome: 'expired' });
+        return new Promise(() => undefined);
       },
     };
     (window as unknown as { __dfxHandbookSpark?: unknown }).__dfxHandbookSpark = session;
@@ -1235,6 +1265,25 @@ test.describe('Passkey Spark states', () => {
     await expect(balance.getByTestId('passkey-spark-sats')).toHaveText('21000 sats');
     await expect(balance.getByRole('status')).toContainText('Updated');
     await shot(page, 'passkey-spark-home-balance.png');
+  });
+
+  const SPARK_FIAT = { chf: '15.23', eur: '16.31', usd: '19.08', priceTime: '2026-12-01T09:59:30.000Z', stale: false };
+
+  test("shows wallet-api's value of the Lightning balance in the display currency", async ({ page }) => {
+    const balance = await openSparkWallet(page, { ...SPARK_RUNNING, fiat: SPARK_FIAT });
+    await expect(balance.getByTestId('passkey-spark-fiat')).toHaveText('CHF 15.23');
+    await expect(balance.getByTestId('passkey-spark-fiat-stale')).toHaveCount(0);
+    await shot(page, 'passkey-spark-home-balance-fiat.png');
+  });
+
+  test('marks the value of the Lightning balance while not every price is current', async ({ page }) => {
+    const balance = await openSparkWallet(page, {
+      ...SPARK_RUNNING,
+      fiat: { ...SPARK_FIAT, usd: null, stale: true },
+    });
+    await expect(balance.getByTestId('passkey-spark-fiat')).toHaveText('CHF 15.23');
+    await expect(balance.getByTestId('passkey-spark-fiat-stale')).toHaveText('Not every price is current.');
+    await shot(page, 'passkey-spark-home-balance-fiat-stale.png');
   });
 
   test('says syncing until wallet-api names a Lightning balance', async ({ page }) => {
@@ -1310,7 +1359,28 @@ test.describe('Passkey Spark states', () => {
     await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
     await expect(page.getByTestId('passkey-spark-receive-request')).toHaveAttribute('aria-label', /^lnbcrt/);
     await expect(page.getByTestId('passkey-spark-receive-amount')).toHaveText('21000 sats');
+    await expect(page.getByTestId('passkey-spark-receive-expiry')).toContainText('Expires');
     await shot(page, 'passkey-spark-receive-invoice-ready.png');
+  });
+
+  test('shows the paid invoice with the time of its payment, without its QR code', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'ready', invoice: 'paid' });
+    await receive.getByLabel('Amount (sats)').fill('21000');
+    await receive.getByLabel('Description').fill('Coffee');
+    await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-paid')).toContainText('Payment received');
+    await expect(page.getByTestId('passkey-spark-receive-paid-at')).toContainText('Received');
+    await expect(page.getByTestId('passkey-spark-receive-request')).toHaveCount(0);
+    await shot(page, 'passkey-spark-receive-invoice-paid.png');
+  });
+
+  test('says that the invoice has expired, without its QR code', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'ready', invoice: 'expired' });
+    await receive.getByLabel('Amount (sats)').fill('21000');
+    await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-expired')).toContainText('This invoice has expired.');
+    await expect(page.getByTestId('passkey-spark-receive-request')).toHaveCount(0);
+    await shot(page, 'passkey-spark-receive-invoice-expired.png');
   });
 
   test('shows the refusal of an invoice with Try again', async ({ page }) => {

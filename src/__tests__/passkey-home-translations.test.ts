@@ -334,6 +334,11 @@ const sparkHomeKeys = [
   'Description',
   'Create invoice',
   'New invoice',
+  'Not every price is current.',
+  'Expires {{time}}',
+  'Payment received',
+  'Received {{time}}',
+  'This invoice has expired.',
 ];
 
 it('translates the Spark texts of the passkey wallet in German, French and Italian', () => {
@@ -347,6 +352,8 @@ it('translates the Spark texts of the passkey wallet in German, French and Itali
       if (key !== 'Lightning') expect(home[key]).not.toBe(key);
     }
     expect(home['Updated {{time}}']).toContain('{{time}}');
+    expect(home['Expires {{time}}']).toContain('{{time}}');
+    expect(home['Received {{time}}']).toContain('{{time}}');
   }
 });
 

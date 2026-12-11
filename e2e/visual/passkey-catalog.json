@@ -1646,6 +1646,18 @@
       "description": "Home with the Lightning balance of wallet-api and the time of its last sync (switch walletSpark, spark family on)"
     },
     {
+      "id": "spark-home-balance-fiat",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-balance-fiat",
+      "description": "Lightning row with wallet-api's value of the balance in the display currency under the sats"
+    },
+    {
+      "id": "spark-home-balance-fiat-stale",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-balance-fiat-stale",
+      "description": "Lightning row with the value of the balance and wallet-api's stale mark: Not every price is current."
+    },
+    {
       "id": "spark-home-syncing",
       "source": "src/components/home/wallet/passkey-spark.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-syncing",
@@ -1727,7 +1739,19 @@
       "id": "spark-receive-invoice-ready",
       "source": "src/components/home/wallet/passkey-spark-receive.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-ready",
-      "description": "The Lightning invoice of wallet-api: QR code, amount, description, Copy and New invoice"
+      "description": "The Lightning invoice of wallet-api: QR code, amount, description, its expiry, Copy and New invoice"
+    },
+    {
+      "id": "spark-receive-invoice-paid",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-paid",
+      "description": "The invoice wallet-api reports as paid: Payment received with amount, description and the time of the payment, no QR code, New invoice"
+    },
+    {
+      "id": "spark-receive-invoice-expired",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-expired",
+      "description": "The invoice that ran out unpaid: This invoice has expired., no QR code, New invoice"
     },
     {
       "id": "spark-receive-invoice-failed",

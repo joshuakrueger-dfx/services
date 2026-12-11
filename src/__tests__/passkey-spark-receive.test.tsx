@@ -7,13 +7,19 @@ jest.mock('../components/home/wallet/passkey-spark', () => ({
   usePasskeySpark: () => mockUsePasskeySpark(),
   sparkStatusText: (spark: { status: string; wallet?: { session: { status: string } } }) =>
     spark.wallet?.session.status === 'running' ? undefined : 'not running',
-  PasskeySparkBalance: () => <div data-testid="spark-balance" />,
+  PasskeySparkBalance: (props: { currency: string }) => (
+    <div data-testid="spark-balance" data-currency={props.currency} />
+  ),
 }));
 jest.mock('../components/home/wallet/passkey-host', () => ({
   PASSKEY_GENERIC_ERROR: 'Something went wrong. Please try again.',
 }));
 jest.mock('../contexts/settings.context', () => ({
-  useSettingsContext: () => ({ locale: 'en-US', translate: (_namespace: string, text: string) => text }),
+  useSettingsContext: () => ({
+    locale: 'en-US',
+    translate: (_namespace: string, text: string, values?: Record<string, string>) =>
+      text.replace(/{{(\w+)}}/g, (_match, key: string) => String(values?.[key])),
+  }),
 }));
 jest.mock('../hooks/clipboard.hook', () => ({
   useClipboard: () => ({ copy: (text?: string) => mockCopy(text), isCopying: mockIsCopying }),
@@ -39,6 +45,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { PasskeySpark } from '../components/home/wallet/passkey-spark';
 import PasskeySparkReceive, {
   invoiceAmount,
+  SPARK_RECEIVE_EXPIRED,
+  SPARK_RECEIVE_PAID,
   SPARK_RECEIVE_TEXTS,
 } from '../components/home/wallet/passkey-spark-receive';
 
@@ -58,12 +66,28 @@ function spark(receiving: Receiving = { status: 'idle' }, status = 'running'): P
   };
 }
 
-function ready(method: 'bolt11' | 'sparkAddress', patch: Record<string, unknown> = {}): Receiving {
+const EXPIRES_AT = '2026-12-01T11:00:00.000Z';
+const PAID_AT = '2026-12-01T10:07:30.000Z';
+const at = (iso: string): string => new Date(iso).toLocaleString('en-US');
+
+// A receive wallet-api answered, as the package reports it while it follows it: an invoice is unpaid (`paid` false)
+// with its expiry until wallet-api stored its payment; a Spark address is not paid once (`paid` null).
+function ready(
+  method: 'bolt11' | 'sparkAddress',
+  patch: Record<string, unknown> = {},
+  followed: Record<string, unknown> = {},
+): Receiving {
   const paymentRequest = method === 'bolt11' ? INVOICE : SPARK_ADDRESS;
   return {
     status: 'ready',
     request: { method },
     paymentRequest,
+    paid: method === 'bolt11' ? false : null,
+    paidAt: null,
+    paymentId: null,
+    invoiceExpiresAt: method === 'bolt11' ? EXPIRES_AT : null,
+    expired: false,
+    ...followed,
     receive: {
       id: 'r1',
       method,
@@ -81,7 +105,7 @@ function ready(method: 'bolt11' | 'sparkAddress', patch: Record<string, unknown>
 
 function show(state: PasskeySpark | undefined) {
   mockUsePasskeySpark.mockReturnValue(state);
-  return render(<PasskeySparkReceive />);
+  return render(<PasskeySparkReceive currency="EUR" />);
 }
 
 function pill(name: string): HTMLElement {
@@ -217,6 +241,89 @@ describe('PasskeySparkReceive', () => {
     expect(screen.queryByTestId('passkey-spark-receive-amount')).not.toBeInTheDocument();
   });
 
+  it("shows when the invoice expires, as wallet-api's answer names it", () => {
+    show(spark(ready('bolt11')));
+
+    expect(screen.getByTestId('passkey-spark-receive-expiry')).toHaveTextContent(`Expires ${at(EXPIRES_AT)}`);
+    expect(screen.getByTestId('passkey-spark-receive-ready')).toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-paid')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-expired')).not.toBeInTheDocument();
+  });
+
+  it('shows no expiry while wallet-api names none', () => {
+    show(spark(ready('bolt11', {}, { invoiceExpiresAt: null })));
+
+    expect(screen.getByTestId('qr')).toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-expiry')).not.toBeInTheDocument();
+  });
+
+  it('shows the paid invoice with the time of its payment and no longer offers the invoice', () => {
+    show(
+      spark(
+        ready(
+          'bolt11',
+          { amountSats: 1000, description: 'Coffee' },
+          { paid: true, paidAt: PAID_AT, paymentId: 'payment-1' },
+        ),
+      ),
+    );
+
+    const paid = screen.getByTestId('passkey-spark-receive-paid');
+    expect(paid).toHaveTextContent(SPARK_RECEIVE_PAID);
+    expect(screen.getByRole('status')).toHaveTextContent(SPARK_RECEIVE_PAID);
+    expect(screen.getByTestId('passkey-spark-receive-paid-at')).toHaveTextContent(`Received ${at(PAID_AT)}`);
+    expect(screen.getByTestId('passkey-spark-receive-amount')).toHaveTextContent('1000 sats');
+    expect(paid).toHaveTextContent('Coffee');
+    // A paid invoice is not offered again: no QR code, no text of it, nothing to copy or share, no expiry.
+    expect(screen.queryByTestId('qr')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-request')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-ready')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-expiry')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy invoice' })).not.toBeInTheDocument();
+    expect(paid).not.toHaveTextContent(INVOICE.slice(0, 16));
+
+    fireEvent.click(screen.getByRole('button', { name: 'New invoice' }));
+    expect(resetReceive).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a paid invoice without amount, description or payment time without those lines', () => {
+    show(spark(ready('bolt11', {}, { paid: true })));
+
+    expect(screen.getByTestId('passkey-spark-receive-paid')).toHaveTextContent(SPARK_RECEIVE_PAID);
+    expect(screen.queryByTestId('passkey-spark-receive-paid-at')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-amount')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('qr')).not.toBeInTheDocument();
+  });
+
+  it('says that the invoice has expired and no longer offers it', () => {
+    show(spark(ready('bolt11', { amountSats: 1000, description: 'Coffee' }, { expired: true })));
+
+    const expired = screen.getByTestId('passkey-spark-receive-expired');
+    expect(screen.getByRole('status')).toHaveTextContent(SPARK_RECEIVE_EXPIRED);
+    expect(screen.getByTestId('passkey-spark-receive-amount')).toHaveTextContent('1000 sats');
+    expect(expired).toHaveTextContent('Coffee');
+    expect(expired).not.toHaveTextContent(SPARK_RECEIVE_PAID);
+    expect(screen.queryByTestId('passkey-spark-receive-paid-at')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('qr')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-request')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy invoice' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'New invoice' }));
+    expect(resetReceive).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an expired invoice without amount and description without those lines', () => {
+    show(spark(ready('bolt11', {}, { expired: true })));
+
+    expect(screen.getByTestId('passkey-spark-receive-expired')).toHaveTextContent(SPARK_RECEIVE_EXPIRED);
+    expect(screen.queryByTestId('passkey-spark-receive-amount')).not.toBeInTheDocument();
+  });
+
+  it('hands the display currency of the wallet to the balance row', () => {
+    show(spark());
+    expect(screen.getByTestId('spark-balance')).toHaveAttribute('data-currency', 'EUR');
+  });
+
   it('says Copied after the invoice was copied', () => {
     mockIsCopying = true;
     show(spark(ready('bolt11')));
@@ -313,7 +420,7 @@ describe('PasskeySparkReceive', () => {
     const view = show(spark());
     fireEvent.click(pill('Spark address'));
     mockUsePasskeySpark.mockReturnValue(spark(ready('sparkAddress')));
-    view.rerender(<PasskeySparkReceive />);
+    view.rerender(<PasskeySparkReceive currency="EUR" />);
 
     expect(screen.getByTestId('qr')).toHaveAttribute('data-value', SPARK_ADDRESS);
     expect(screen.getByTestId('passkey-spark-receive-request')).toHaveAttribute('aria-label', SPARK_ADDRESS);
@@ -329,7 +436,7 @@ describe('PasskeySparkReceive', () => {
     mockUsePasskeySpark.mockReturnValue(
       spark({ status: 'failed', request: { method: 'sparkAddress' }, code: 'spark-receive-timeout' }),
     );
-    view.rerender(<PasskeySparkReceive />);
+    view.rerender(<PasskeySparkReceive currency="EUR" />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(SPARK_RECEIVE_TEXTS.sparkAddress.failed);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -346,7 +453,7 @@ describe('PasskeySparkReceive', () => {
     expect(screen.queryByTestId('qr')).not.toBeInTheDocument();
 
     mockUsePasskeySpark.mockReturnValue(spark(ready('sparkAddress')));
-    view.rerender(<PasskeySparkReceive />);
+    view.rerender(<PasskeySparkReceive currency="EUR" />);
     fireEvent.click(pill('Lightning invoice'));
     expect(resetReceive).toHaveBeenCalledTimes(2);
     expect(receive).toHaveBeenCalledTimes(1);

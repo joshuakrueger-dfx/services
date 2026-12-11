@@ -105,14 +105,16 @@ jest.mock('../components/home/wallet/passkey-spark', () => ({
     if (props.checkRef) props.checkRef.current = mockSparkCheck;
     return <>{props.children}</>;
   },
-  PasskeySparkBalance: () => <div data-testid="spark-balance" />,
+  PasskeySparkBalance: (props: { currency: string }) => (
+    <div data-testid="spark-balance" data-currency={props.currency} />
+  ),
   // As the module decides it: the app's switch and the spark family of wallet-api's config.
   sparkOn: (config?: { families: { spark?: boolean } }) =>
     jest.requireActual('../config/feature-flags').FeatureFlags.walletSpark && config?.families.spark === true,
 }));
 jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
   __esModule: true,
-  default: () => <div data-testid="spark-receive" />,
+  default: (props: { currency: string }) => <div data-testid="spark-receive" data-currency={props.currency} />,
 }));
 // The hint reads wallet-api's list through the Spark session (passkey-spark-open.test.tsx); here it only is there.
 jest.mock('../components/home/wallet/passkey-spark-open', () => ({
@@ -531,6 +533,8 @@ describe('PasskeyDesk', () => {
       screen.getByRole('navigation', { name: 'Actions' }).compareDocumentPosition(balance) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The row shows wallet-api's value of the balance in the wallet's display currency.
+    expect(balance).toHaveAttribute('data-currency', 'CHF');
 
     // The scope stays around the pages, so the session survives a change of page.
     await browse('/wallet/receive');
@@ -538,7 +542,7 @@ describe('PasskeyDesk', () => {
     const props = mockReceivePanel.mock.calls.at(-1)?.[0] as { families: string[]; spark: React.ReactElement };
     expect(props.families).toEqual(['bitcoin', 'spark']);
     render(props.spark);
-    expect(screen.getByTestId('spark-receive')).toBeInTheDocument();
+    expect(screen.getByTestId('spark-receive')).toHaveAttribute('data-currency', 'CHF');
 
     // Another session starts without the config of the one before.
     mockGetConfig.mockReturnValue(new Promise(() => undefined));

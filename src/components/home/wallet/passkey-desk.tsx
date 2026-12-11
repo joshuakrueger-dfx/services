@@ -1066,7 +1066,7 @@ export default function PasskeyDesk({
             onBuy={() => onBank('/buy')}
             buyDisabled={busy || submissionPending}
             dfxUnreachable={noteKind === 'dfx'}
-            spark={<PasskeySparkReceive />}
+            spark={<PasskeySparkReceive currency={currentSymbol} />}
           />
           <div className="shrink-0">{reuseHint('passkey-receive-reuse')}</div>
         </>
@@ -1213,7 +1213,7 @@ export default function PasskeyDesk({
           currency={currentSymbol}
         />
       )}
-      <PasskeySparkBalance />
+      <PasskeySparkBalance currency={currentSymbol} />
       <PasskeySparkOpenHint
         onShow={() => {
           askSparkOpenSends(true);

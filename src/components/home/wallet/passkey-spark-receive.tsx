@@ -4,14 +4,17 @@ import { useClipboard } from '../../../hooks/clipboard.hook';
 import { QrBasic } from '../../payment/qr-code';
 import { parseSats, shortMiddle } from './passkey-bitcoin';
 import { PASSKEY_GENERIC_ERROR } from './passkey-host';
+import type { WalletCurrency } from './passkey-price';
 import { PasskeySparkBalance, sparkStatusText, usePasskeySpark } from './passkey-spark';
 import { DangerNotice, RECEIVE_TILE, TILE_ICON } from './passkey-transfer';
 
 // Receiving over Lightning and Spark: the user asks for a Lightning invoice (BOLT11) or the wallet's Spark address,
 // wallet-api answers the payment request (`receive` of the package: pending, then ready or failed), and this screen
 // shows it. Nothing is derived or decoded on the device: the Spark address is the one of wallet-api's answer, on the
-// network wallet-api runs on, and an amount or a description goes to wallet-api as the user typed it. A payment that
-// arrived shows in the Lightning balance above the request, which the package reads again by itself.
+// network wallet-api runs on, and an amount or a description goes to wallet-api as the user typed it. The package
+// follows an invoice until wallet-api has stored its payment or it ran out (`paid`, `paidAt`, `invoiceExpiresAt`,
+// `expired` of `receiving`); this screen shows that. A payment to the Spark address shows in the Lightning balance
+// above the request, which the package reads again by itself.
 
 export type SparkReceiveMethod = 'bolt11' | 'sparkAddress';
 const METHODS: SparkReceiveMethod[] = ['bolt11', 'sparkAddress'];
@@ -57,20 +60,28 @@ export function invoiceAmount(input: string): { sats?: number; valid: boolean } 
   return sats === undefined ? { valid: false } : { sats: Number(sats), valid: true };
 }
 
-export default function PasskeySparkReceive(): JSX.Element | null {
-  const { translate } = useSettingsContext();
+// What wallet-api says about the invoice on screen, read by the package while it follows the receive: when it runs
+// out, that it was paid and when, or that it ran out unpaid. The app reads no invoice itself.
+export const SPARK_RECEIVE_EXPIRES = 'Expires {{time}}';
+export const SPARK_RECEIVE_PAID = 'Payment received';
+export const SPARK_RECEIVE_PAID_AT = 'Received {{time}}';
+export const SPARK_RECEIVE_EXPIRED = 'This invoice has expired.';
+
+export default function PasskeySparkReceive({ currency }: { currency: WalletCurrency }): JSX.Element | null {
+  const { translate, locale } = useSettingsContext();
   const { copy, isCopying } = useClipboard();
   const spark = usePasskeySpark();
   const [method, setMethod] = useState<SparkReceiveMethod>('bolt11');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   if (!spark) return null;
-  const t = (key: string) => translate('screens/home', key);
+  const t = (key: string, values?: Record<string, string>) => translate('screens/home', key, values);
+  const time = (iso: string) => new Date(iso).toLocaleString(locale);
   // Without a running session the device cannot sign a receive: the balance row says why.
   if (spark.status !== 'open' || sparkStatusText(spark) !== undefined) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto" data-testid="passkey-spark-receive">
-        <PasskeySparkBalance />
+        <PasskeySparkBalance currency={currency} />
       </div>
     );
   }
@@ -153,8 +164,40 @@ export default function PasskeySparkReceive(): JSX.Element | null {
         ) : null}
       </div>
     );
+  } else if (receiving.paid === true || receiving.expired) {
+    // wallet-api stored the payment of this invoice, or the invoice ran out unpaid (`paid` and `expired` of the
+    // package, which follows the receive): the invoice is no longer offered, neither as a QR code nor to copy.
+    const { receive, paid, paidAt } = receiving;
+    body = (
+      <div
+        className="grid gap-3"
+        data-testid={paid === true ? 'passkey-spark-receive-paid' : 'passkey-spark-receive-expired'}
+      >
+        <div className="grid justify-items-center gap-3 rounded-[16px] bg-dfxGray-300 p-4">
+          <p role="status" className="text-center text-base font-semibold text-dfxBlue-800">
+            {t(paid === true ? SPARK_RECEIVE_PAID : SPARK_RECEIVE_EXPIRED)}
+          </p>
+          {receive.amountSats !== null ? (
+            <p className="text-base font-semibold text-dfxBlue-800" data-testid="passkey-spark-receive-amount">
+              {receive.amountSats} {t('sats')}
+            </p>
+          ) : null}
+          {receive.description ? (
+            <p className="max-w-full break-words text-center text-sm text-dfxBlue-800">{receive.description}</p>
+          ) : null}
+          {paid === true && paidAt !== null ? (
+            <p className="text-sm leading-[1.43] text-dfxBlue-400" data-testid="passkey-spark-receive-paid-at">
+              {t(SPARK_RECEIVE_PAID_AT, { time: time(paidAt) })}
+            </p>
+          ) : null}
+        </div>
+        <button type="button" className={QUIET} onClick={wallet.resetReceive}>
+          {t('New invoice')}
+        </button>
+      </div>
+    );
   } else {
-    const { paymentRequest, receive } = receiving;
+    const { paymentRequest, receive, invoiceExpiresAt } = receiving;
     body = (
       <div className="grid gap-3" data-testid="passkey-spark-receive-ready">
         <div className="grid justify-items-center gap-3 rounded-[16px] bg-dfxGray-300 p-4">
@@ -168,6 +211,11 @@ export default function PasskeySparkReceive(): JSX.Element | null {
           ) : null}
           {receive.description ? (
             <p className="max-w-full break-words text-center text-sm text-dfxBlue-800">{receive.description}</p>
+          ) : null}
+          {invoiceExpiresAt !== null ? (
+            <p className="text-sm leading-[1.43] text-dfxBlue-400" data-testid="passkey-spark-receive-expiry">
+              {t(SPARK_RECEIVE_EXPIRES, { time: time(invoiceExpiresAt) })}
+            </p>
           ) : null}
           <p
             className="max-w-full break-all text-center font-mono text-sm leading-[1.43] text-dfxBlue-400"
@@ -244,7 +292,7 @@ export default function PasskeySparkReceive(): JSX.Element | null {
           </button>
         ))}
       </div>
-      <PasskeySparkBalance />
+      <PasskeySparkBalance currency={currency} />
       {body}
     </div>
   );

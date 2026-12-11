@@ -1169,7 +1169,12 @@
     "This payment cannot be continued here. It can only be declined or left to expire.": "Diese Zahlung lässt sich hier nicht fortsetzen. Du kannst sie nur ablehnen oder ablaufen lassen.",
     "Check this payment": "Diese Zahlung prüfen",
     "Decline this payment": "Diese Zahlung ablehnen",
-    "The code names another amount ({{amount}} sats). The amount of the invoice is paid.": "Der Code nennt einen anderen Betrag ({{amount}} sats). Bezahlt wird der Betrag der Rechnung."
+    "The code names another amount ({{amount}} sats). The amount of the invoice is paid.": "Der Code nennt einen anderen Betrag ({{amount}} sats). Bezahlt wird der Betrag der Rechnung.",
+    "Not every price is current.": "Nicht jeder Kurs ist aktuell.",
+    "Expires {{time}}": "Läuft ab am {{time}}",
+    "Payment received": "Zahlung erhalten",
+    "Received {{time}}": "Erhalten am {{time}}",
+    "This invoice has expired.": "Diese Rechnung ist abgelaufen."
   },
   "screens/buy": {
     "You spend": "Du zahlst",

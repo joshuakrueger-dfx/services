@@ -166,9 +166,11 @@ und beim Verlassen der Wallet. Das Gerät signiert nur; Guthaben, Rechnungen und
 wallet-api, im Netz, das wallet-api nennt (`sparkNetwork`). Auf der Startseite steht unter den Aktionen die Zeile
 **Lightning (Spark)** mit dem Guthaben in Sats und darunter **Updated** mit dem Zeitpunkt, zu dem wallet-api das
 Guthaben zuletzt synchronisiert hat. Solange wallet-api noch kein Guthaben nennt, steht dort **Syncing…**; schlägt
-das Lesen fehl, **The Lightning balance could not be updated.** neben dem letzten bekannten Guthaben. Einen Wert in
-CHF, EUR oder USD zeigt die Zeile nicht: wallet-api nennt für das Lightning-Guthaben keinen, und die App rechnet
-nichts selbst um.
+das Lesen fehl, **The Lightning balance could not be updated.** neben dem letzten bekannten Guthaben. Unter den Sats
+steht der Wert des Guthabens in der Anzeigewährung der Wallet (CHF, EUR oder USD), so wie wallet-api ihn nennt
+(`balance.fiat` des Pakets, Entscheid vom 11.12.2026): Die App rechnet nichts selbst um und zeigt den Wert nur, wenn
+wallet-api für diese Währung einen nennt, sonst nichts. Fehlt wallet-api der Kurs einer der drei Währungen (`stale`),
+steht unter dem Wert **Not every price is current.**
 
 Läuft die Sitzung nicht, sagt dieselbe Zeile, warum: **Connecting to Lightning…** beim Start, **Lightning is paused
 while this page is in the background or offline.**, **Lightning is not reachable right now. Trying again…**, und nach
@@ -185,14 +187,19 @@ Auf **Receive** steht neben Bitcoin die Wahl **Lightning**. Sie bietet **Lightni
   Beschreibung, **Copy**, **Share** (wenn der Browser teilen kann) und **New invoice**. Lehnt wallet-api ab, steht
   **The invoice could not be created** mit dem Satz von wallet-api (`userMessage`); **Try again** fragt dieselbe
   Rechnung noch einmal an und fehlt, wenn wallet-api die Ablehnung endgültig nennt (`retryable: false`); **Back**
-  führt zum Formular zurück. Wann eine Rechnung abläuft, zeigt die Seite nicht: die Antwort von wallet-api nennt es
-  nicht, und die App liest die Rechnung nicht selbst aus.
+  führt zum Formular zurück. Unter dem QR-Code steht **Expires** mit dem Ablauf der Rechnung aus der Antwort von
+  wallet-api (`invoiceExpiresAt`); die App liest die Rechnung nicht selbst aus. Das Paket liest die Rechnung bei
+  wallet-api nach, solange sie auf der Seite steht: Hat wallet-api ihre Zahlung gespeichert (`paid`), steht **Payment
+  received** mit Betrag, Beschreibung und **Received** mit dem Zeitpunkt der Zahlung; ist sie unbezahlt abgelaufen
+  (`expired`), steht **This invoice has expired.** In beiden Fällen bietet die Seite die Rechnung nicht mehr an,
+  weder als QR-Code noch zum Kopieren oder Teilen, nur **New invoice**.
 - **Spark address**: Die Wahl fragt wallet-api nach der Spark-Adresse (**Loading the Spark address…**) und zeigt sie
   als QR-Code mit **Copy** und **Share**. Das Gerät leitet keine Spark-Adresse mehr selbst ab; unter **Addresses**
   der aufgeklappten Wallet steht deshalb keine Lightning-Zeile.
 
 Über beiden steht die Zeile **Lightning (Spark)** mit dem Guthaben. Die Wallet liest es alle 15 Sekunden neu: eine
-eingegangene Zahlung zeigt sich dort, sobald wallet-api sie im Guthaben führt. Eine Liste der Lightning-Zahlungen
+eingegangene Zahlung zeigt sich dort, sobald wallet-api sie im Guthaben führt; eine Zahlung an die Spark-Adresse
+zeigt sich nur dort. Eine Liste der Lightning-Zahlungen
 gibt es in dieser Wallet noch nicht. Läuft die Sitzung nicht, zeigt die Wahl **Lightning** nur diese Zeile mit dem
 Grund. Das Bezahlen über Lightning steht unter «Zielprüfung und Lightning».
 
