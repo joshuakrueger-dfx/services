@@ -28,6 +28,18 @@ const RESUME_TEXTS: Record<string, string> = {
   declineOnly: 'This payment cannot be continued here. It can only be declined or left to expire.',
 };
 
+// The hint of the wallet home was followed: the send page opens on the list instead of the camera. This is only the
+// memory of the running page (a reload forgets it, and the hint is there again); it says nothing about a payment.
+let listAsked = false;
+
+export function askSparkOpenSends(asked: boolean): void {
+  listAsked = asked;
+}
+
+export function sparkOpenSendsAsked(): boolean {
+  return listAsked;
+}
+
 // Whether the list names the send and the package answers `takeUp` for its row: it is unsigned and carries its
 // request id, so `resumeSend` asks wallet-api for the same send again.
 export function sparkSendCanBeTakenUp(open: WalletSparkSend[], sendId: string): boolean {

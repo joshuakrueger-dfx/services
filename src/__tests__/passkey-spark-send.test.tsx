@@ -23,6 +23,7 @@ jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
 }));
 jest.mock('../components/home/wallet/passkey-transfer', () => ({
   DESTINATION_UNSUPPORTED: 'This destination cannot be paid from this wallet.',
+  AMOUNT_FROM_CODE: 'The amount comes from the scanned or pasted code.',
   DangerNotice: ({ title, hint }: { title: string; hint?: string }) => (
     <div role="alert">
       <strong>{title}</strong>
@@ -47,7 +48,8 @@ import PasskeySparkSend, {
   preparedShown,
   SPARK_SEND_RENEWED,
   SPARK_SEND_UNKNOWN,
-  sparkSendRequest,
+  SPARK_AMOUNT_OTHER,
+  sparkSendEntered,
 } from '../components/home/wallet/passkey-spark-send';
 
 type Wallet = Extract<PasskeySpark, { status: 'open' }>['wallet'];
@@ -70,6 +72,7 @@ const address: WalletDestination = { kind: 'sparkAddress', family: 'spark', norm
 
 const actions = {
   send: jest.fn(),
+  sendDestination: jest.fn(),
   confirmSend: jest.fn(),
   declineSend: jest.fn(),
   renewSend: jest.fn(),
@@ -176,15 +179,23 @@ function followed(outcome: string): Sending {
   return { stage: 'done', sendId: 'send-1', result } as unknown as Sending;
 }
 
+// The Spark wallet holds the destination it checked last; the page shows that same answer.
+function holding(state: PasskeySpark | undefined, destination?: WalletDestination): PasskeySpark | undefined {
+  if (!state || state.status !== 'open' || !destination) return state;
+  const wallet = state.wallet as unknown as { destination?: unknown };
+  wallet.destination ??= { status: 'ready', input: 'scanned text', destination };
+  return state;
+}
+
 async function show(state: PasskeySpark | undefined, destination?: WalletDestination) {
-  mockUsePasskeySpark.mockReturnValue(state);
+  mockUsePasskeySpark.mockReturnValue(holding(state, destination));
   const view = render(<PasskeySparkSend destination={destination} currency="CHF" onBack={onBack} onDone={onDone} />);
   await act(async () => undefined);
   return view;
 }
 
 function rerender(view: ReturnType<typeof render>, state: PasskeySpark, destination?: WalletDestination): void {
-  mockUsePasskeySpark.mockReturnValue(state);
+  mockUsePasskeySpark.mockReturnValue(holding(state, destination));
   view.rerender(<PasskeySparkSend destination={destination} currency="CHF" onBack={onBack} onDone={onDone} />);
 }
 
@@ -195,6 +206,7 @@ function row(label: string): HTMLElement {
 beforeEach(() => {
   mockGetPrices.mockResolvedValue({ bitcoin: { chf: 72514.31, eur: 77810.2, usd: 90233.5 } });
   actions.send.mockResolvedValue(undefined);
+  actions.sendDestination.mockResolvedValue(undefined);
   actions.followSend.mockResolvedValue(undefined);
   actions.retrySend.mockResolvedValue(undefined);
   actions.resumeSend.mockResolvedValue(undefined);
@@ -207,34 +219,27 @@ afterEach(() => {
   expect(Object.keys(window.localStorage)).toEqual([]);
 });
 
-describe('sparkSendRequest', () => {
+describe('sparkSendEntered', () => {
   const entry = { fixed: false, unit: 'sats' as const, amount: '', currency: 'CHF' as const };
 
-  it('names only the destination for an invoice with its own amount: no amount and no upper bound', () => {
-    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true })).toEqual({ destination: INVOICE });
-    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true, amount: '5' })).toEqual({ destination: INVOICE });
-    // The fiat unit does not apply to an amount the invoice fixes.
-    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true, unit: 'fiat', amount: '7' })).toEqual({
-      destination: INVOICE,
-    });
+  it('enters nothing for a destination answer that names its amount: the package takes the amount of the answer', () => {
+    expect(sparkSendEntered({ ...entry, fixed: true })).toEqual({});
+    expect(sparkSendEntered({ ...entry, fixed: true, amount: '5' })).toEqual({});
+    expect(sparkSendEntered({ ...entry, fixed: true, unit: 'fiat', amount: '7' })).toEqual({});
   });
 
-  it('sends whole sats as typed, and never an upper bound of its own', () => {
-    expect(sparkSendRequest(INVOICE, entry)).toBeUndefined();
-    expect(sparkSendRequest(INVOICE, { ...entry, amount: '10.5' })).toBeUndefined();
-    const request = sparkSendRequest(INVOICE, { ...entry, amount: ' 1000 ' });
-    expect(request).toEqual({ destination: INVOICE, amountSats: 1000 });
-    expect(request).not.toHaveProperty('maxTotalSats');
+  it('enters whole sats as typed, names no destination and no upper bound of its own', () => {
+    expect(sparkSendEntered(entry)).toBeUndefined();
+    expect(sparkSendEntered({ ...entry, amount: '10.5' })).toBeUndefined();
+    expect(sparkSendEntered({ ...entry, amount: ' 1000 ' })).toEqual({ amountSats: 1000 });
   });
 
-  it('sends a fiat amount as typed, in the display currency, and converts nothing', () => {
-    expect(sparkSendRequest(INVOICE, { ...entry, unit: 'fiat' })).toBeUndefined();
-    expect(sparkSendRequest(INVOICE, { ...entry, unit: 'fiat', amount: ' 10.50 ' })).toEqual({
-      destination: INVOICE,
+  it('enters a fiat amount as typed, in the display currency, and converts nothing', () => {
+    expect(sparkSendEntered({ ...entry, unit: 'fiat' })).toBeUndefined();
+    expect(sparkSendEntered({ ...entry, unit: 'fiat', amount: ' 10.50 ' })).toEqual({
       amountFiat: { amount: '10.50', currency: 'chf' },
     });
-    expect(sparkSendRequest(INVOICE, { ...entry, unit: 'fiat', amount: '7', currency: 'USD' })).toEqual({
-      destination: INVOICE,
+    expect(sparkSendEntered({ ...entry, unit: 'fiat', amount: '7', currency: 'USD' })).toEqual({
       amountFiat: { amount: '7', currency: 'usd' },
     });
   });
@@ -302,8 +307,64 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
     expect(screen.getByText('The amount in sats and the fee are shown before you confirm.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(actions.send).toHaveBeenCalledTimes(1);
-    expect(actions.send).toHaveBeenCalledWith({ destination: INVOICE });
+    // The package pays wallet-api's answer; this page builds no request and names no amount.
+    expect(actions.sendDestination).toHaveBeenCalledTimes(1);
+    expect(actions.sendDestination).toHaveBeenCalledWith({});
+    expect(actions.send).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('passkey-spark-send-amount-from-code')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-send-amount-other')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['an invoice without an amount', { kind: 'bolt11', normalized: INVOICE }, 'Lightning invoice'],
+    ['a Spark address', { kind: 'sparkAddress', normalized: SPARK_ADDRESS }, 'Spark address'],
+  ])(
+    'shows the amount of the code around %s as coming from the code, asks for none and lets the package pay it',
+    async (_name, target, kind) => {
+      const fromCode = { ...target, family: 'spark', amountSats: 4200, amountSource: 'uri' } as WalletDestination;
+      await show(spark(), fromCode);
+
+      expect(row('Payment')).toHaveTextContent(kind);
+      expect(row('Amount')).toHaveTextContent('4200 sats');
+      expect(screen.getByTestId('passkey-spark-send-amount-from-code')).toHaveTextContent(
+        'The amount comes from the scanned or pasted code.',
+      );
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(mockGetPrices).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+      // The amount is the answer's: `sendDestination` sends it with the payment, nothing is entered here.
+      expect(actions.sendDestination).toHaveBeenCalledWith({});
+      expect(actions.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it('notes an amount of the code that contradicts the invoice, and pays the invoice', async () => {
+    const contradicted = { ...invoice, amountSource: 'invoice', uriAmountSats: 99000 } as WalletDestination;
+    await show(spark(), contradicted);
+
+    expect(row('Amount')).toHaveTextContent('21000 sats');
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent(SPARK_AMOUNT_OTHER.replace('{{amount}}', '99000'));
+    expect(note).toHaveTextContent('The code names another amount (99000 sats). The amount of the invoice is paid.');
+    expect(screen.queryByTestId('passkey-spark-send-amount-from-code')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(actions.sendDestination).toHaveBeenCalledWith({});
+  });
+
+  it.each([
+    ['holds another answer', { status: 'ready', input: 'other', destination: { ...invoice } }],
+    ['is checking another text', { status: 'checking', input: 'other' }],
+    ['holds none', { status: 'idle' }],
+  ])('offers no payment while the Spark wallet %s than the one shown', async (_name, held) => {
+    const state = spark();
+    (state as unknown as { wallet: { destination: unknown } }).wallet.destination = held;
+    await show(state, invoice);
+
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(actions.sendDestination).not.toHaveBeenCalled();
   });
 
   it('asks for the amount of an invoice without one, in sats', async () => {
@@ -319,7 +380,8 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(actions.send).toHaveBeenCalledWith({ destination: INVOICE, amountSats: 1000 });
+    expect(actions.sendDestination).toHaveBeenCalledWith({ amountSats: 1000 });
+    expect(actions.send).not.toHaveBeenCalled();
   });
 
   it('requires the amount for a Spark address and names it as such', async () => {
@@ -330,7 +392,7 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
     fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(actions.send).toHaveBeenCalledWith({ destination: SPARK_ADDRESS, amountSats: 500 });
+    expect(actions.sendDestination).toHaveBeenCalledWith({ amountSats: 500 });
   });
 
   it('shows a kind this app has no name for without one', async () => {
@@ -356,10 +418,7 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
     fireEvent.change(field, { target: { value: '10.50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(actions.send).toHaveBeenCalledWith({
-      destination: INVOICE,
-      amountFiat: { amount: '10.50', currency: 'chf' },
-    });
+    expect(actions.sendDestination).toHaveBeenCalledWith({ amountFiat: { amount: '10.50', currency: 'chf' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'sats' }));
     expect(screen.getByLabelText('Amount (sats)')).toHaveValue('');

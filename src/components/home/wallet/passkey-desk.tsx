@@ -76,8 +76,8 @@ import {
 } from './passkey-session';
 import { PasskeyPasswordSheet, passkeyPasswordError } from './passkey-password';
 import PasskeySettingsSheet from './passkey-settings-sheet';
-import { PasskeySparkBalance, PasskeySparkScope, sparkOn } from './passkey-spark';
-import { PasskeySparkOpenHint } from './passkey-spark-open';
+import { PasskeySparkBalance, PasskeySparkScope, sparkOn, type SparkDestinationCheck } from './passkey-spark';
+import { askSparkOpenSends, PasskeySparkOpenHint, sparkOpenSendsAsked } from './passkey-spark-open';
 import PasskeySparkReceive from './passkey-spark-receive';
 import PasskeySparkSend from './passkey-spark-send';
 import {
@@ -347,11 +347,13 @@ export default function PasskeyDesk({
   // wallet-api's config of the open session: the Spark scope reads its spark family and its Spark network.
   const [walletConfig, setWalletConfig] = useState<WalletConfig>();
   // The hint of the wallet home ("a Lightning payment is unfinished") was followed: the send page opens on the list
-  // of wallet-api's unfinished payments. Only this page's memory; it ends when the wallet is back on its home.
-  const [openSendsAsked, setOpenSendsAsked] = useState(false);
+  // of wallet-api's unfinished payments. Only the memory of the running page (the desk mounts anew with the send
+  // page, so it is not a state of this component); it ends when the wallet is back on its home.
   useEffect(() => {
-    if (page === 'home') setOpenSendsAsked(false);
+    if (page === 'home') askSparkOpenSends(false);
   }, [page]);
+  // The destination check of the Spark wallet, set by the Spark scope while Lightning is on.
+  const sparkCheckRef = useRef<SparkDestinationCheck | undefined>(undefined);
   const [account, setAccount] = useState<BitcoinAccount>();
   const busyRef = useRef(false);
   const mounted = useRef(false);
@@ -1095,9 +1097,13 @@ export default function PasskeyDesk({
           availableSats={account ? String(account.balance.total) : undefined}
           // The destination check runs only while wallet-api's config reports it (features.destinationCheck); off,
           // the panel takes the text as the Bitcoin destination and asks nothing.
+          // While Lightning is on, the check runs through the Spark wallet of the scope (the same route), so that
+          // wallet pays exactly the answer it holds (`sendDestination`).
           checkDestination={
             walletConfig?.features?.destinationCheck === true
-              ? (input) => walletApiRef.current.checkDestination({ input, blockchain: bitcoinBlockchain(network) })
+              ? (input) =>
+                  sparkCheckRef.current?.(input) ??
+                  walletApiRef.current.checkDestination({ input, blockchain: bitcoinBlockchain(network) })
               : undefined
           }
           // Lightning needs the switch walletSpark and the spark family; without them a Spark answer is unsupported.
@@ -1115,7 +1121,7 @@ export default function PasskeyDesk({
           }
           // An unfinished Lightning payment is what wallet-api lists (the hint reads the list of the Spark session);
           // the page opens on that list when the hint of the wallet home led here.
-          lightningResume={sparkOn(walletConfig) && openSendsAsked}
+          lightningResume={sparkOn(walletConfig) && sparkOpenSendsAsked()}
           lightningOpen={(show) => <PasskeySparkOpenHint onShow={show} />}
           dfxUnreachable={noteKind === 'dfx'}
           onDone={() => {
@@ -1130,7 +1136,7 @@ export default function PasskeyDesk({
   // The Spark session of the open wallet lives around both views, so it survives a change of page; with the switch
   // walletSpark off or the spark family off the scope only renders the view.
   const withSpark = (view: JSX.Element): JSX.Element => (
-    <PasskeySparkScope open={open} config={walletConfig}>
+    <PasskeySparkScope open={open} config={walletConfig} checkRef={sparkCheckRef}>
       {view}
     </PasskeySparkScope>
   );
@@ -1210,7 +1216,7 @@ export default function PasskeyDesk({
       <PasskeySparkBalance />
       <PasskeySparkOpenHint
         onShow={() => {
-          setOpenSendsAsked(true);
+          askSparkOpenSends(true);
           navigate(WALLET_PATHS.send);
         }}
       />

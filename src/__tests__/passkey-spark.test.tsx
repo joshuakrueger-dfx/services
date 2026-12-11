@@ -40,16 +40,26 @@ type Wallet = Extract<PasskeySpark, { status: 'open' }>['wallet'];
 const switchDefault = FeatureFlags.walletSpark;
 const keys = { wipe: jest.fn() } as unknown as NonNullable<OpenPasskey['keys']>;
 const SPARK_ON = { families: { spark: true }, sparkNetwork: 'regtest' };
+// The blockchain id of the wallet's Bitcoin routes (regtest wallet), for the destination check of the hook.
+const BLOCKCHAIN = 'BitcoinRegtest';
 
 function passkey(patch: Partial<OpenPasskey> = {}): OpenPasskey {
   return { token: 'wallet-token', accountId: 'account-1', keys, bitcoinNetwork: 'regtest', ...patch };
 }
 
 // The state the package's hook reports, as far as this file reads it.
+const mockCheckDestination = jest.fn();
+
 function walletState(
-  patch: { session?: Partial<Wallet['session']>; balance?: Partial<Wallet['balance']> } = {},
+  patch: {
+    session?: Partial<Wallet['session']>;
+    balance?: Partial<Wallet['balance']>;
+    destination?: unknown;
+  } = {},
 ): Wallet {
   return {
+    destination: patch.destination ?? { status: 'idle' },
+    checkDestination: mockCheckDestination,
     session: { status: 'running', attempt: 0, ...patch.session },
     balance: {
       sats: 2100,
@@ -148,7 +158,10 @@ describe('PasskeySparkScope', () => {
     expect(mockSparkSession).toHaveBeenCalledWith(open, { families: { spark: true }, sparkNetwork: 'regtest' });
     expect(session.connect).toHaveBeenCalledTimes(1);
     expect(session.connect).toHaveBeenCalledWith(keys);
-    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(session, { sessionToken: 'wallet-token' });
+    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(session, {
+      sessionToken: 'wallet-token',
+      blockchain: BLOCKCHAIN,
+    });
     expect(seen).toEqual({ status: 'open', wallet });
     expect(session.disconnect).not.toHaveBeenCalled();
   });
@@ -161,7 +174,10 @@ describe('PasskeySparkScope', () => {
     // Without one, as while the feature is off: the hook gets no such option.
     const view = render(scope(passkey(), SPARK_ON));
     await settle();
-    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(first, { sessionToken: 'wallet-token' });
+    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(first, {
+      sessionToken: 'wallet-token',
+      blockchain: BLOCKCHAIN,
+    });
 
     // The confirmation of the unlocked wallet: the device session is built anew with it, so every send asks it.
     const withConfirmation = passkey({ paymentConfirmation: confirmation });
@@ -175,7 +191,103 @@ describe('PasskeySparkScope', () => {
     });
     expect(mockUseSparkWallet).toHaveBeenLastCalledWith(second, {
       sessionToken: 'wallet-token',
+      blockchain: BLOCKCHAIN,
       paymentConfirmation: confirmation,
+    });
+  });
+
+  describe('destination check of the send page', () => {
+    const answer = { kind: 'bolt11', family: 'spark', normalized: 'lnbcrt1invoice', amountSats: 4200 };
+    type Check = (input: string) => Promise<unknown>;
+
+    function checked(ref: { current: Check | undefined }, open = passkey(), config: typeof SPARK_ON = SPARK_ON) {
+      return (
+        <PasskeySparkScope open={open} config={config} checkRef={ref}>
+          <Probe />
+        </PasskeySparkScope>
+      );
+    }
+
+    async function mounted() {
+      mockSparkSession.mockReturnValue(device());
+      const ref: { current: Check | undefined } = { current: undefined };
+      const view = render(checked(ref));
+      await settle();
+      const show = async (destination: unknown): Promise<void> => {
+        mockUseSparkWallet.mockReturnValue(walletState({ destination }));
+        view.rerender(checked(ref));
+        await settle();
+      };
+      return { ref, view, show };
+    }
+
+    it('gives the send page a check that runs through the Spark wallet and answers what the wallet then holds', async () => {
+      const { ref, show } = await mounted();
+      const settled = jest.fn();
+      const asked = (ref.current as Check)('lightning:LNBCRT1INVOICE').then(settled);
+
+      expect(mockCheckDestination).toHaveBeenCalledTimes(1);
+      expect(mockCheckDestination).toHaveBeenCalledWith('lightning:LNBCRT1INVOICE');
+      await show({ status: 'checking', input: 'lightning:LNBCRT1INVOICE' });
+      expect(settled).not.toHaveBeenCalled();
+
+      await show({ status: 'ready', input: 'lightning:LNBCRT1INVOICE', destination: answer });
+      await asked;
+      // The very object of the wallet's state: the send view recognises it as the answer the wallet pays.
+      expect(settled).toHaveBeenCalledWith(answer);
+    });
+
+    it("fails with the wallet's failure, which carries wallet-api's sentence and no error of this device", async () => {
+      const { ref, show } = await mounted();
+      const asked = (ref.current as Check)('nonsense').then(
+        () => 'answered',
+        (caught: unknown) => caught,
+      );
+      const failure = {
+        status: 'failed',
+        input: 'nonsense',
+        code: 'DestinationUnrecognized',
+        userMessage: 'This is not a destination this wallet can pay.',
+        retryable: false,
+      };
+      await show(failure);
+
+      await expect(asked).resolves.toBe(failure);
+    });
+
+    it('answers only the newest check: the state of another text settles nothing', async () => {
+      const { ref, show } = await mounted();
+      const first = jest.fn();
+      const second = jest.fn();
+      void (ref.current as Check)('first').then(first, first);
+      void (ref.current as Check)('second').then(second, second);
+
+      await show({ status: 'ready', input: 'first', destination: answer });
+      expect(first).not.toHaveBeenCalled();
+      expect(second).not.toHaveBeenCalled();
+
+      await show({ status: 'ready', input: 'second', destination: answer });
+      expect(second).toHaveBeenCalledWith(answer);
+      expect(first).not.toHaveBeenCalled();
+
+      // Settled once: a later state of the wallet answers nothing again.
+      await show({ status: 'failed', input: 'second', code: 'unknown' });
+      expect(second).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes the check away when the wallet locks or Lightning is off, so the send page asks wallet-api itself', async () => {
+      const { ref, view } = await mounted();
+      expect(ref.current).toBeDefined();
+
+      view.rerender(checked(ref, passkey({ keys: undefined })));
+      await settle();
+      expect(ref.current).toBeUndefined();
+
+      const off: { current: Check | undefined } = { current: undefined };
+      FeatureFlags.walletSpark = false;
+      render(checked(off));
+      await settle();
+      expect(off.current).toBeUndefined();
     });
   });
 
@@ -227,7 +339,10 @@ describe('PasskeySparkScope', () => {
     expect(first.disconnect).toHaveBeenCalledTimes(1);
     expect(mockSparkSession).toHaveBeenLastCalledWith(other, { families: { spark: true }, sparkNetwork: 'regtest' });
     expect(second.connect).toHaveBeenCalledWith(keys);
-    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(second, { sessionToken: 'other-token' });
+    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(second, {
+      sessionToken: 'other-token',
+      blockchain: BLOCKCHAIN,
+    });
 
     // Another network in wallet-api's config is another session as well.
     const third = device();
@@ -295,7 +410,10 @@ describe('PasskeySparkScope', () => {
       await settle();
 
       expect(mockSparkSession).not.toHaveBeenCalled();
-      expect(mockUseSparkWallet).toHaveBeenLastCalledWith(shown, { sessionToken: 'wallet-token' });
+      expect(mockUseSparkWallet).toHaveBeenLastCalledWith(shown, {
+        sessionToken: 'wallet-token',
+        blockchain: BLOCKCHAIN,
+      });
       view.unmount();
     });
 
@@ -318,7 +436,10 @@ describe('PasskeySparkScope', () => {
       await settle();
 
       expect(mockSparkSession).toHaveBeenCalledTimes(1);
-      expect(mockUseSparkWallet).toHaveBeenLastCalledWith(session, { sessionToken: 'wallet-token' });
+      expect(mockUseSparkWallet).toHaveBeenLastCalledWith(session, {
+        sessionToken: 'wallet-token',
+        blockchain: BLOCKCHAIN,
+      });
     });
   });
 });

@@ -391,6 +391,7 @@ const sendDestinationKeys = [
   'This payment cannot be continued here. It can only be declined or left to expire.',
   'Check this payment',
   'Decline this payment',
+  'The code names another amount ({{amount}} sats). The amount of the invoice is paid.',
   'Check again',
   'Show the payment that is on its way',
   'Preparing the payment…',

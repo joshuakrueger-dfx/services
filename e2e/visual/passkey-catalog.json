@@ -1484,6 +1484,18 @@
       "description": "Lightning payment: an invoice with its amount and expiry, nothing to enter, Continue"
     },
     {
+      "id": "lightning-amount-from-code",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-amount-from-code",
+      "description": "Lightning payment: an invoice without an amount in a code that names one; the amount is shown as coming from the code and nothing is entered"
+    },
+    {
+      "id": "lightning-amount-other",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-amount-other",
+      "description": "Lightning payment: the code names another amount than the invoice; a note says that the invoice's amount is paid"
+    },
+    {
       "id": "lightning-confirm-incomplete",
       "source": "src/components/home/wallet/passkey-spark-send.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-confirm-incomplete",

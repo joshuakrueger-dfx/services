@@ -1380,6 +1380,7 @@ const LN_FIXED = {
   family: 'spark',
   normalized: LN_INVOICE,
   amountSats: 21000,
+  amountSource: 'invoice',
   expiresAt: '2026-12-01T11:00:00.000Z',
 };
 const LN_OPEN = { kind: 'bolt11', family: 'spark', normalized: LN_INVOICE, expiresAt: '2026-12-01T11:00:00.000Z' };
@@ -1501,6 +1502,23 @@ test.describe('Passkey Lightning payment states', () => {
     await expect(view.getByRole('textbox')).toHaveCount(0);
     await expect(view.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
     await shot(page, 'passkey-lightning-invoice.png');
+  });
+
+  test('shows the amount of the code around an invoice without one as coming from the code', async ({ page }) => {
+    // wallet-api read the amount from the BIP-21 URI (`amountSource` uri): it is shown, not asked for, and paid.
+    const view = await openLightning(page, SPARK_RUNNING, { ...LN_OPEN, amountSats: 4200, amountSource: 'uri' });
+    await expect(view.getByTestId('passkey-spark-send-amount-from-code')).toBeVisible();
+    await expect(view.getByRole('textbox')).toHaveCount(0);
+    await expect(view.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
+    await shot(page, 'passkey-lightning-amount-from-code.png');
+  });
+
+  test('notes an amount of the code that contradicts the invoice', async ({ page }) => {
+    const view = await openLightning(page, SPARK_RUNNING, { ...LN_FIXED, uriAmountSats: 99000 });
+    await expect(view.getByRole('note')).toHaveText(
+      'The code names another amount (99000 sats). The amount of the invoice is paid.',
+    );
+    await shot(page, 'passkey-lightning-amount-other.png');
   });
 
   test('asks for the amount of an invoice without one, in sats or in the display currency', async ({ page }) => {

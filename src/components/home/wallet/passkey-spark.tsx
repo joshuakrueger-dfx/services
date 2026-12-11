@@ -1,10 +1,20 @@
-import type { SparkWalletSession, SparkWalletStopReason } from '@dfx.swiss/core';
+import type { SparkWalletSession, SparkWalletStopReason, WalletDestination } from '@dfx.swiss/core';
 import { useSparkWallet } from '@dfx.swiss/react';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
 import type { KeyRing } from '@dfx.swiss/wallet';
-import { createContext, useContext, useEffect, useState, type JSX, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type JSX,
+  type MutableRefObject,
+  type ReactNode,
+} from 'react';
 import { FeatureFlags } from '../../../config/feature-flags';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import { bitcoinBlockchain } from './passkey-bitcoin';
 import type { OpenPasskey } from './passkey-session';
 import { createWalletClient, type SparkSessionConfig } from './wallet-client';
 
@@ -73,16 +83,30 @@ export function sparkStatusText(spark: PasskeySpark): string | undefined {
 
 type UnlockedPasskey = OpenPasskey & { keys: KeyRing };
 
+// The destination check of the send page while Lightning is on: it runs through the Spark wallet of the scope
+// (`checkDestination` of useSparkWallet, POST /v1/wallet/destination), so the answer is the one the wallet pays with
+// `sendDestination()`. The promise answers what the wallet reports for the text; a newer check takes its place.
+export type SparkDestinationCheck = (input: string) => Promise<WalletDestination>;
+export type SparkDestinationCheckRef = MutableRefObject<SparkDestinationCheck | undefined>;
+
+interface WaitingCheck {
+  input: string;
+  resolve: (destination: WalletDestination) => void;
+  reject: (failure: unknown) => void;
+}
+
 // Opens the Spark session of the unlocked wallet and closes it when the wallet locks, signs out or the desk unmounts
 // (each of them unmounts this component). It renders nothing; the state goes to the scope below.
 function SparkLink({
   open,
   sparkNetwork,
   onChange,
+  checkRef,
 }: {
   open: UnlockedPasskey;
   sparkNetwork: unknown;
   onChange: (spark: PasskeySpark | undefined) => void;
+  checkRef?: SparkDestinationCheckRef;
 }): null {
   const [session, setSession] = useState<SparkWalletSession>();
   const [unavailable, setUnavailable] = useState(false);
@@ -119,8 +143,34 @@ function SparkLink({
 
   const wallet = useSparkWallet(session, {
     sessionToken: token,
+    // The blockchain id of the wallet's Bitcoin routes, for the destination check.
+    blockchain: bitcoinBlockchain(open.bitcoinNetwork),
     ...(paymentConfirmation ? { paymentConfirmation } : {}),
   });
+
+  // The send page's destination check through this wallet: the answer arrives as the wallet's `destination` state.
+  const waiting = useRef<WaitingCheck | undefined>(undefined);
+  const { checkDestination, destination } = wallet;
+  useEffect(() => {
+    if (!checkRef) return undefined;
+    checkRef.current = (input) =>
+      new Promise<WalletDestination>((resolve, reject) => {
+        waiting.current = { input, resolve, reject };
+        void checkDestination(input);
+      });
+    return () => {
+      checkRef.current = undefined;
+    };
+  }, [checkRef, checkDestination]);
+  useEffect(() => {
+    const asked = waiting.current;
+    if (!asked || destination.status === 'idle' || destination.status === 'checking') return;
+    if (destination.input !== asked.input) return;
+    waiting.current = undefined;
+    // A failure carries wallet-api's sentence for the user where it sent one, never an error of this device.
+    if (destination.status === 'ready') asked.resolve(destination.destination);
+    else asked.reject(destination);
+  }, [destination]);
 
   useEffect(() => {
     onChange(unavailable ? { status: 'unavailable' } : { status: 'open', wallet });
@@ -135,17 +185,27 @@ function SparkLink({
 export function PasskeySparkScope({
   open,
   config,
+  checkRef,
   children,
 }: {
   open: OpenPasskey;
   config?: SparkSessionConfig;
+  // Receives the destination check of the Spark wallet while Lightning is on; undefined otherwise.
+  checkRef?: SparkDestinationCheckRef;
   children: ReactNode;
 }): JSX.Element {
   const [spark, setSpark] = useState<PasskeySpark>();
   const on = sparkOn(config) && open.keys !== undefined;
   return (
     <SparkContext.Provider value={on ? spark : undefined}>
-      {on ? <SparkLink open={open as UnlockedPasskey} sparkNetwork={config?.sparkNetwork} onChange={setSpark} /> : null}
+      {on ? (
+        <SparkLink
+          open={open as UnlockedPasskey}
+          sparkNetwork={config?.sparkNetwork}
+          onChange={setSpark}
+          checkRef={checkRef}
+        />
+      ) : null}
       {children}
     </SparkContext.Provider>
   );

@@ -91,9 +91,18 @@ jest.mock('../components/home/wallet/wallet-client', () => ({
 // The Spark scope, balance and receive view have their own tests (passkey-spark.test.tsx,
 // passkey-spark-receive.test.tsx); here they only show where the desk puts them and what it hands them.
 const mockSparkScope = jest.fn();
+let mockSparkCheck: ((input: string) => Promise<unknown>) | undefined;
+let mockOpenSendsAsked = false;
 jest.mock('../components/home/wallet/passkey-spark', () => ({
-  PasskeySparkScope: (props: { open: unknown; config?: unknown; children: React.ReactNode }) => {
+  PasskeySparkScope: (props: {
+    open: unknown;
+    config?: unknown;
+    checkRef?: { current: unknown };
+    children: React.ReactNode;
+  }) => {
     mockSparkScope({ open: props.open, config: props.config });
+    // As the scope does while Lightning is on: it hands the destination check of its Spark wallet to the desk.
+    if (props.checkRef) props.checkRef.current = mockSparkCheck;
     return <>{props.children}</>;
   },
   PasskeySparkBalance: () => <div data-testid="spark-balance" />,
@@ -107,6 +116,11 @@ jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
 }));
 // The hint reads wallet-api's list through the Spark session (passkey-spark-open.test.tsx); here it only is there.
 jest.mock('../components/home/wallet/passkey-spark-open', () => ({
+  // The memory of the running page, as the module keeps it.
+  askSparkOpenSends: (asked: boolean) => {
+    mockOpenSendsAsked = asked;
+  },
+  sparkOpenSendsAsked: () => mockOpenSendsAsked,
   PasskeySparkOpenHint: (props: { onShow: () => void }) => (
     <button type="button" data-testid="spark-open-hint" onClick={props.onShow}>
       Unfinished Lightning payment
@@ -631,6 +645,8 @@ describe('PasskeyDesk', () => {
 
     beforeEach(() => {
       sessionStorage.clear();
+      mockSparkCheck = undefined;
+      mockOpenSendsAsked = false;
       mockUseWalletApi.mockImplementation(() => ({
         getConfig: mockGetConfig,
         getBitcoinFees: mockGetFees,
@@ -675,6 +691,22 @@ describe('PasskeyDesk', () => {
       });
       // Bitcoin only: a Spark answer would be shown as unsupported.
       expect(sendProps().lightning).toBeUndefined();
+    });
+
+    it('checks a destination through the Spark wallet while the scope hands its check over, so that wallet pays its own answer', async () => {
+      mockGetConfig.mockResolvedValue({
+        families: { bitcoin: true, evm: false, spark: true },
+        features: { destinationCheck: true },
+      });
+      const answer = { kind: 'bolt11', family: 'spark', normalized: 'lnbcrt1invoice' };
+      mockSparkCheck = jest.fn(() => Promise.resolve(answer));
+      open(ring(), { accountId: 'account-1' });
+      await renderDesk({}, '/wallet/send');
+
+      await expect(sendProps().checkDestination?.('lightning:lnbcrt1invoice')).resolves.toBe(answer);
+      expect(mockSparkCheck).toHaveBeenCalledWith('lightning:lnbcrt1invoice');
+      // One request, made by the Spark wallet: the desk asks wallet-api no second time.
+      expect(mockCheckDestination).not.toHaveBeenCalled();
     });
 
     it('gives the send page the Lightning view only with the switch walletSpark and the spark family', async () => {

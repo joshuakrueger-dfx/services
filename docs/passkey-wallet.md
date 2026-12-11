@@ -305,7 +305,18 @@ Betrag und eine Spark-Adresse fragen nach dem Betrag: in Sats oder, solange wall
 Anzeigewährung nennt (`GET /v1/wallet/prices`), in CHF, EUR oder USD. Einen Betrag in der Anzeigewährung schickt die
 App so, wie du ihn eingibst (`amountFiat`); wallet-api rechnet um, die App rundet und rechnet nichts. Eine Rechnung
 mit Betrag fragt nach nichts. Eine Obergrenze gibst du nicht ein: Gebühr und Gesamtbetrag stehen in der
-vorbereiteten Zahlung, bevor du bestätigst. **Continue** übergibt die Zahlung der Spark-Sitzung.
+vorbereiteten Zahlung, bevor du bestätigst.
+
+Steht eine Rechnung ohne Betrag oder eine Spark-Adresse in einem Code, der einen Betrag nennt (BIP-21), meldet
+wallet-api diesen Betrag mit der Herkunft `uri` (Entscheid vom 11.12.2026). Die Seite zeigt ihn dann als **Amount**
+mit dem Satz **The amount comes from the scanned or pasted code.**, fragt nach keinem Betrag, und bezahlt wird dieser
+Betrag; in der vorbereiteten Zahlung bestätigst du ihn mit Gebühr und Gesamtbetrag. Nennt der Code einen anderen
+Betrag als die Rechnung selbst, steht der Hinweis **The code names another amount (… sats). The amount of the invoice
+is paid.**, und bezahlt wird der Betrag der Rechnung.
+
+Solange Lightning an ist, läuft die Zielprüfung über die Spark-Sitzung der Wallet (dieselbe Route von wallet-api),
+und **Continue** lässt das Wallet-Paket genau diese Antwort bezahlen (`sendDestination`): Welcher Betrag mitgeht, der
+der Rechnung, der des Codes oder der eingegebene, entscheidet das Paket aus der Antwort von wallet-api, nicht die App.
 
 Danach steht **Preparing the payment…**, dann die vorbereitete Zahlung: der Gesamtbetrag gross, darunter **Amount**,
 **Fee**, **Total**, bei einem Betrag in der Anzeigewährung **Amount you entered** und **Price of 1 BTC** mit dem

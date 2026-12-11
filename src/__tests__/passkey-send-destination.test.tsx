@@ -81,6 +81,13 @@ async function renderPanel(extra: Partial<Panel> = {}) {
   return { ...view, send };
 }
 
+async function rerenderPanel(view: Awaited<ReturnType<typeof renderPanel>>, extra: Partial<Panel>): Promise<void> {
+  view.rerender(
+    <PasskeySendPanel loadFees={async () => FEES} send={view.send} onDone={jest.fn()} network="regtest" {...extra} />,
+  );
+  await act(async () => undefined);
+}
+
 function typeDestination(text: string, label = 'Bitcoin address'): void {
   fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
   const dialog = screen.getByRole('dialog', { name: 'Enter address' });
@@ -445,6 +452,38 @@ describe('send page that continues a Lightning payment', () => {
 
     expect(screen.queryByTestId('passkey-send-lightning')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enter' })).toBeEnabled();
+  });
+
+  it('opens the Lightning view once it is there, when the page was opened for the unfinished payments before the wallet knew its configuration', async () => {
+    const lightning = jest.fn((destination: WalletDestination | undefined, back: () => void): ReactNode =>
+      lightningView(destination, back),
+    );
+    const view = await renderPanel({ checkDestination: jest.fn(), lightningResume: true });
+    expect(screen.queryByTestId('lightning-view')).not.toBeInTheDocument();
+
+    await rerenderPanel(view, { checkDestination: jest.fn(), lightning, lightningResume: true });
+    expect(screen.getByTestId('lightning-view')).toHaveAttribute('data-destination', 'kept');
+
+    // Once: Back leads to the camera page, and a new render does not open the view again.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to scan' }));
+    await rerenderPanel(view, {
+      checkDestination: jest.fn(),
+      lightning: (d, b) => lightningView(d, b),
+      lightningResume: true,
+    });
+    expect(screen.queryByTestId('lightning-view')).not.toBeInTheDocument();
+  });
+
+  it('does not leave a step of a Bitcoin payment for the unfinished payments', async () => {
+    const lightning = (destination: WalletDestination | undefined, back: () => void): ReactNode =>
+      lightningView(destination, back);
+    const view = await renderPanel({ checkDestination: () => Promise.resolve(bitcoin()), lightningResume: true });
+    typeDestination(ADDR);
+    expect(await screen.findByLabelText('Amount (sats)')).toBeInTheDocument();
+
+    await rerenderPanel(view, { checkDestination: () => Promise.resolve(bitcoin()), lightning, lightningResume: true });
+    expect(screen.queryByTestId('lightning-view')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Amount (sats)')).toBeInTheDocument();
   });
 
   const openHint = (show: () => void): ReactNode => (

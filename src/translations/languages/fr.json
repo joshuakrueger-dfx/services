@@ -1168,7 +1168,8 @@
     "This payment is on its way. It is only checked, never paid again.": "Ce paiement est en route. Il est seulement vérifié, jamais payé une seconde fois.",
     "This payment cannot be continued here. It can only be declined or left to expire.": "Ce paiement ne peut pas être poursuivi ici. Vous pouvez seulement le refuser ou le laisser expirer.",
     "Check this payment": "Vérifier ce paiement",
-    "Decline this payment": "Refuser ce paiement"
+    "Decline this payment": "Refuser ce paiement",
+    "The code names another amount ({{amount}} sats). The amount of the invoice is paid.": "Le code indique un autre montant ({{amount}} sats). C’est le montant de la facture qui est payé."
   },
   "screens/buy": {
     "You spend": "Vous dépensez",

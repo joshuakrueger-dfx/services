@@ -1171,6 +1171,16 @@ export function PasskeySendPanel({
     setStage('lightning');
   }
 
+  // The page was opened for the unfinished Lightning payments, but the Lightning view was not there yet when it
+  // mounted (the wallet's configuration arrived later): it opens once, from the camera page only.
+  const lightningOn = lightning !== undefined;
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    if (!lightningResume || !lightningOn || resumedRef.current) return;
+    resumedRef.current = true;
+    if (stage === 'camera') showLightning();
+  }, [lightningResume, lightningOn]);
+
   function selectDestination(value: string): void {
     if (checkDestination) void resolveDestination(checkDestination, value);
     else acceptDestination(value);
