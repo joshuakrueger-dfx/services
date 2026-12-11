@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { useLayoutContext } from '../../../contexts/layout.context';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import { PasskeyBackButton } from './passkey-login-frame';
 
 interface PasskeyWalletPageProps {
   // Already translated. Accessible page name and the start of the document title.
@@ -116,32 +117,14 @@ export default function PasskeyWalletPage({
               fit ? ' shrink-0' : ' max-sm:[.p-5_&]:-mx-[var(--dfx-page-padding-inline,1.25rem)]'
             }`}
           >
-            <button
-              className="grid h-11 w-11 place-items-center rounded-[12px] focus-visible:outline focus-visible:outline-2"
-              aria-label={translate('screens/home', 'Back')}
-              disabled={busy}
-              onClick={stepBack ?? onBack}
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="h-[18px] w-[18px]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M15 6l-6 6 6 6" />
-              </svg>
-            </button>
+            <PasskeyBackButton label={translate('screens/home', 'Back')} disabled={busy} onClick={stepBack ?? onBack} />
             {!titleInContent ? (
               <h1
                 id="passkey-wallet-page-title"
                 ref={heading}
                 tabIndex={-1}
                 aria-label={splitName ? title : undefined}
-                className={`text-[20px] font-bold focus:outline-none${titleLeading ? ' leading-[1.3]' : ''}`}
+                className={`pl-1 text-lg font-bold focus:outline-none${titleLeading ? ' leading-tight' : ''}`}
               >
                 {stepHeading === undefined ? visibleHeading : shownTitle}
               </h1>

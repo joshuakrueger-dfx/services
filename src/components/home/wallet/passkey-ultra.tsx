@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import {
+  PASSKEY_BADGE,
+  PASSKEY_CARD,
+  PASSKEY_NOTE,
+  PASSKEY_NOTE_ON_TINT,
+  PASSKEY_PRIMARY_BUTTON,
+  PASSKEY_SECONDARY_BUTTON,
+  PASSKEY_SECTION_LABEL,
+  PASSKEY_TINT,
+  PASSKEY_TITLE,
+} from './passkey-login-frame';
 import { useSendPageStep } from './passkey-wallet-page';
 
 // DFX Ultra: the separate high-security wallet of the passkey wallet (Bitcoin and Ethereum), a 2-of-3 multisig.
@@ -45,16 +56,14 @@ const RULES: { title: string; text: string }[] = [
   },
 ];
 
-const card = 'rounded-[16px] bg-dfxGray-300 p-4';
-const stepHeading = 'mt-2 text-[20px] font-bold leading-[1.3] focus:outline-none';
-const primary =
-  'mt-6 min-h-[52px] w-full rounded-[12px] bg-dfxBlue-800 px-4 text-base font-semibold text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800';
-const secondary =
-  'mt-3 min-h-[52px] w-full rounded-[12px] border border-dfxGray-500 bg-white px-4 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800';
+const card = `rounded-lg p-4 ${PASSKEY_TINT.neutral}`;
+const stepHeading = `mt-2 ${PASSKEY_TITLE} focus:outline-none`;
+const primary = `mt-6 ${PASSKEY_PRIMARY_BUTTON}`;
+const secondary = `mt-2 ${PASSKEY_SECONDARY_BUTTON}`;
 
 function KeyChip({ label }: { label: string }): JSX.Element {
   return (
-    <li className="flex min-h-11 flex-1 items-center justify-center rounded-[12px] bg-white px-2 text-center text-sm font-semibold leading-[1.43]">
+    <li className="flex min-h-11 flex-1 items-center justify-center rounded-md bg-white px-2 text-center text-sm font-semibold leading-snug">
       {label}
     </li>
   );
@@ -106,18 +115,18 @@ export default function PasskeyUltra(): JSX.Element {
             <KeyChip label={t('Your key 2')} />
             <KeyChip label={t('DFX key')} />
           </ul>
-          <p className="mt-3 text-sm leading-[1.43] text-dfxBlue-400">
+          <p className={`mt-3 ${PASSKEY_NOTE_ON_TINT}`}>
             {t(
               'Three keys protect your Ultra wallet. Any two of them are needed to move funds. No single key can move them, not even the DFX key.',
             )}
           </p>
         </div>
-        <h3 className="mb-2 mt-6 text-sm font-semibold leading-[1.43] text-dfxGray-800">{t('Who signs what')}</h3>
-        <ul className="overflow-hidden rounded-[16px] bg-dfxGray-300">
+        <h3 className={`mb-2 mt-6 ${PASSKEY_SECTION_LABEL}`}>{t('Who signs what')}</h3>
+        <ul className={PASSKEY_CARD}>
           {RULES.map((rule) => (
             <li key={rule.title} className="border-dfxGray-400 px-4 py-3 [&+li]:border-t">
               <b className="block font-semibold">{t(rule.title)}</b>
-              <span className="text-sm leading-[1.43] text-dfxBlue-400">{t(rule.text)}</span>
+              <span className={PASSKEY_NOTE}>{t(rule.text)}</span>
             </li>
           ))}
         </ul>
@@ -153,14 +162,12 @@ export default function PasskeyUltra(): JSX.Element {
                 <span className="flex flex-wrap items-center gap-2">
                   <b className="font-semibold">{t(SETUP_TITLE[option])}</b>
                   {recommended && (
-                    <span className="rounded-[6px] bg-[#e9f7ef] px-2 py-1 text-xs font-semibold leading-[1.33] text-dfxGreen-300">
-                      {t('Recommended')}
-                    </span>
+                    <span className={`${PASSKEY_BADGE} ${PASSKEY_TINT.success}`}>{t('Recommended')}</span>
                   )}
                 </span>
-                <span className="mt-1 block text-sm leading-[1.43] text-dfxBlue-400">{t(SETUP_TEXT[option])}</span>
+                <span className={`mt-1 block ${PASSKEY_NOTE_ON_TINT}`}>{t(SETUP_TEXT[option])}</span>
                 {!recommended && (
-                  <span className="mt-2 block text-sm font-semibold leading-[1.43] text-dfxRedBlue-400">
+                  <span className="mt-2 block text-sm font-semibold leading-snug text-dfxRedBlue-400">
                     {t(BELOW_STANDARD)}
                   </span>
                 )}
@@ -189,17 +196,17 @@ export default function PasskeyUltra(): JSX.Element {
       <div className={`mt-4 ${card}`}>
         <b className="block font-semibold">{t(SETUP_TITLE[setup])}</b>
         {setup === 'device-and-passkey' && (
-          <p role="note" className="mt-1 text-sm font-semibold leading-[1.43] text-dfxRedBlue-400">
+          <p role="note" className="mt-1 text-sm font-semibold leading-snug text-dfxRedBlue-400">
             {t(BELOW_STANDARD)}
           </p>
         )}
-        <ol className="mt-3 list-decimal pl-5 text-sm leading-[1.43]">
+        <ol className="mt-3 list-decimal pl-5 text-sm leading-snug">
           {SETUP_KEYS[setup].map((key) => (
             <li key={key}>{t(key)}</li>
           ))}
         </ol>
       </div>
-      <p className="mt-4 text-dfxGray-800">{t('Activating DFX Ultra is not available yet.')}</p>
+      <p className={`mt-4 ${PASSKEY_NOTE}`}>{t('Activating DFX Ultra is not available yet.')}</p>
       <button className={primary} disabled>
         {t('Activate DFX Ultra')}
       </button>

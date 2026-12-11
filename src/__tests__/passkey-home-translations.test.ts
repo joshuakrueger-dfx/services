@@ -305,6 +305,11 @@ const addedHomeKeys = [
   'Hold the QR code in front of the camera.',
   'The camera is not allowed. Allow it in the browser settings, or paste the text instead.',
   'This browser cannot use the camera here. Paste the text instead.',
+  'Self-custody',
+  'Secured by passkey',
+  'Swiss company',
+  'With the passkey of your wallet',
+  'Only you can open your wallet. DFX never sees your keys.',
 ];
 
 // Network names and the fee unit read the same in every language.

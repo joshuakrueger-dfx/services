@@ -1,6 +1,14 @@
 import type { JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import {
+  PASSKEY_CARD,
+  PASSKEY_CASH_ICON,
+  PASSKEY_COIN_ICON,
+  PASSKEY_NOTE,
+  PASSKEY_TITLE,
+  PasskeyHoldingRow,
+} from './passkey-login-frame';
+import {
   formatAssetBalance,
   formatFiatHolding,
   isFiatHoldingRow,
@@ -49,52 +57,44 @@ export default function PasskeyAssetList({ rows, failed, currency }: PasskeyAsse
           // A fiat balance shown in its own currency already is its value: no second line with the same amount.
           const showValue = holding.value !== null && fiat !== currency;
           return (
-            <li
+            <PasskeyHoldingRow
               key={`${holding.assetId}:${holding.source}`}
+              as="li"
               data-testid="passkey-asset-row"
               data-state={holding.state}
               data-source={holding.source}
-              className="flex min-h-[60px] items-center justify-between gap-2 border-b border-dfxGray-400 px-4 py-3 last:border-b-0"
-            >
-              <div className="min-w-0">
-                <b className="font-semibold">{title}</b>
-                <p className="text-sm leading-[1.43] text-dfxBlue-400">{subtitle}</p>
-              </div>
-              <div className="text-right">
-                <div>{balance}</div>
-                {showValue && (
-                  <div className="text-sm leading-[1.43] text-dfxBlue-400">
-                    {formatMoney(holding.value as number, currency, locale)}
-                  </div>
-                )}
-              </div>
-            </li>
+              icon={fiat ? PASSKEY_CASH_ICON : PASSKEY_COIN_ICON}
+              title={title}
+              subtitle={subtitle}
+              balance={balance}
+              value={showValue ? formatMoney(holding.value as number, currency, locale) : undefined}
+            />
           );
         })}
       </ul>
     );
   } else if (rows) {
-    body = <p className="px-4 py-4 text-dfxGray-800">{t('No assets yet')}</p>;
+    body = <p className={`px-4 py-4 ${PASSKEY_NOTE}`}>{t('No assets yet')}</p>;
   } else if (failed) {
     body = (
-      <p data-testid="passkey-assets-error" className="px-4 py-4 text-dfxGray-800">
+      <p data-testid="passkey-assets-error" className={`px-4 py-4 ${PASSKEY_NOTE}`}>
         {t('Assets not available')}
       </p>
     );
   } else {
     body = (
-      <div data-testid="passkey-assets-skeleton" aria-busy="true" className="h-[60px] animate-pulse bg-dfxGray-400/40">
+      <div data-testid="passkey-assets-skeleton" aria-busy="true" className="h-[60px] animate-pulse bg-dfxGray-300">
         <span className="sr-only">{t('Loading assets')}</span>
       </div>
     );
   }
 
   return (
-    <section aria-labelledby="passkey-assets-heading" className="mt-6">
-      <h2 id="passkey-assets-heading" className="mb-2 text-[20px] font-bold leading-[1.3]">
+    <section aria-labelledby="passkey-assets-heading" className="mt-8">
+      <h2 id="passkey-assets-heading" className={`${PASSKEY_TITLE} mb-2.5 px-1`}>
         {t('Your assets')}
       </h2>
-      <div className="overflow-hidden rounded-[16px] bg-dfxGray-300">{body}</div>
+      <div className={PASSKEY_CARD}>{body}</div>
     </section>
   );
 }

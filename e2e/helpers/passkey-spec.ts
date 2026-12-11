@@ -519,13 +519,7 @@ export const SEND_TXID = 'a'.repeat(64);
 export const PREPARE_CHECK = 'The network fee rate of this payment is above the current fast rate.';
 
 type HandbookSendMode =
-  | 'complete'
-  | 'sending'
-  | 'prepare-error'
-  | 'confirmed-error'
-  | 'submit-unknown'
-  | 'submit-refused'
-  | 'insufficient';
+  'complete' | 'sending' | 'prepare-error' | 'confirmed-error' | 'submit-unknown' | 'submit-refused' | 'insufficient';
 
 // Replaces only the desk send callback. wallet-api still answers fees; nothing is signed or broadcast.
 export async function installHandbookSend(page: Page, mode: HandbookSendMode): Promise<void> {
@@ -677,7 +671,7 @@ export async function expectReceiveTile(tile: Locator, width: { min: number; max
     };
   });
   expect(metrics.paddingTop).toBe('14px');
-  expect(metrics.radius).toBe('16px');
+  expect(metrics.radius).toBe('15px');
   expect(metrics.fontSize).toBe('14px');
   expect(Number(metrics.fontWeight)).toBe(600);
   expect(metrics.svgWidth).toBeGreaterThan(22);

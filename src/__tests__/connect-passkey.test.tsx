@@ -114,7 +114,7 @@ jest.mock('@dfx.swiss/react-components', () => ({
 }));
 
 import { RP_IDS } from '@dfx.swiss/wallet';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef, StrictMode, useLayoutEffect, useState, type JSX } from 'react';
 import ConnectPasskey from '../components/home/wallet/connect-passkey';
 import { FeatureFlags } from '../config/feature-flags';
@@ -222,7 +222,7 @@ describe('ConnectPasskey', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Preparing your login…');
     expect(screen.getByTestId('passkey-dfx-spinner')).toBeInTheDocument();
     expect(screen.getByTestId('passkey-flow')).toHaveAttribute('data-variant', 'preparing');
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('border-dfxGray-500');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('bg-dfxGray-400');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(mockOnCancel).toHaveBeenCalledTimes(1);
     expect(mockCheckPasskeyPlatform).toHaveBeenCalledWith('loc');
@@ -697,6 +697,41 @@ describe('ConnectPasskey', () => {
     expect(getOpenPasskey()).toBe(opened);
   });
 
+  it('puts logging in with the existing account first on the account choice, then opening a new account', async () => {
+    mockLogin.mockRejectedValueOnce(namedError('NotAllowedError'));
+    await renderReady();
+    await click('Log in');
+    const existing = screen.getByRole('button', { name: 'Log in with existing account' });
+    const create = screen.getByRole('button', { name: 'Open a new account' });
+    // Tab order is document order here (no tabindex): the login comes before the new account.
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.indexOf(existing)).toBeLessThan(buttons.indexOf(create));
+    expect(existing.compareDocumentPosition(create)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The login is the one filled button; the new account is a row of a card with a chevron.
+    expect(existing).toHaveClass('bg-primary-blue', 'text-white');
+    expect(existing).toHaveAccessibleDescription('With the passkey of your wallet');
+    expect(create).not.toHaveClass('bg-primary-blue');
+    expect(create.closest('.shadow-dfx')).not.toBeNull();
+    expect(create.querySelectorAll('svg')).toHaveLength(2);
+    mockLogin.mockRejectedValueOnce(namedError('AbortError'));
+    await click('Log in with existing account');
+    expect(mockLogin).toHaveBeenCalledTimes(2);
+    expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it('shows what a passkey is, the badges and a footer true for every kind of account on the login', async () => {
+    await renderReady();
+    expect(screen.getByText('A passkey is a digital key that replaces passwords.')).toBeInTheDocument();
+    const badges = within(screen.getByTestId('passkey-badges')).getAllByRole('listitem');
+    expect(badges.map((badge) => badge.textContent)).toEqual(['Self-custody', 'Secured by passkey', 'Swiss company']);
+    const footer = screen.getByTestId('passkey-login-footer');
+    expect(footer).toHaveTextContent('Only you can open your wallet. DFX never sees your keys.');
+    // A password account opens with its passkey and its password: the footer names no single way in.
+    expect(footer.textContent).not.toMatch(/only with this passkey/i);
+    const login = screen.getByRole('button', { name: 'Log in' });
+    expect(login.compareDocumentPosition(footer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('does not start a second ceremony while the registration is still open', async () => {
     let finish: (value: OpenPasskey) => void = () => undefined;
     mockRegister.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
@@ -817,7 +852,7 @@ describe('ConnectPasskey', () => {
     await click('Log in');
     const notice = screen.getByTestId('passkey-login-notice');
     expect(notice).toHaveTextContent('This passkey is not an account');
-    expect(notice).toHaveClass('bg-[#eef2f8]');
+    expect(notice).toHaveClass('bg-dfxGray-300');
     expect(notice.querySelector('svg')).not.toBeNull();
     expect(screen.getByText('This passkey is not an account')).toBeInTheDocument();
     mockLogin.mockRejectedValueOnce(namedError('NotAllowedError'));
