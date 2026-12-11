@@ -156,6 +156,19 @@ test.describe('Passkey entry states', () => {
     await shot(page, 'passkey-entry-seed-mismatch.png');
   });
 
+  test('shows the refused network of a wallet-api whose Spark network this app does not accept', async ({ page }) => {
+    // The wallet package fails the sign-in closed for a Spark network it does not know, also with the family off.
+    await openDesk(page, 'unlocked', false, {
+      config: { families: { bitcoin: true, evm: false, spark: false }, sparkNetwork: 'signet' },
+    });
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'The wallet service runs on a network this app does not accept. The wallet was not opened.',
+    );
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await shot(page, 'passkey-entry-network-refused.png');
+  });
+
   test('shows the frame note when the wallet is framed by another page', async ({ page }) => {
     await installLoginRoutes(page);
     await page.goto('/wallet?lang=en');

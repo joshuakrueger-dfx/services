@@ -56,6 +56,7 @@ const addedHomeKeys = [
   'Open in its own tab',
   'Open your passkey wallet first.',
   'This passkey does not match the addresses of this account. The wallet was not opened.',
+  'The wallet service runs on a network this app does not accept. The wallet was not opened.',
   'The wallet is not available on this host.',
   'The network fee rate of this payment is above the current fast rate.',
   'The network fee of this payment is too high for its amount.',

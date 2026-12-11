@@ -140,6 +140,12 @@
       "description": "The passkey does not match the account's addresses"
     },
     {
+      "id": "login-network-refused",
+      "source": "src/components/home/wallet/connect-passkey.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-entry-network-refused",
+      "description": "The sign-in failed closed: wallet-api names a Spark network this app does not accept"
+    },
+    {
       "id": "login-failed",
       "source": "src/components/home/wallet/connect-passkey.tsx",
       "baseline": "passkey-login.spec.ts-passkey-login-failed",

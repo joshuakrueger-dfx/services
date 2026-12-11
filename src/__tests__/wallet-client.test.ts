@@ -653,8 +653,8 @@ describe('createWalletClient', () => {
   describe('passkey before every payment', () => {
     const passkey = { required: jest.fn(), confirm: jest.fn() };
     const withPasskey = { ...session, paymentConfirmation: passkey } as unknown as OpenPasskey;
-    type Watched = { required: () => Promise<boolean>; confirm: (kind: string, id: string) => Promise<unknown> };
-    const built = () => (mockSendCreated.mock.calls[0][0] as { paymentConfirmation?: Watched }).paymentConfirmation;
+    type Built = { paymentConfirmation?: unknown; onPasskeyPrompt?: (state: 'open' | 'closed') => void };
+    const built = () => mockSendCreated.mock.calls[0][0] as Built;
 
     afterEach(() => setPaymentPrompt(false));
 
@@ -680,44 +680,28 @@ describe('createWalletClient', () => {
         token: 'wallet-token',
       });
       expect(mockSendCreated.mock.calls[0][0]).not.toHaveProperty('paymentConfirmation');
+      expect(mockSendCreated.mock.calls[0][0]).not.toHaveProperty('onPasskeyPrompt');
     });
 
-    it("gives a Bitcoin payment the session's confirmation: the package reads the setting and asks through it", async () => {
-      passkey.required.mockResolvedValue(true);
-      passkey.confirm.mockResolvedValue({ challengeId: 'c1', response: {} });
+    it("gives a Bitcoin payment the session's confirmation itself: nothing of the app stands between the package and it", () => {
       createWalletClient().bitcoinSend(withPasskey, keys);
-      const watched = built() as Watched;
 
-      await expect(watched.required()).resolves.toBe(true);
-      expect(passkey.required).toHaveBeenCalledTimes(1);
-      await expect(watched.confirm('bitcoin', 'prepare-1')).resolves.toEqual({ challengeId: 'c1', response: {} });
-      expect(passkey.confirm).toHaveBeenCalledWith('bitcoin', 'prepare-1');
+      expect(built().paymentConfirmation).toBe(passkey);
+      expect(passkey.required).not.toHaveBeenCalled();
+      expect(passkey.confirm).not.toHaveBeenCalled();
     });
 
-    it('tells the send page while the passkey prompt of the payment is open, and when it ended', async () => {
-      let answer: (value: unknown) => void = () => undefined;
-      passkey.confirm.mockReturnValue(
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-      );
+    it("tells the send page what the package reports of the payment's passkey prompt: open, then closed", () => {
       createWalletClient().bitcoinSend(withPasskey, keys);
+      const report = built().onPasskeyPrompt as (state: 'open' | 'closed') => void;
 
       expect(paymentPromptOpen()).toBe(false);
-      const asked = (built() as Watched).confirm('bitcoin', 'prepare-1');
+      report('open');
       expect(paymentPromptOpen()).toBe(true);
-      answer({ challengeId: 'c1' });
-      await asked;
+      report('closed');
       expect(paymentPromptOpen()).toBe(false);
-    });
-
-    it('closes the notice also when the prompt gave nothing, and passes the refusal on unchanged', async () => {
-      const declined = Object.assign(new Error('The passkey did not confirm'), { code: 'passkey-declined' });
-      passkey.confirm.mockRejectedValue(declined);
-      createWalletClient().bitcoinSend(withPasskey, keys);
-
-      await expect((built() as Watched).confirm('bitcoin', 'prepare-1')).rejects.toBe(declined);
-      expect(paymentPromptOpen()).toBe(false);
+      // The report asks nothing itself: the package owns the prompt.
+      expect(passkey.confirm).not.toHaveBeenCalled();
     });
 
     it("gives the Spark session the session's confirmation, and none while the session has none", () => {

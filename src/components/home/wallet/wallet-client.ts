@@ -96,26 +96,6 @@ export interface SparkSessionConfig {
 // families of wallet-api's config with this, never turn one on.
 const FAMILIES_WITHOUT_SPARK = { bitcoin: true, evm: true, spark: false };
 
-// What a payment object needs of "passkey before every payment" (PaymentPasskey of the package).
-type PaymentPasskey = Pick<PaymentConfirmation, 'required' | 'confirm'>;
-
-// The session's PaymentConfirmation for one Bitcoin payment, with a notice while its passkey prompt is open. It
-// decides nothing and changes no answer: the package asks it before the key signs, and the screen only learns that
-// the prompt is open (`true`) and that it has ended (`false`).
-export function watchedPaymentPasskey(passkey: PaymentPasskey, onPrompt: (open: boolean) => void): PaymentPasskey {
-  return {
-    required: () => passkey.required(),
-    confirm: async (kind, paymentId) => {
-      onPrompt(true);
-      try {
-        return await passkey.confirm(kind, paymentId);
-      } finally {
-        onPrompt(false);
-      }
-    },
-  };
-}
-
 // wallet-api sits behind front-api at <api>/v1/wallet/*. The client carries no DFX customer token:
 // WalletApi keeps the wallet session token itself and sends nothing on the public routes.
 export function createWalletApi(): WalletApi {
@@ -323,15 +303,19 @@ export function createWalletClient() {
     exportRecovery: () => auth.exportRecovery(),
     diagnostics: (session: OpenPasskey, payload: DiagnosticPayload) => api.diagnostics(payload, session.token),
     // Prepare, verify, confirm, sign and submit run inside the SDK; the seed never leaves this ring.
-    // With the session's "passkey before every payment" the package asks the passkey before the key signs, and the
-    // send page learns while that prompt is open. Without it the payment is built exactly as before.
+    // With the session's "passkey before every payment" the package asks the passkey before the key signs and reports
+    // its prompt (`onPasskeyPrompt`: 'open', then 'closed'), which the send page shows. Without it the payment is built
+    // exactly as before.
     bitcoinSend: (session: OpenPasskey, keys: KeyRing) =>
       new BitcoinSend({
         api,
         keys,
         token: session.token,
         ...(session.paymentConfirmation
-          ? { paymentConfirmation: watchedPaymentPasskey(session.paymentConfirmation, setPaymentPrompt) }
+          ? {
+              paymentConfirmation: session.paymentConfirmation,
+              onPasskeyPrompt: (state) => setPaymentPrompt(state === 'open'),
+            }
           : {}),
       }),
     // The balance of one further wallet of the list, as wallet-api answers it for that wallet (`importId`).

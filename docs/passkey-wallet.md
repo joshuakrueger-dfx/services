@@ -40,6 +40,11 @@ Falls sich die Wallet mit dem gewählten Passkey nicht öffnen lässt, wähle **
 
 ![Hinweis bei fehlgeschlagener Passkey-Anmeldung mit der Schaltfläche Log in](../screenshots/baseline/passkey-login.spec.ts-passkey-login-failed-chromium-darwin.png)
 
+Nennt wallet-api ein Spark-Netz, das diese App nicht annimmt (einen unbekannten Wert oder das Testnetz in Production),
+bricht die Anmeldung ab, statt ohne Lightning weiterzumachen: Es steht **The wallet service runs on a network this app
+does not accept. The wallet was not opened.** mit **Try again**. Die Wallet wurde dann nicht geöffnet, und nichts
+wurde abgeleitet, gelesen oder registriert. Das gilt auch, solange Lightning ausgeschaltet ist.
+
 Wenn DFX zu einem Passkey keine Wallet findet, kannst du die Anmeldung wiederholen oder eine neue Wallet erstellen.
 
 ![Hinweis für einen Passkey ohne zugeordnete Wallet mit den Aktionen Try again und Open a new account](../screenshots/baseline/passkey-login.spec.ts-passkey-login-unknown-chromium-darwin.png)

@@ -1157,7 +1157,8 @@
     "The setting could not be loaded.": "Non è stato possibile caricare l’impostazione.",
     "The passkey was not confirmed": "La passkey non è stata confermata",
     "The passkey was not confirmed. Nothing was sent.": "La passkey non è stata confermata. Non è stato inviato nulla.",
-    "The passkey was not confirmed. The payment was not sent yet.": "La passkey non è stata confermata. Il pagamento non è ancora stato inviato."
+    "The passkey was not confirmed. The payment was not sent yet.": "La passkey non è stata confermata. Il pagamento non è ancora stato inviato.",
+    "The wallet service runs on a network this app does not accept. The wallet was not opened.": "Il servizio del wallet funziona su una rete che questa app non accetta. Il wallet non è stato aperto."
   },
   "screens/buy": {
     "You spend": "Si spende",
