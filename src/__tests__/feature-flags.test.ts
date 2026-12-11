@@ -116,6 +116,7 @@ describe('exactFeatureFlags', () => {
       ultra: false,
       walletPortfolio: true,
       walletExit: false,
+      partnerDashboard: false,
     };
 
     expect(exactFeatureFlags(config)).toBe(config);
@@ -134,6 +135,7 @@ describe('checkedFeatureFlags', () => {
       ultra: true,
       walletPortfolio: false,
       walletExit: true,
+      partnerDashboard: true,
     };
     const flags = checkedFeatureFlags('test', config);
 
@@ -147,6 +149,7 @@ describe('checkedFeatureFlags', () => {
       ultra: true,
       walletPortfolio: false,
       walletExit: true,
+      partnerDashboard: true,
     });
     expect(flags).not.toBe(config);
   });
@@ -204,6 +207,21 @@ describe('checkedFeatureFlags', () => {
       'Feature configuration of test does not set walletPortfolio to true or false',
     ],
     [
+      'a configuration without the partner dashboard switch',
+      {
+        serviceNotice: true,
+        passwordWallet: true,
+        walletManagement: true,
+        debugQuery: true,
+        walletInvitation: true,
+        pwaAppShell: true,
+        ultra: true,
+        walletPortfolio: true,
+        walletExit: true,
+      },
+      'Feature configuration of test does not set partnerDashboard to true or false',
+    ],
+    [
       'a switch that is not true or false',
       {
         serviceNotice: 'true',
@@ -214,6 +232,8 @@ describe('checkedFeatureFlags', () => {
         pwaAppShell: true,
         ultra: true,
         walletPortfolio: true,
+        walletExit: true,
+        partnerDashboard: true,
       },
       'Feature configuration of test does not set serviceNotice to true or false',
     ],
@@ -228,6 +248,8 @@ describe('checkedFeatureFlags', () => {
         pwaAppShell: null,
         ultra: true,
         walletPortfolio: true,
+        walletExit: true,
+        partnerDashboard: true,
       },
       'Feature configuration of test does not set pwaAppShell to true or false',
     ],
@@ -243,6 +265,7 @@ describe('checkedFeatureFlags', () => {
         ultra: true,
         walletPortfolio: true,
         walletExit: true,
+        partnerDashboard: true,
         passkey: true,
       },
       'Feature configuration of test has the unknown switch passkey',
