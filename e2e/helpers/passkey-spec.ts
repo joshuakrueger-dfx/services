@@ -354,13 +354,43 @@ export async function registerUnlockedDesk(
   await expect(page.getByText('Received Bitcoin', { exact: true })).toBeVisible();
 }
 
+// A sheet stands still from the moment it shows: nothing moves its position while it opens. A sheet that rose into
+// place moved under the next click or focus, which then scrolled the page or the sheet by an amount that depended
+// on the moment (the address sheet and the diagnostic of the settings changed between runs).
+export async function expectSheetAtRest(dialog: Locator): Promise<void> {
+  await expect(dialog).toBeVisible();
+  const motion = await dialog.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const durations = style.transitionDuration.split(',').map((value) => parseFloat(value));
+    return {
+      // A property only moves when its transition lasts; the default `all 0s` moves nothing.
+      properties: style.transitionProperty
+        .split(',')
+        .map((property) => property.trim())
+        .filter((_, index) => durations[index % durations.length] > 0),
+      translate: style.translate,
+      transform: style.transform,
+      moving: node
+        .getAnimations()
+        .map((animation) => (animation as CSSTransition).transitionProperty)
+        .filter((property) => property === 'translate' || property === 'transform' || property === 'top'),
+    };
+  });
+  expect(motion.properties.filter((property) => /^(translate|transform|top|all)$/.test(property))).toEqual([]);
+  expect(motion.translate).toBe('none');
+  expect(motion.transform).toBe('none');
+  expect(motion.moving).toEqual([]);
+}
+
 export async function openSettings(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Settings' }).click();
+  await expectSheetAtRest(page.getByRole('dialog', { name: 'Settings' }));
 }
 
 export async function openRevoke(page: Page): Promise<void> {
   await openSettings(page);
   await page.getByRole('button', { name: 'Block passkey' }).click();
+  await expectSheetAtRest(page.getByRole('dialog', { name: 'Block passkey' }));
 }
 
 export async function deskControls(page: Page): Promise<Locator[]> {
@@ -623,7 +653,7 @@ export async function captureManualRecipient(page: Page, device: BankBaselineDev
   const dialog = page.getByRole('dialog', { name: 'Enter address' });
   const input = dialog.getByRole('textbox', { name: 'Bitcoin address' });
   const advance = dialog.getByRole('button', { name: 'Continue', exact: true });
-  await expect(dialog).toBeVisible();
+  await expectSheetAtRest(dialog);
   await expect(input).toBeFocused();
   await expect(advance).toBeDisabled();
   await expect(dialog.getByText('Starts with bcrt1.', { exact: true })).toBeVisible();
