@@ -1,19 +1,20 @@
-import type { JSX, ReactNode } from 'react';
+import type { JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import {
   PASSKEY_BADGE,
   PASSKEY_CARD,
+  PASSKEY_KEY_ICON,
+  PASSKEY_REMOVE_ICON,
   PASSKEY_SEGMENTS,
   PASSKEY_TINT,
+  PASSKEY_WALLETS_ICON,
+  PASSKEY_WORDS_ICON,
   passkeySegment,
-  PASSKEY_ROW,
-  PASSKEY_ROW_BODY,
-  PASSKEY_ROW_HOVER,
   PASSKEY_ROW_SUB,
   PASSKEY_ROW_TITLE,
   PASSKEY_SECONDARY_BUTTON,
   PASSKEY_SECTION_LABEL,
-  PasskeyChevron,
+  PasskeyActionRow,
   PasskeyDisc,
   PasskeyIcon,
 } from './passkey-login-frame';
@@ -45,59 +46,23 @@ interface PasskeySettingsSheetProps {
 }
 
 const icons = {
-  key: 'M8 11a4 4 0 100 8 4 4 0 000-8zM11 12l8-8M16 7l2 2M14 9l2 2',
-  words: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
+  key: PASSKEY_KEY_ICON,
+  words: PASSKEY_WORDS_ICON,
   exit: 'M14 4h6v6M20 4l-9 9M10 5H5v14h14v-5',
-  wallets: 'M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2',
+  wallets: PASSKEY_WALLETS_ICON,
   refresh: 'M20 12a8 8 0 11-2.3-5.6M20 4v4h-4',
   status: 'M12 3a9 9 0 110 18 9 9 0 010-18zM12 8h.01M11 12h1v4h1',
   diagnostic: 'M4 12h3l2-6 4 12 2-6h5',
   another: 'M16 17l5-5-5-5M21 12H9M12 21H5a2 2 0 01-2-2V5a2 2 0 012-2h7',
-  revoke: 'M12 3a9 9 0 110 18 9 9 0 010-18zM5.6 5.6l12.8 12.8',
+  revoke: PASSKEY_REMOVE_ICON,
   ultra: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4',
 };
 
 const SECTION = `${PASSKEY_SECTION_LABEL} mb-2 mt-6`;
 const RESULT = 'mt-1 block text-sm font-semibold leading-snug text-dfxGreen-300';
 
-// One row of a settings card: its disc, its name (and a line under it), a chevron.
-function SettingsRow({
-  icon,
-  label,
-  ariaLabel,
-  danger = false,
-  disabled,
-  onClick,
-  children,
-}: {
-  icon: string;
-  label: string;
-  ariaLabel?: string;
-  danger?: boolean;
-  disabled: boolean;
-  onClick: () => void;
-  children?: ReactNode;
-}): JSX.Element {
-  return (
-    <button
-      className={`${PASSKEY_ROW} ${PASSKEY_ROW_HOVER}${danger ? ' text-dfxRedBlue-400' : ''}`}
-      aria-label={ariaLabel}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <PasskeyDisc tone={danger ? 'danger' : 'neutral'}>
-        <PasskeyIcon path={icon} />
-      </PasskeyDisc>
-      <span className={PASSKEY_ROW_BODY}>
-        <span className="min-w-0 flex-1">
-          <span className={PASSKEY_ROW_TITLE}>{label}</span>
-          {children}
-        </span>
-        <PasskeyChevron />
-      </span>
-    </button>
-  );
-}
+// The rows of a settings card are the shared action rows.
+const SettingsRow = PasskeyActionRow;
 
 const segment = passkeySegment;
 const TRACK = PASSKEY_SEGMENTS;

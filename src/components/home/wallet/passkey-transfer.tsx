@@ -28,6 +28,7 @@ import {
   PASSKEY_FIELD_FRAME,
   PASSKEY_FIELD_HINT,
   PASSKEY_ICON_BUTTON,
+  PASSKEY_PASTE_ICON,
   PASSKEY_PRIMARY_BUTTON,
   PASSKEY_SECTION_LABEL,
   PASSKEY_SEGMENTS,
@@ -1669,7 +1670,7 @@ export function PasskeySendPanel({
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <path d="M9 4h6v3H9zM7 5H5v15h14V5h-2" />
+              <path d={PASSKEY_PASTE_ICON} />
             </svg>
             {t('Paste')}
           </button>

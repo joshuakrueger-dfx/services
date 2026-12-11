@@ -1,6 +1,7 @@
 import jsQR from 'jsqr';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import { PASSKEY_FIELD_MESSAGE, PASSKEY_NOTE, PASSKEY_SECONDARY_BUTTON } from './passkey-login-frame';
 
 interface DetectedBarcode {
   rawValue: string;
@@ -159,7 +160,7 @@ export default function PasskeyQrScan({
   const failed = state === 'denied' || state === 'unavailable';
   return (
     <div>
-      <div className="relative aspect-square w-full overflow-hidden rounded-[16px] bg-dfxBlue-800">
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-dfxBlue-800 shadow-dfx">
         <video
           ref={video}
           data-testid="passkey-qr-scan"
@@ -169,16 +170,10 @@ export default function PasskeyQrScan({
           className={`h-full w-full object-cover${state === 'live' ? '' : ' invisible'}`}
         />
       </div>
-      <p
-        role={failed ? 'alert' : 'status'}
-        className={`mt-3 text-sm leading-[1.43] ${failed ? 'text-dfxRedBlue-400' : 'text-dfxBlue-400'}`}
-      >
+      <p role={failed ? 'alert' : 'status'} className={`mt-3 ${failed ? PASSKEY_FIELD_MESSAGE : PASSKEY_NOTE}`}>
         {t(CAMERA_TEXT[state])}
       </p>
-      <button
-        className="mt-5 min-h-[52px] w-full rounded-[12px] border border-dfxGray-500 bg-white px-4 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800"
-        onClick={onCancel}
-      >
+      <button className={`${PASSKEY_SECONDARY_BUTTON} mt-5`} onClick={onCancel}>
         {t('Back')}
       </button>
     </div>

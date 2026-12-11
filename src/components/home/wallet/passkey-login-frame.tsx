@@ -32,8 +32,10 @@ export const PASSKEY_TILE = `grid min-h-[72px] min-w-0 shrink-0 content-start ju
 // The frame of the large amount field of Send and of the note that replaces it.
 export const PASSKEY_AMOUNT_FIELD = 'rounded-lg border border-dfxGray-500 bg-white';
 
-// A text field: the passkey fields' 52px height and the app's grey frame.
-export const PASSKEY_FIELD = `h-[52px] w-full rounded-md border bg-white px-4 text-base leading-normal text-dfxBlue-800 ${FOCUS}`;
+// A text field: the passkey fields' 52px height and the app's grey frame; a text area the same box, three lines high.
+const FIELD_BOX = `w-full rounded-md border bg-white px-4 text-base leading-normal text-dfxBlue-800 ${FOCUS}`;
+export const PASSKEY_FIELD = `h-[52px] ${FIELD_BOX}`;
+export const PASSKEY_TEXT_AREA = `min-h-[96px] py-3 ${FIELD_BOX}`;
 export const PASSKEY_FIELD_FRAME = 'border-dfxGray-500 focus-visible:border-dfxBlue-800';
 export const PASSKEY_FIELD_ERROR = 'border-dfxRedBlue-400';
 export const PASSKEY_FIELD_HINT = 'px-1 text-sm leading-snug text-dfxGray-800';
@@ -86,6 +88,19 @@ export const PASSKEY_TINT = {
   danger: 'bg-dfxRedBlue-400/10 text-dfxRedBlue-400',
   success: 'bg-dfxGreen-100/10 text-dfxGreen-300',
 };
+
+// The icons more than one screen shows: a key, the recovery words, the wallets, a shield (the passkey), an eye (watch
+// only), a pin (addresses), the clipboard (Paste), a QR code (Scan) and the barred circle of a removal.
+export const PASSKEY_KEY_ICON = 'M8 11a4 4 0 100 8 4 4 0 000-8zM11 12l8-8M16 7l2 2M14 9l2 2';
+export const PASSKEY_WORDS_ICON = 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3';
+export const PASSKEY_WALLETS_ICON = 'M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2';
+export const PASSKEY_SHIELD_ICON = 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z';
+export const PASSKEY_EYE_ICON = 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6z';
+export const PASSKEY_PIN_ICON =
+  'M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11zM12 7.5a2.5 2.5 0 110 5 2.5 2.5 0 010-5z';
+export const PASSKEY_PASTE_ICON = 'M9 4h6v3H9zM7 5H5v15h14V5h-2';
+export const PASSKEY_QR_ICON = 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2M18 18h2v2h-2z';
+export const PASSKEY_REMOVE_ICON = 'M12 3a9 9 0 110 18 9 9 0 010-18zM5.6 5.6l12.8 12.8';
 
 // An outline icon (24px grid, 1.75 stroke).
 export function PasskeyIcon({ path, className = 'h-5 w-5' }: { path: string; className?: string }): JSX.Element {
@@ -147,6 +162,46 @@ export function PasskeyDisc({
   );
 }
 
+// A row of a card that opens something: its disc, its title (with a line under it, when there is one) and a chevron.
+// The rows of the settings, of the wallet list and of the kinds of a new wallet.
+export function PasskeyActionRow({
+  icon,
+  label,
+  ariaLabel,
+  danger = false,
+  disabled,
+  onClick,
+  children,
+}: {
+  icon: string;
+  label: ReactNode;
+  ariaLabel?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+}): JSX.Element {
+  return (
+    <button
+      className={`${PASSKEY_ROW} ${PASSKEY_ROW_HOVER}${danger ? ' text-dfxRedBlue-400' : ''}`}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <PasskeyDisc tone={danger ? 'danger' : 'neutral'}>
+        <PasskeyIcon path={icon} />
+      </PasskeyDisc>
+      <span className={PASSKEY_ROW_BODY}>
+        <span className="min-w-0 flex-1">
+          <span className={PASSKEY_ROW_TITLE}>{label}</span>
+          {children}
+        </span>
+        <PasskeyChevron />
+      </span>
+    </button>
+  );
+}
+
 export function PasskeyChevron(): JSX.Element {
   return (
     <svg
@@ -167,7 +222,7 @@ export function PasskeyChevron(): JSX.Element {
 
 const BADGE_ICONS = {
   'Self-custody': 'M7 11V8a5 5 0 0110 0v3M6 11h12v9H6zM12 15v2',
-  'Secured by passkey': 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z',
+  'Secured by passkey': PASSKEY_SHIELD_ICON,
   'Swiss company': 'M12 3a9 9 0 110 18 9 9 0 010-18zM12 8v8M8 12h8',
 } as const;
 export const PASSKEY_BADGES = Object.keys(BADGE_ICONS) as (keyof typeof BADGE_ICONS)[];

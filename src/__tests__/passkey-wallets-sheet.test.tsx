@@ -758,6 +758,23 @@ describe('PasskeyWalletsSheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('moves the cursor into each step without scrolling the page or the sheet', async () => {
+    const wallets = management();
+    wallets.list.mockResolvedValue([passkey]);
+    renderSheet(wallets);
+    await screen.findByRole('list', { name: 'Wallets' });
+    const focus = jest.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      click('Add wallet');
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+      click(/Add a private key \(WIF\)/);
+      expect(screen.getByLabelText('Name')).toHaveFocus();
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
   it('forgets a typed private key when the form is left', async () => {
     const wallets = management();
     wallets.list.mockResolvedValue([passkey]);
