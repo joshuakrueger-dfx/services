@@ -1,14 +1,6 @@
-import {
-  createContext,
-  PropsWithChildren,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import { PasskeyIcon } from './passkey-login-frame';
 
 interface PasskeyWalletPageProps {
   // Already translated. Accessible page name and the start of the document title.
@@ -67,9 +59,7 @@ export default function PasskeyWalletPage({
     [reportSendStep, setStepBack, sendBarHidden],
   );
   const shownTitle =
-    stepHeading === undefined
-      ? title
-      : translate('screens/home', stepHeading === null ? 'Payment sent' : stepHeading);
+    stepHeading === undefined ? title : translate('screens/home', stepHeading === null ? 'Payment sent' : stepHeading);
   const visibleHeading = headingText ?? title;
   // The column is already inset by the page padding (--dfx-page-padding-*, 20px without the standalone
   // design). From sm, amount, review and the sent result move down by what the top padding lacks to the
@@ -109,23 +99,12 @@ export default function PasskeyWalletPage({
             }`}
           >
             <button
-              className="grid h-11 w-11 place-items-center rounded-[12px] focus-visible:outline focus-visible:outline-2"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-dfxGray-300 text-dfxBlue-800 hover:bg-dfxGray-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800 disabled:cursor-not-allowed disabled:text-dfxGray-700"
               aria-label={translate('screens/home', 'Back')}
               disabled={busy}
               onClick={stepBack ?? onBack}
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="h-[18px] w-[18px]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M15 6l-6 6 6 6" />
-              </svg>
+              <PasskeyIcon path="M15 6l-6 6 6 6" className="h-5 w-5" />
             </button>
             {!titleInContent ? (
               <h1
@@ -133,7 +112,7 @@ export default function PasskeyWalletPage({
                 ref={heading}
                 tabIndex={-1}
                 aria-label={splitName ? title : undefined}
-                className={`text-[20px] font-bold focus:outline-none${titleLeading ? ' leading-[1.3]' : ''}`}
+                className={`pl-1 text-lg font-bold focus:outline-none${titleLeading ? ' leading-tight' : ''}`}
               >
                 {stepHeading === undefined ? visibleHeading : shownTitle}
               </h1>

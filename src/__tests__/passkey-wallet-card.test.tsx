@@ -17,18 +17,17 @@ it('renders the total, the test-value hint and the wallet toggles without a curr
   const view = render(<PasskeyWalletCard {...props} testValue />);
   expect(screen.getByText('Not available yet')).toBeVisible();
   expect(screen.getByText('Not available yet')).toHaveClass('text-lg', 'font-semibold', 'text-white/80');
-  expect(screen.getByRole('banner')).toHaveClass('rounded-[20px]', 'p-[20px]', '[container-type:inline-size]');
-  expect(within(screen.getByRole('heading', { level: 1 })).getByText('Wallet')).toHaveClass(
-    'text-[20px]',
-    'font-semibold',
-  );
+  expect(screen.getByRole('banner')).toHaveClass('rounded-lg', 'p-5', 'text-white', 'shadow-dfx');
+  expect(screen.getByRole('heading', { level: 1 })).toHaveClass('text-lg', 'font-semibold');
+  expect(within(screen.getByRole('heading', { level: 1 })).getByText('Wallet')).toBeInTheDocument();
   const settings = screen.getByRole('button', { name: 'Settings' });
-  expect(settings).toHaveClass('min-h-[44px]', 'rounded-md', '[@container(max-width:359px)]:!w-11');
-  expect(settings.querySelector('span')).toHaveClass('[@container(max-width:359px)]:sr-only');
+  expect(settings).toHaveClass('h-11', 'min-w-11', 'rounded-full', 'sm:px-4');
+  expect(settings.querySelector('span')).toHaveClass('sr-only', 'sm:not-sr-only');
   expect(screen.getByRole('button', { name: 'Show wallet' })).toHaveClass(
-    'min-h-[48px]',
-    'mt-[20px]',
-    'font-normal',
+    'min-h-11',
+    'mt-4',
+    'rounded-full',
+    'bg-white/10',
   );
   // Without a total there is nothing to call a test value.
   expect(screen.queryByTestId('passkey-test-value')).not.toBeInTheDocument();
@@ -49,9 +48,9 @@ it('renders the total, the test-value hint and the wallet toggles without a curr
   const symbol = screen.getByText('€');
   expect(whole.compareDocumentPosition(fraction)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(fraction.compareDocumentPosition(symbol)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(whole).toHaveClass('text-4xl', 'font-bold', 'leading-[1.1]', 'sm:text-5xl');
+  expect(whole).toHaveClass('text-5xl', 'font-bold', 'leading-tight');
   expect(whole.parentElement).toHaveClass('items-baseline', 'gap-1');
-  expect(fraction.parentElement).toHaveClass('text-xl', 'font-normal', 'leading-normal');
+  expect(fraction.parentElement).toHaveClass('text-xl', 'font-semibold', 'leading-normal');
   expect(screen.getByRole('button', { name: /Total balance.*99.*\.25.*€/ })).toBeInTheDocument();
   expect(screen.queryByTestId('passkey-test-value')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Hide wallet' }));
@@ -159,12 +158,15 @@ it('offers exactly Receive and Send and disables both while busy', () => {
   const view = render(<PasskeyWalletActions onAction={onAction} />);
   const actions = within(screen.getByRole('navigation', { name: 'Actions' })).getAllByRole('button');
   expect(actions.map((action) => action.textContent)).toEqual(['Receive', 'Send']);
-  expect(screen.getByRole('navigation', { name: 'Actions' })).toHaveClass('justify-center', 'mt-[20px]', 'gap-8');
+  expect(screen.getByRole('navigation', { name: 'Actions' })).toHaveClass('grid-cols-2', 'mt-6', 'gap-2');
+  // Send is the one primary button, Receive the secondary one beside it.
+  expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('bg-primary-blue', 'text-white');
+  expect(screen.getByRole('button', { name: 'Receive' })).toHaveClass('bg-dfxGray-400', 'text-primary-blue');
   for (const name of ['Receive', 'Send']) {
     const action = screen.getByRole('button', { name });
-    expect(action).toHaveClass('min-h-[80px]', 'min-w-[80px]', 'gap-2', 'font-normal');
-    expect(action.querySelector('svg')).toHaveClass('h-6', 'w-6');
-    expect(action.querySelector('svg')?.parentElement).toHaveClass('h-14', 'w-14', 'rounded-[16px]');
+    expect(action).toHaveClass('min-h-[52px]', 'rounded', 'gap-2', 'font-bold');
+    expect(action.querySelector('svg')).toHaveClass('h-5', 'w-5');
+    expect(action.querySelector('svg')?.parentElement).toBe(action);
     expect(action).toBeEnabled();
     expect(action).not.toHaveFocus();
     // Each action opens a page now, not a dialog.

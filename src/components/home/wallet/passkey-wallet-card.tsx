@@ -1,14 +1,16 @@
 import { useEffect, useRef, type JSX, type ReactNode } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import PasskeyDfxLogo from './passkey-dfx-logo';
+import {
+  PASSKEY_BADGE,
+  PASSKEY_CARD_FACE,
+  PASSKEY_CARD_FACE_STYLE,
+  PASSKEY_ON_CARD,
+  PasskeyIcon,
+} from './passkey-login-frame';
 import { currencySymbol, formatWalletAmount, type WalletCurrency } from './passkey-price';
 
-// The card background shared by the wallet card and the welcome step before a new wallet.
-export const PASSKEY_CARD_BACKGROUND = {
-  backgroundImage: 'linear-gradient(180deg, rgba(17,57,98,.92), rgba(7,36,64,.96)), url(/images/berge.jpg)',
-  backgroundPosition: 'center',
-  backgroundSize: 'cover',
-};
+export { PASSKEY_CARD_BACKGROUND } from './passkey-login-frame';
 
 export const TEST_VALUE_HINT = 'Test value at the Bitcoin price';
 
@@ -29,9 +31,14 @@ interface PasskeyWalletCardProps {
   onHome: () => void;
 }
 
-const focus =
+const GEAR =
+  'M12 9a3 3 0 110 6 3 3 0 010-6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z';
+const FOCUS_ON_CARD =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
+// The head of the wallet, on the DFX wallet card: the DFX mark and "Wallet" with the settings at the right,
+// then the total in the middle, large, with the test-value line under it where wallet-api marks one, and "Show
+// wallet", which opens the chart on the card and the assets and addresses under it.
 export default function PasskeyWalletCard({
   total,
   currency,
@@ -56,10 +63,7 @@ export default function PasskeyWalletCard({
   const formatted = total === undefined ? undefined : formatWalletAmount(total, locale);
   const lastSeparator = formatted ? Math.max(formatted.lastIndexOf('.'), formatted.lastIndexOf(',')) : -1;
   return (
-    <header
-      className="overflow-hidden rounded-[20px] p-[20px] text-white shadow-[0_3px_20px_-10px_rgba(0,0,0,0.25),0_12px_32px_rgba(7,36,64,0.14)] [container-type:inline-size]"
-      style={{ background: `${PASSKEY_CARD_BACKGROUND.backgroundImage} center / cover` }}
-    >
+    <header className={`${PASSKEY_CARD_FACE} p-5`} style={PASSKEY_CARD_FACE_STYLE}>
       <div className="flex items-center gap-3">
         <h1 className="flex min-w-0 items-center gap-3 text-lg font-semibold">
           <a
@@ -71,84 +75,64 @@ export default function PasskeyWalletCard({
                 if (!busy) onHome();
               }
             }}
-            className={`flex min-h-[44px] items-center ${focus}`}
+            className={`flex min-h-11 items-center rounded-md ${FOCUS_ON_CARD}`}
           >
             <PasskeyDfxLogo className="h-5 w-auto" idPrefix="dfxw" />
           </a>
           <span className="h-4 w-px shrink-0 bg-white/20" aria-hidden="true" />
-          <span className="text-[20px] font-semibold">{t('Wallet')}</span>
+          <span>{t('Wallet')}</span>
         </h1>
         <button
           ref={settings}
-          className={`relative ml-auto inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-md border border-white/20 bg-white/10 px-4 py-1 text-base font-normal leading-normal disabled:cursor-not-allowed disabled:border-dfxGray-400 disabled:bg-dfxGray-400 disabled:text-dfxGray-800 [@container(max-width:359px)]:!w-11 [@container(max-width:359px)]:!p-0 ${focus}`}
+          className={`ml-auto inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold sm:px-4 ${PASSKEY_ON_CARD} disabled:cursor-not-allowed disabled:opacity-50`}
           disabled={busy}
           onClick={onSettings}
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="h-5 w-5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" />
-          </svg>
-          <span className="[@container(max-width:359px)]:sr-only">{t('Settings')}</span>
+          <PasskeyIcon path={GEAR} />
+          <span className="sr-only sm:not-sr-only">{t('Settings')}</span>
         </button>
       </div>
-      <p className="mt-8 text-sm leading-[1.43] text-white/80">{t('Total balance')}</p>
-      <button
-        className={`mt-1 block min-h-[44px] max-w-full text-left ${focus}`}
-        onClick={() => onExpandedChange(!expanded)}
-      >
-        <span className="sr-only">{t('Total balance')} </span>
-        {formatted === undefined ? (
-          <span className="mt-1 block text-lg font-semibold text-white/80">{t('Not available yet')}</span>
-        ) : (
-          <span className="flex items-baseline gap-1 whitespace-nowrap">
-            <span className="text-4xl font-bold leading-[1.1] sm:text-5xl">{formatted.slice(0, lastSeparator)}</span>
-            <span className="text-xl font-normal leading-normal">
-              <span>{formatted.slice(lastSeparator)}</span> <span>{currencySymbol(currency)}</span>
-            </span>
-          </span>
-        )}
-        {formatted !== undefined && testValue && (
-          <span data-testid="passkey-test-value" className="block text-sm leading-[1.43] text-white/80">
-            {t(TEST_VALUE_HINT)}
-          </span>
-        )}
-      </button>
-      {expanded && chart ? <div className="mt-[20px]">{chart}</div> : null}
-      <button
-        aria-expanded={expanded}
-        aria-controls="passkey-wallet-details"
-        className={`-mx-[20px] -mb-[20px] mt-[20px] flex min-h-[48px] w-[calc(100%+40px)] items-center justify-between gap-3 border-t border-white/20 bg-black/20 px-[20px] text-base font-normal ${focus}`}
-        onClick={() => onExpandedChange(!expanded)}
-      >
-        {t(expanded ? 'Hide wallet' : 'Show wallet')}
-        <span
-          aria-hidden="true"
-          className={`grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 motion-safe:transition-transform motion-safe:duration-[240ms] ${
-            expanded ? 'rotate-180' : ''
-          }`}
+      <div className="mt-6 grid justify-items-center text-center">
+        <p className="text-sm leading-snug text-white/80">{t('Total balance')}</p>
+        <button
+          className={`mt-1 block min-h-11 max-w-full rounded-lg px-2 ${FOCUS_ON_CARD}`}
+          onClick={() => onExpandedChange(!expanded)}
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-5 w-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <span className="sr-only">{t('Total balance')} </span>
+          {formatted === undefined ? (
+            <span className="block py-3 text-lg font-semibold text-white/80">{t('Not available yet')}</span>
+          ) : (
+            <span className="flex items-baseline justify-center gap-1 whitespace-nowrap [font-variant-numeric:tabular-nums]">
+              <span className="text-5xl font-bold leading-tight">{formatted.slice(0, lastSeparator)}</span>
+              <span className="text-xl font-semibold leading-normal">
+                <span>{formatted.slice(lastSeparator)}</span> <span>{currencySymbol(currency)}</span>
+              </span>
+            </span>
+          )}
+          {formatted !== undefined && testValue && (
+            <span data-testid="passkey-test-value" className="mt-1 block text-sm leading-snug text-white/80">
+              {t(TEST_VALUE_HINT)}
+            </span>
+          )}
+        </button>
+        {expanded && chart ? <div className="mt-5 w-full text-left">{chart}</div> : null}
+        <button
+          aria-expanded={expanded}
+          aria-controls="passkey-wallet-details"
+          className={`${PASSKEY_BADGE} ${PASSKEY_ON_CARD} mt-4 min-h-11`}
+          onClick={() => onExpandedChange(!expanded)}
+        >
+          {t(expanded ? 'Hide wallet' : 'Show wallet')}
+          <span
+            aria-hidden="true"
+            className={`grid h-4 w-4 place-items-center motion-safe:transition-transform motion-safe:duration-300 ${
+              expanded ? 'rotate-180' : ''
+            }`}
           >
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </span>
-      </button>
+            <PasskeyIcon path="M6 9l6 6 6-6" className="h-4 w-4" />
+          </span>
+        </button>
+      </div>
     </header>
   );
 }

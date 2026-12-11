@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import { PASSKEY_PRIMARY_BUTTON, PASSKEY_SECONDARY_BUTTON, PasskeyIcon } from './passkey-login-frame';
 
 // Each action opens its page (/wallet/receive, /wallet/send). Address routes stay reachable on their own.
 export type WalletAction = 'Receive' | 'Send';
@@ -13,8 +14,13 @@ interface PasskeyWalletActionsProps {
 
 const actions: WalletAction[] = ['Receive', 'Send'];
 const icons: Record<WalletAction, string> = {
-  Receive: 'M17 7L7 17M15 17H7V9',
-  Send: 'M7 17L17 7M9 7h8v8',
+  Receive: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM6 6h1M17 6h1M6 17h1',
+  Send: 'M21 3L10 14M21 3l-7 18-4-7-7-4z',
+};
+// Send is the one filled button of the wallet; Receive sits beside it as the quieter pill.
+const styles: Record<WalletAction, string> = {
+  Receive: PASSKEY_SECONDARY_BUTTON,
+  Send: PASSKEY_PRIMARY_BUTTON,
 };
 
 export default function PasskeyWalletActions({ busy, focused, onAction }: PasskeyWalletActionsProps): JSX.Element {
@@ -27,7 +33,7 @@ export default function PasskeyWalletActions({ busy, focused, onAction }: Passke
   }, []);
 
   return (
-    <nav aria-label={translate('screens/home', 'Actions')} className="mt-[20px] flex justify-center gap-8">
+    <nav aria-label={translate('screens/home', 'Actions')} className="mt-6 grid grid-cols-2 gap-2">
       {actions.map((action) => (
         <button
           key={action}
@@ -35,23 +41,10 @@ export default function PasskeyWalletActions({ busy, focused, onAction }: Passke
             buttons.current[action] = element;
           }}
           disabled={busy}
-          className="grid min-h-[80px] min-w-[80px] place-items-center gap-2 rounded-md border-0 px-2 py-1 text-base font-normal leading-normal text-dfxBlue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:text-dfxGray-700"
+          className={styles[action]}
           onClick={() => onAction(action)}
         >
-          <span className="grid h-14 w-14 place-items-center rounded-[16px] bg-dfxGray-300" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              className="h-6 w-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d={icons[action]} />
-            </svg>
-          </span>
+          <PasskeyIcon path={icons[action]} className="h-5 w-5" />
           <span>{translate('screens/home', action)}</span>
         </button>
       ))}

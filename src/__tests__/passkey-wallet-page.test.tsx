@@ -133,7 +133,7 @@ describe('PasskeyWalletPage', () => {
     expect(screen.getByRole('region')).not.toHaveClass('sm:mt-[calc(24px_-_var(--dfx-page-padding-top,20px))]');
 
     fireEvent.click(screen.getByRole('button', { name: 'amount' }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('leading-[1.3]');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('leading-tight');
     expect(screen.getByRole('region')).toHaveClass('sm:mt-[calc(24px_-_var(--dfx-page-padding-top,20px))]');
 
     fireEvent.click(screen.getByRole('button', { name: 'review' }));
