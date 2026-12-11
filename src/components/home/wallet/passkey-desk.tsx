@@ -75,12 +75,15 @@ import {
 } from './passkey-session';
 import { PasskeyPasswordSheet, passkeyPasswordError } from './passkey-password';
 import PasskeySettingsSheet from './passkey-settings-sheet';
+import { PasskeySparkBalance, PasskeySparkScope } from './passkey-spark';
+import PasskeySparkReceive from './passkey-spark-receive';
 import {
   PasskeyReceivePanel,
   PasskeySendPanel,
   paymentErrorText,
   RECEIVE_FAMILIES,
   receiveAddress,
+  type DerivedReceiveFamily,
   type ReceiveFamily,
   type ResubmitPayment,
   type SendPayment,
@@ -244,9 +247,17 @@ function canUseKeys(open: OpenPasskey): open is OpenPasskey & { keys: KeyRing } 
   return open.keys !== undefined;
 }
 
-// The app offers exactly the families GET /v1/wallet/config enables; none is assumed.
+// The app offers exactly the families GET /v1/wallet/config enables; none is assumed. Spark also needs the app's own
+// switch walletSpark: off, the wallet shows nothing of it.
 export function enabledFamilies(config: WalletConfig): ReceiveFamily[] {
-  return RECEIVE_FAMILIES.filter((family) => config.families[family] === true);
+  return RECEIVE_FAMILIES.filter(
+    (family) => config.families[family] === true && (family !== 'spark' || FeatureFlags.walletSpark),
+  );
+}
+
+// Spark has no address of this device: wallet-api answers it (see passkey-spark-receive.tsx).
+function derivedFamily(family: ReceiveFamily): family is DerivedReceiveFamily {
+  return family !== 'spark';
 }
 
 function diagnosticPrf(prf: PlatformReport['prf']): boolean | undefined {
@@ -330,6 +341,8 @@ export default function PasskeyDesk({
   // The public exit data, derived once when its sheet opens.
   const [exit, setExit] = useState<ExitDetails>();
   const [families, setFamilies] = useState<ReceiveFamily[]>();
+  // wallet-api's config of the open session: the Spark scope reads its spark family and its Spark network.
+  const [walletConfig, setWalletConfig] = useState<WalletConfig>();
   const [account, setAccount] = useState<BitcoinAccount>();
   const busyRef = useRef(false);
   const mounted = useRef(false);
@@ -503,6 +516,7 @@ export default function PasskeyDesk({
     if (!newest() || !isLive(session)) return;
     const enabled = enabledFamilies(config);
     setFamilies(enabled);
+    setWalletConfig(config);
     if (!enabled.includes('bitcoin') || !canUseKeys(session)) return;
     const blockchain = bitcoinBlockchain(session.bitcoinNetwork);
     const answer = await createWalletClient().bitcoinSend(session, session.keys).receiveAccount();
@@ -605,6 +619,7 @@ export default function PasskeyDesk({
     const session = getOpenPasskey();
     if (!session) return;
     setFamilies(undefined);
+    setWalletConfig(undefined);
     setAccount(undefined);
     setChartSource(undefined);
     setChart(undefined);
@@ -806,7 +821,7 @@ export default function PasskeyDesk({
     setSheet(undefined);
     endSession();
   };
-  const readReceive = (family: ReceiveFamily): string => {
+  const readReceive = (family: DerivedReceiveFamily): string => {
     const session = getOpenPasskey();
     if (!session?.keys) throw new Error('locked');
     return receiveAddress(session.keys, family, session.receiveIndex);
@@ -934,16 +949,15 @@ export default function PasskeyDesk({
     startDfx(target, HANDOFF_TARGET[page] === target ? 'replace' : 'push');
   }
 
-  const receiveLabel: Record<ReceiveFamily, string> = {
+  const receiveLabel: Record<DerivedReceiveFamily, string> = {
     evm: t('Ethereum & EVM'),
     bitcoin: t(bitcoinLabel(network)),
-    spark: t('Lightning (Spark)'),
   };
   const sessionKeys = expanded && canUseKeys(open) ? open.keys : undefined;
   const receiveRows: ShownReceive[] =
     sessionKeys === undefined
       ? []
-      : shownFamilies.map((family): ShownReceive => {
+      : shownFamilies.filter(derivedFamily).map((family): ShownReceive => {
           const label = receiveLabel[family];
           try {
             if (receiveError === family) throw new Error();
@@ -1032,6 +1046,7 @@ export default function PasskeyDesk({
             onBuy={() => onBank('/buy')}
             buyDisabled={busy || submissionPending}
             dfxUnreachable={noteKind === 'dfx'}
+            spark={<PasskeySparkReceive />}
           />
           <div className="shrink-0">{reuseHint('passkey-receive-reuse')}</div>
         </>
@@ -1070,11 +1085,19 @@ export default function PasskeyDesk({
     );
   }
 
+  // The Spark session of the open wallet lives around both views, so it survives a change of page; with the switch
+  // walletSpark off or the spark family off the scope only renders the view.
+  const withSpark = (view: JSX.Element): JSX.Element => (
+    <PasskeySparkScope open={open} config={walletConfig}>
+      {view}
+    </PasskeySparkScope>
+  );
+
   if (page !== 'home') {
     const current = page;
     const sendBusy =
       (current === 'send' || current === 'send-address' || current === 'sell') && sendProgress?.status === 'submitting';
-    return (
+    return withSpark(
       <main
         className={`relative text-left text-dfxBlue-800 max-sm:-mt-[var(--dfx-page-padding-top,1.25rem)] ${
           receiveStage ? 'passkey-receive-main' : 'mx-auto w-full max-w-[560px] pb-10'
@@ -1091,11 +1114,11 @@ export default function PasskeyDesk({
           {subpage(current)}
         </PasskeyWalletPage>
         {toastView}
-      </main>
+      </main>,
     );
   }
 
-  return (
+  return withSpark(
     <main className="mx-auto mt-2 w-full max-w-[520px] pb-10 text-left text-dfxBlue-800 [.p-5_&]:mt-[calc(8px_-_var(--dfx-page-padding-top,20px))] sm:mt-8 sm:[.p-5_&]:mt-[calc(32px_-_var(--dfx-page-padding-top,20px))] [font-family:var(--passkey-font)] [will-change:opacity]">
       <PasskeyWalletCard
         onHome={onHome}
@@ -1142,6 +1165,7 @@ export default function PasskeyDesk({
           currency={currentSymbol}
         />
       )}
+      <PasskeySparkBalance />
       {expanded && (
         <section id="passkey-wallet-details" className="mt-6">
           <h2 className="mb-2 text-[20px] font-bold leading-[1.3]">{t('Your wallet')}</h2>
@@ -1372,6 +1396,6 @@ export default function PasskeyDesk({
           }
         />
       )}
-    </main>
+    </main>,
   );
 }

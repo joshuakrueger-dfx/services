@@ -184,8 +184,9 @@ The DFX team rule set describes how a DFX repository keeps its feature switches,
    and a test checks it.
 
 This app meets points 1 and 2. It meets points 4, 6 and 7 for the switches in the files, and point 5 as follows. The
-one runtime override, `window.__dfxHandbookPortfolioOff` (`passkey-desk.tsx`, read only outside production builds, for
-the handbook and the visual gate), can only switch `walletPortfolio` off, never on.
+runtime override `window.__dfxHandbookPortfolioOff` (`passkey-desk.tsx`, read only outside production builds, for
+the handbook and the visual gate) can only switch `walletPortfolio` off, never on; `window.__dfxHandbookSpark` (see
+`walletSpark` below) switches nothing.
 
 - `serviceNotice`: the service notice renders nothing when it is off, it has no route, menu entry or backend request of
   its own, and `src/__tests__/service-notice-banner.test.tsx` tests both positions.
@@ -229,6 +230,18 @@ the handbook and the visual gate), can only switch `walletPortfolio` off, never 
   `src/__tests__/passkey-desk.test.tsx` tests
   both positions. The handbook override above switches it off at runtime outside production builds, so the visual gate
   keeps the balance chart that Staging and Production show; a production build ignores it.
+- `walletSpark` (Spark and Lightning in the passkey wallet: the device session, the Lightning balance and receiving): it
+  takes effect only while `GET /v1/wallet/config` of wallet-api has the spark family on as well. When the switch is
+  off, or the family is off (every hosted environment today), the wallet offers no Spark family (no Lightning choice on
+  Receive, no Lightning row on the home), builds no `SparkDeviceSession`, sends no request to `/v1/wallet/spark/*`,
+  leaves the Spark family out of its own address sync and does not load the Breez signer module.
+  `src/__tests__/passkey-spark.test.tsx`, `src/__tests__/passkey-spark-switch.test.tsx` (against the real packages, with
+  the Breez module and `fetch` recorded), `src/__tests__/wallet-client.test.ts` and `src/__tests__/passkey-desk.test.tsx`
+  test both positions. Point 5 is not met for one flow: `WalletApiAuth.login` and `register` of `@dfx.swiss/wallet`
+  store the Spark address of a wallet, with the proof of its identity (which loads the signer module), whenever
+  wallet-api has the spark family on, whatever the position of this switch, and the package has no option to leave it
+  out. The handbook override `window.__dfxHandbookSpark` (`passkey-spark.tsx`, read only outside production builds, for
+  the handbook and the visual gate) shows a given Spark session instead of the device's own; it cannot switch Spark on.
 
 Point 7 holds in the files themselves: Staging and Production differ only for a while during an explicitly ordered
 release, by deploying different commits, never by different values in `stg.json` and `prd.json`. The functions that
@@ -260,9 +273,9 @@ changing what a person can see needs the owner's order.
   Staging decided by the owner, because it breaks `stg` equals `prd`.
 - The passkey wallet chooses its environment (relying party and wallet-api environment) in `walletEnvForHost`
   (`src/components/home/wallet/passkey-host.ts`). That is environment wiring, not a feature switch, and no deviation.
-- Spark is described as switched off by configuration (see [Where the logic lives](#where-the-logic-lives)); no such
-  switch exists in this repository, so it is not in these files. When Spark comes into the wallet, its switch comes
-  into these files, off in `stg.json` and `prd.json`.
+- Spark is described as switched off by configuration (see [Where the logic lives](#where-the-logic-lives)). In this
+  app that is the switch `walletSpark` above, off in `stg.json` and `prd.json`, together with the spark family of
+  wallet-api's config, which is off in every hosted environment.
 
 ### Branches and environments
 
@@ -902,7 +915,9 @@ and `DfxData`, which stay out) and the app's modules outside the wallet folder, 
 wrap the DFX API; `wallet-client.ts` may also import what it builds its `WalletApi` with (`DfxHttpClient`,
 `BitcoinSend`, `CredentialCache`, `PasskeyCeremonies`, `PasswordWallet`, `WalletApiAuth`, `rpIdFor`,
 `walletApiBitcoinNetwork`, `WalletManagement`), the device store of a password wallet (`createDefaultKeyValueStore`),
-and
+the Spark session of the device on that same `WalletApi` and the check of the Spark network wallet-api names
+(`SparkDeviceSession`, `sparkNetworkOf`; switch `walletSpark`), `passkey-spark.tsx` the screen state of that session
+(`useSparkWallet` of `@dfx.swiss/react`), and
 `passkey-dfx-account.ts` what the DFX login needs (`useAuthContext`, `useSessionContext`, `WalletType`,
 `useWalletContext`). These per-file names stay in their file: they may not be re-exported (`export { X } from`), and
 in the file they may only be called, constructed, have a member read (`new DfxHttpClient(…)`, `useWalletContext()`,

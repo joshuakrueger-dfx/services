@@ -196,7 +196,8 @@ test.describe('Passkey wallet home states', () => {
   });
 
   test('shows the portfolio chart also when Bitcoin is off', async ({ page }) => {
-    await openWallet(page, { config: { families: { bitcoin: false, evm: true, spark: true } } });
+    // Spark stays off here: with it on, the home would also show the Lightning row (see "Passkey Spark states").
+    await openWallet(page, { config: { families: { bitcoin: false, evm: true, spark: false } } });
     await expect(page.getByTestId('passkey-portfolio-chart')).toBeVisible();
     await expect(page.getByTestId('passkey-asset-row')).toBeVisible();
     await shot(page, 'passkey-home-no-bitcoin.png');
@@ -1021,5 +1022,245 @@ test.describe('Passkey wallet list', () => {
       'This browser cannot use the camera here. Paste the text instead.',
     );
     await shot(page, 'passkey-wallets-scan-unavailable.png');
+  });
+});
+
+// Spark (Lightning), switch walletSpark (on locally, so the images are made with it) and the spark family on in the
+// config fixture. The session is the handbook's (window.__dfxHandbookSpark, see passkey-spark.tsx): an object of the
+// shape the package's hook takes, with a fixed session state, balance and receive answer. No device session runs, so
+// these shots prove neither a signature nor an answer of wallet-api.
+interface SparkFixture {
+  status: 'starting' | 'running' | 'paused' | 'retrying' | 'stopped';
+  stopReason?: string;
+  // The balance wallet-api holds; null while its sync service has none yet.
+  sats?: number | null;
+  syncedAt?: string | null;
+  // The balance read fails.
+  stateFails?: boolean;
+  // How a receive answers: with the payment request, never, with a refusal that may be repeated, or a final one.
+  receive?: 'ready' | 'hold' | 'retryable' | 'final';
+}
+
+const SPARK_FAMILIES = { families: { bitcoin: true, evm: false, spark: true }, sparkNetwork: 'regtest' };
+const SPARK_SYNCED_AT = '2026-12-01T10:00:00.000Z';
+const SPARK_RUNNING: SparkFixture = { status: 'running', sats: 21000, syncedAt: SPARK_SYNCED_AT };
+
+async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
+  await page.addInitScript((spark: SparkFixture) => {
+    const invoice = `lnbcrt210u1p${'5qqqsyqcyq5rqwzqfqqqsyqcyq'.repeat(9)}`;
+    const address = `sparkrt1pgss${'9qxpqysgqumsaedlu'.repeat(3)}xk7sz8`;
+    const refusal = (retryable: boolean) =>
+      Object.assign(new Error(retryable ? 'SparkTooManyOpenRequests' : 'AmountInvalid'), {
+        statusCode: retryable ? 429 : 400,
+        code: retryable ? 'SparkTooManyOpenRequests' : 'AmountInvalid',
+        userMessage: retryable
+          ? 'Too many receive requests are open. Please try again in a moment.'
+          : 'This amount cannot be received.',
+        retryable,
+      });
+    const session = {
+      sessionState: { status: spark.status, attempt: 0, ...(spark.stopReason ? { error: spark.stopReason } : {}) },
+      on: () => () => undefined,
+      state: () =>
+        spark.stateFails
+          ? Promise.reject(Object.assign(new Error('unavailable'), { statusCode: 503, code: 'ServiceUnavailable' }))
+          : Promise.resolve({
+              session: null,
+              wallet: {
+                status: 'idle',
+                errorCode: null,
+                balanceSats: spark.sats ?? null,
+                syncedAt: spark.syncedAt ?? null,
+              },
+            }),
+      payments: () => Promise.resolve({ payments: [] }),
+      receive: (request: { method: string; amountSats?: number; description?: string }) => {
+        if (spark.receive === 'hold') return new Promise(() => undefined);
+        if (spark.receive === 'retryable' || spark.receive === 'final') {
+          return Promise.reject(refusal(spark.receive === 'retryable'));
+        }
+        return Promise.resolve({
+          id: '5d0c7a52-7a0f-4a0e-9c53-2f1d8e3b6a11',
+          method: request.method,
+          amountSats: request.amountSats ?? null,
+          description: request.description ?? null,
+          status: 'ready',
+          paymentRequest: request.method === 'bolt11' ? invoice : address,
+          errorCode: null,
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-01T10:00:01.000Z',
+        });
+      },
+    };
+    (window as unknown as { __dfxHandbookSpark?: unknown }).__dfxHandbookSpark = session;
+  }, fixture);
+}
+
+async function openSparkWallet(page: Page, fixture: SparkFixture): Promise<Locator> {
+  await installSpark(page, fixture);
+  // With the spark family on, the wallet stores its Spark address with the proof of its identity when it opens; the
+  // fixture answers that challenge. The shot waits until the address was stored, so no toast of a late answer of it
+  // can fall into the picture.
+  let sparkAddressStored = 0;
+  page.on('requestfinished', (request) => {
+    if (request.method() !== 'PUT' || !new URL(request.url()).pathname.endsWith('/wallet/addresses')) return;
+    if ((request.postData() ?? '').includes('"spark"')) sparkAddressStored += 1;
+  });
+  await openLoadedWallet(page, { config: SPARK_FAMILIES, sparkAccount: true });
+  const balance = page.getByTestId('passkey-spark-balance');
+  await expect(balance).toBeVisible();
+  // Once by the sign-in of the package, once by the desk's own address sync.
+  await expect.poll(() => sparkAddressStored, { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole('status').filter({ hasText: 'wallet account' })).toHaveCount(0);
+  return balance;
+}
+
+// Receive, then the Lightning family: the Spark receive view with its two methods.
+async function openSparkReceive(page: Page, fixture: SparkFixture): Promise<Locator> {
+  await openSparkWallet(page, fixture);
+  await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  await region(page, 'Receive').getByRole('button', { name: 'Lightning', exact: true }).click();
+  const receive = page.getByTestId('passkey-spark-receive');
+  await expect(receive).toBeVisible();
+  return receive;
+}
+
+test.describe('Passkey Spark states', () => {
+  test('shows the Lightning balance with the time of its last sync', async ({ page }) => {
+    const balance = await openSparkWallet(page, SPARK_RUNNING);
+    await expect(balance.getByTestId('passkey-spark-sats')).toHaveText('21000 sats');
+    await expect(balance.getByRole('status')).toContainText('Updated');
+    await shot(page, 'passkey-spark-home-balance.png');
+  });
+
+  test('says syncing until wallet-api names a Lightning balance', async ({ page }) => {
+    const balance = await openSparkWallet(page, { status: 'running', sats: null, syncedAt: null });
+    await expect(balance.getByRole('status')).toHaveText('Syncing…');
+    await shot(page, 'passkey-spark-home-syncing.png');
+  });
+
+  test('says that the Lightning balance could not be updated', async ({ page }) => {
+    const balance = await openSparkWallet(page, { status: 'running', stateFails: true });
+    await expect(balance.getByRole('status')).toHaveText('The Lightning balance could not be updated.');
+    await shot(page, 'passkey-spark-home-balance-failed.png');
+  });
+
+  const sessionStates: [string, SparkFixture, string][] = [
+    ['connecting', { status: 'starting' }, 'Connecting to Lightning…'],
+    [
+      'paused',
+      { ...SPARK_RUNNING, status: 'paused' },
+      'Lightning is paused while this page is in the background or offline.',
+    ],
+    ['retrying', { ...SPARK_RUNNING, status: 'retrying' }, 'Lightning is not reachable right now. Trying again…'],
+    [
+      'stopped-in-use',
+      { ...SPARK_RUNNING, status: 'stopped', stopReason: 'identity-in-use' },
+      'Lightning of this wallet is open in another account. Close it there first.',
+    ],
+    ['stopped-off', { status: 'stopped', stopReason: 'family-disabled' }, 'Lightning is switched off.'],
+    [
+      'stopped-locked',
+      { ...SPARK_RUNNING, status: 'stopped', stopReason: 'locked' },
+      'The wallet is locked. Open it again to use Lightning.',
+    ],
+    [
+      'stopped-unauthorized',
+      { ...SPARK_RUNNING, status: 'stopped', stopReason: 'unauthorized' },
+      'Your wallet session has ended. Open the wallet again to use Lightning.',
+    ],
+    [
+      'unavailable',
+      { status: 'stopped', stopReason: 'address-missing' },
+      'Lightning could not be started for this wallet.',
+    ],
+  ];
+  for (const [name, fixture, sentence] of sessionStates) {
+    test(`shows the Lightning session state ${name}`, async ({ page }) => {
+      const balance = await openSparkWallet(page, fixture);
+      await expect(balance.getByRole('status')).toHaveText(sentence);
+      await shot(page, `passkey-spark-home-${name}.png`);
+    });
+  }
+
+  test('shows the invoice form of the Lightning family', async ({ page }) => {
+    const receive = await openSparkReceive(page, SPARK_RUNNING);
+    await expect(receive.getByRole('button', { name: 'Create invoice', exact: true })).toBeEnabled();
+    await shot(page, 'passkey-spark-receive-form.png');
+    await receive.getByLabel('Amount (sats)').fill('1.5');
+    await expect(receive.getByRole('button', { name: 'Create invoice', exact: true })).toBeDisabled();
+    await shot(page, 'passkey-spark-receive-amount-invalid.png');
+  });
+
+  test('says that the invoice is being created', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'hold' });
+    await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-pending')).toHaveText('Creating the invoice…');
+    await shot(page, 'passkey-spark-receive-invoice-pending.png');
+  });
+
+  test('shows the invoice with its QR code, amount and description', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'ready' });
+    await receive.getByLabel('Amount (sats)').fill('21000');
+    await receive.getByLabel('Description').fill('Coffee');
+    await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-request')).toHaveAttribute('aria-label', /^lnbcrt/);
+    await expect(page.getByTestId('passkey-spark-receive-amount')).toHaveText('21000 sats');
+    await shot(page, 'passkey-spark-receive-invoice-ready.png');
+  });
+
+  test('shows the refusal of an invoice with Try again', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'retryable' });
+    await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-failed')).toContainText(
+      'Too many receive requests are open. Please try again in a moment.',
+    );
+    await expect(receive.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+    await shot(page, 'passkey-spark-receive-invoice-failed.png');
+  });
+
+  test('shows a final refusal of an invoice without Try again', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'final' });
+    await receive.getByLabel('Amount (sats)').fill('0');
+    await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-failed')).toContainText('This amount cannot be received.');
+    await expect(receive.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
+    await shot(page, 'passkey-spark-receive-invoice-refused.png');
+  });
+
+  test('says that the Spark address is being loaded', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'hold' });
+    await receive.getByRole('button', { name: 'Spark address', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-pending')).toHaveText('Loading the Spark address…');
+    await shot(page, 'passkey-spark-receive-address-pending.png');
+  });
+
+  test("shows the Spark address of wallet-api's answer", async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'ready' });
+    await receive.getByRole('button', { name: 'Spark address', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-request')).toHaveAttribute('aria-label', /^sparkrt1/);
+    await shot(page, 'passkey-spark-receive-address-ready.png');
+  });
+
+  test('shows a Spark address that could not be loaded', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'retryable' });
+    await receive.getByRole('button', { name: 'Spark address', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-failed')).toContainText(
+      'The Spark address could not be loaded',
+    );
+    await shot(page, 'passkey-spark-receive-address-failed.png');
+  });
+
+  test('offers no receive while the Lightning session does not run', async ({ page }) => {
+    const receive = await openSparkReceive(page, {
+      ...SPARK_RUNNING,
+      status: 'stopped',
+      stopReason: 'identity-in-use',
+    });
+    await expect(receive.getByRole('status')).toHaveText(
+      'Lightning of this wallet is open in another account. Close it there first.',
+    );
+    await expect(receive.getByRole('button', { name: 'Create invoice', exact: true })).toHaveCount(0);
+    await shot(page, 'passkey-spark-receive-not-running.png');
   });
 });

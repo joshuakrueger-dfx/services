@@ -6,6 +6,8 @@ import {
   PasskeyCeremonies,
   PasswordWallet,
   RP_IDS,
+  SparkDeviceSession,
+  sparkNetworkOf,
   WalletApiAuth,
   rpIdFor,
   walletApiBitcoinNetwork,
@@ -79,6 +81,18 @@ export interface BitcoinSubmitFailure {
   prepared: PreparedBitcoinSend;
   signed: Parameters<BitcoinSend['submit']>[1];
 }
+
+// What the Spark session reads from GET /v1/wallet/config: the family switch and the network wallet-api's sync service
+// runs on (`sparkNetwork`; absent means mainnet).
+export interface SparkSessionConfig {
+  families: { spark?: boolean };
+  sparkNetwork?: unknown;
+}
+
+// With the switch walletSpark off, the address sync leaves the Spark family out: no Spark address is derived for
+// registration, no identity challenge is asked and the Spark signer is not loaded. The package can only narrow the
+// families of wallet-api's config with this, never turn one on.
+const FAMILIES_WITHOUT_SPARK = { bitcoin: true, evm: true, spark: false };
 
 // wallet-api sits behind front-api at <api>/v1/wallet/*. The client carries no DFX customer token:
 // WalletApi keeps the wallet session token itself and sends nothing on the public routes.
@@ -158,9 +172,21 @@ export function createWalletClient() {
 
   // Registers the addresses of a ring the password wallet opened, as after a PRF login: a stored address of another
   // seed is a seed mismatch, and then the ring is wiped and the data key dropped.
+  // Registers the addresses of the families GET /v1/wallet/config enables; nothing else is derived. A Spark address
+  // is stored with the proof of its identity, which names the session's account; with the switch walletSpark off the
+  // Spark family is left out.
+  function syncRing(session: OpenPasskey, keys: KeyRing) {
+    return auth.syncAddresses(
+      session.token,
+      keys,
+      FeatureFlags.walletSpark ? undefined : FAMILIES_WITHOUT_SPARK,
+      session.accountId,
+    );
+  }
+
   async function syncPasswordRing(session: OpenPasskey, wallet: PasswordWallet, keys: KeyRing): Promise<void> {
     try {
-      await auth.syncAddresses(session.token, keys);
+      await syncRing(session, keys);
     } catch (error) {
       keys.wipe();
       wallet.lock();
@@ -247,8 +273,19 @@ export function createWalletClient() {
         assert: (options) => auth.seedPasswordAssertion(options),
       });
     },
-    // Registers the addresses of the families GET /v1/wallet/config enables; nothing else is derived.
-    syncAddresses: (session: OpenPasskey, keys: KeyRing) => auth.syncAddresses(session.token, keys),
+    syncAddresses: syncRing,
+    // The Spark (Lightning) session of an unlocked wallet: the device only signs, every request goes to wallet-api
+    // (/v1/wallet/spark/*). It runs only with the switch walletSpark on and the spark family on in wallet-api's config,
+    // on the network that config names; otherwise connect() ends at once (`disabled`), loads nothing and sends nothing.
+    sparkSession: (session: OpenPasskey, config: SparkSessionConfig) =>
+      new SparkDeviceSession({
+        enabled: FeatureFlags.walletSpark && config.families.spark === true,
+        api,
+        token: session.token,
+        accountId: session.accountId,
+        network: sparkNetworkOf(config, { env }),
+        env,
+      }),
     revoke: (session: OpenPasskey) => auth.revoke(session.token, credentialBytesOf(session)),
     credentials: (session: OpenPasskey) => auth.credentials(session.token),
     exportMnemonic: (session: OpenPasskey) => auth.exportMnemonic(credentialBytesOf(session)),

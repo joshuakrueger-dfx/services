@@ -149,6 +149,51 @@ Dieselbe Empfangsseite mit Teilen bei 390×667 und 390×560:
 
 ![Empfangsseite bei 390×560 mit QR-Code und den Kacheln Copy, Share und Bank purchase](../screenshots/baseline/passkey-wallet.spec.ts-passkey-phone-receive-bitcoin-share-h560-chromium-darwin.png)
 
+## Lightning (Spark) empfangen
+
+Lightning gibt es nur, wenn zwei Schalter an sind: der Schalter `walletSpark` der App (an in Develop und lokal, aus in
+Staging und Production) und die Familie `spark` in der Konfiguration von wallet-api (`GET /v1/wallet/config`), die
+heute in jeder gehosteten Umgebung aus ist. Ist einer von beiden aus, zeigt die Wallet nichts davon, baut keine
+Spark-Sitzung auf, schickt keine Anfrage an `/v1/wallet/spark/*` und lädt das Signiermodul nicht.
+
+Sind beide an, öffnet die Wallet nach dem Entsperren eine Spark-Sitzung und schliesst sie beim Sperren, beim Abmelden
+und beim Verlassen der Wallet. Das Gerät signiert nur; Guthaben, Rechnungen und die Spark-Adresse kommen von
+wallet-api, im Netz, das wallet-api nennt (`sparkNetwork`). Auf der Startseite steht unter den Aktionen die Zeile
+**Lightning (Spark)** mit dem Guthaben in Sats und darunter **Updated** mit dem Zeitpunkt, zu dem wallet-api das
+Guthaben zuletzt synchronisiert hat. Solange wallet-api noch kein Guthaben nennt, steht dort **Syncing…**; schlägt
+das Lesen fehl, **The Lightning balance could not be updated.** neben dem letzten bekannten Guthaben. Einen Wert in
+CHF, EUR oder USD zeigt die Zeile nicht: wallet-api nennt für das Lightning-Guthaben keinen, und die App rechnet
+nichts selbst um.
+
+Läuft die Sitzung nicht, sagt dieselbe Zeile, warum: **Connecting to Lightning…** beim Start, **Lightning is paused
+while this page is in the background or offline.**, **Lightning is not reachable right now. Trying again…**, und nach
+einem endgültigen Stopp **Lightning is switched off.** (wallet-api hat die Familie ausgeschaltet), **The wallet is
+locked. Open it again to use Lightning.**, **Your wallet session has ended. Open the wallet again to use Lightning.**,
+**Lightning of this wallet is open in another account. Close it there first.** oder, für jeden anderen Grund,
+**Lightning could not be started for this wallet.**
+
+Auf **Receive** steht neben Bitcoin die Wahl **Lightning**. Sie bietet **Lightning invoice** und **Spark address**:
+
+- **Lightning invoice**: Betrag in Sats und Beschreibung sind freiwillig. **Create invoice** bleibt deaktiviert,
+  solange der Betrag keine ganze Zahl ist; ob ein Betrag empfangen werden kann, entscheidet wallet-api. Während
+  wallet-api die Rechnung erstellt, steht **Creating the invoice…**, danach der QR-Code der Rechnung mit Betrag,
+  Beschreibung, **Copy**, **Share** (wenn der Browser teilen kann) und **New invoice**. Lehnt wallet-api ab, steht
+  **The invoice could not be created** mit dem Satz von wallet-api (`userMessage`); **Try again** fragt dieselbe
+  Rechnung noch einmal an und fehlt, wenn wallet-api die Ablehnung endgültig nennt (`retryable: false`); **Back**
+  führt zum Formular zurück. Wann eine Rechnung abläuft, zeigt die Seite nicht: die Antwort von wallet-api nennt es
+  nicht, und die App liest die Rechnung nicht selbst aus.
+- **Spark address**: Die Wahl fragt wallet-api nach der Spark-Adresse (**Loading the Spark address…**) und zeigt sie
+  als QR-Code mit **Copy** und **Share**. Das Gerät leitet keine Spark-Adresse mehr selbst ab; unter **Addresses**
+  der aufgeklappten Wallet steht deshalb keine Lightning-Zeile.
+
+Über beiden steht die Zeile **Lightning (Spark)** mit dem Guthaben. Die Wallet liest es alle 15 Sekunden neu: eine
+eingegangene Zahlung zeigt sich dort, sobald wallet-api sie im Guthaben führt. Eine Liste der Lightning-Zahlungen und
+das Senden über Lightning gibt es in dieser Wallet noch nicht. Läuft die Sitzung nicht, zeigt die Wahl **Lightning**
+nur diese Zeile mit dem Grund.
+
+Die Bilder dieser Zustände (`passkey-spark-home-*`, `passkey-spark-receive-*` unter «Passkey-Wallet: alle Zustände»)
+entstehen mit einer festen Spark-Sitzung des Handbuchs, nicht mit einer Sitzung des Geräts.
+
 ## Bitcoin senden oder auf das Bankkonto verkaufen
 
 Wähle **Send**. Die Seite öffnet direkt die Kamera mit dem Hinweis **Point the camera at a Bitcoin QR code**.

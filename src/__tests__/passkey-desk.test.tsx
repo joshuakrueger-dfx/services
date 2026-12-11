@@ -87,6 +87,20 @@ jest.mock('../components/home/wallet/passkey-payment', () => ({
 jest.mock('../components/home/wallet/wallet-client', () => ({
   createWalletClient: () => mockClient,
 }));
+// The Spark scope, balance and receive view have their own tests (passkey-spark.test.tsx,
+// passkey-spark-receive.test.tsx); here they only show where the desk puts them and what it hands them.
+const mockSparkScope = jest.fn();
+jest.mock('../components/home/wallet/passkey-spark', () => ({
+  PasskeySparkScope: (props: { open: unknown; config?: unknown; children: React.ReactNode }) => {
+    mockSparkScope({ open: props.open, config: props.config });
+    return <>{props.children}</>;
+  },
+  PasskeySparkBalance: () => <div data-testid="spark-balance" />,
+}));
+jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
+  __esModule: true,
+  default: () => <div data-testid="spark-receive" />,
+}));
 jest.mock('../components/home/wallet/passkey-transfer', () => {
   const actual = jest.requireActual('../components/home/wallet/passkey-transfer');
   return {
@@ -183,11 +197,15 @@ const onRevoked = jest.fn();
 
 // The wallet-outside-DFX cases run with the switch walletExit on, independent of loc.json; one case turns it off.
 const walletExitDefault = FeatureFlags.walletExit;
+// The Spark cases set the switch walletSpark themselves; every case starts with it on.
+const walletSparkDefault = FeatureFlags.walletSpark;
 beforeEach(() => {
   FeatureFlags.walletExit = true;
+  FeatureFlags.walletSpark = true;
 });
 afterAll(() => {
   FeatureFlags.walletExit = walletExitDefault;
+  FeatureFlags.walletSpark = walletSparkDefault;
 });
 
 // The desk reads its page from the router; the mocked navigation hook drives a real memory router.
@@ -436,6 +454,75 @@ describe('PasskeyDesk', () => {
       'spark',
     ]);
     expect(enabledFamilies({ families: {} } as never)).toEqual([]);
+  });
+
+  it('offers the Spark family only with the switch walletSpark on, whatever wallet-api enables', () => {
+    FeatureFlags.walletSpark = false;
+    expect(enabledFamilies({ families: { bitcoin: true, evm: true, spark: true } } as never)).toEqual([
+      'evm',
+      'bitcoin',
+    ]);
+    expect(enabledFamilies({ families: { bitcoin: false, evm: false, spark: true } } as never)).toEqual([]);
+    FeatureFlags.walletSpark = true;
+    expect(enabledFamilies({ families: { bitcoin: false, evm: false, spark: true } } as never)).toEqual(['spark']);
+    expect(enabledFamilies({ families: { bitcoin: true, evm: false, spark: false } } as never)).toEqual(['bitcoin']);
+  });
+
+  it("hands wallet-api's config of the open session to the Spark scope and puts the Lightning balance on the home", async () => {
+    const config = { families: { bitcoin: true, evm: false, spark: true }, sparkNetwork: 'regtest' };
+    let releaseConfig: (value: unknown) => void = () => undefined;
+    mockGetConfig.mockReturnValue(
+      new Promise((resolve) => {
+        releaseConfig = resolve;
+      }),
+    );
+    const session = open();
+    await renderDesk();
+
+    // Before wallet-api answered, the scope knows no config: nothing of Spark can start.
+    expect(mockSparkScope).toHaveBeenLastCalledWith({ open: session, config: undefined });
+    await act(async () => releaseConfig(config));
+    await waitFor(() => expect(mockSparkScope).toHaveBeenLastCalledWith({ open: getOpenPasskey(), config }));
+    const balance = screen.getByTestId('spark-balance');
+    expect(
+      screen.getByRole('navigation', { name: 'Actions' }).compareDocumentPosition(balance) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    // The scope stays around the pages, so the session survives a change of page.
+    await browse('/wallet/receive');
+    expect(mockSparkScope).toHaveBeenLastCalledWith({ open: getOpenPasskey(), config });
+    const props = mockReceivePanel.mock.calls.at(-1)?.[0] as { families: string[]; spark: React.ReactElement };
+    expect(props.families).toEqual(['bitcoin', 'spark']);
+    render(props.spark);
+    expect(screen.getByTestId('spark-receive')).toBeInTheDocument();
+
+    // Another session starts without the config of the one before.
+    mockGetConfig.mockReturnValue(new Promise(() => undefined));
+    let next: OpenPasskey | undefined;
+    await act(async () => {
+      next = open(ring(), { token: 'other-token' });
+    });
+    expect(mockSparkScope).toHaveBeenLastCalledWith({ open: next, config: undefined });
+  });
+
+  it('shows no device-derived Spark address, also while wallet-api has the spark family on', async () => {
+    mockGetConfig.mockResolvedValue({ families: { bitcoin: true, evm: true, spark: true } });
+    const keys = ring();
+    const sparkIdentity = jest.fn(() => ({ address: 'spark1identityaddress000000' }));
+    keys.sparkIdentity = sparkIdentity;
+    open(keys);
+    await renderDesk();
+    await click('Show wallet');
+
+    expect(screen.getByTitle('bcrt1qreceiveaddress2')).toBeInTheDocument();
+    expect(screen.queryByText('Lightning (Spark)')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('spark1identityaddress000000')).not.toBeInTheDocument();
+
+    await browse('/wallet/receive');
+    const props = mockReceivePanel.mock.calls.at(-1)?.[0] as { readReceive: (family: string) => string };
+    expect(props.readReceive('bitcoin')).toBe('bcrt1qreceiveaddress2');
+    expect(sparkIdentity).not.toHaveBeenCalled();
   });
 
   it('loads balance and history from wallet-api with the wallet token and moves the receive index', async () => {
@@ -697,11 +784,10 @@ describe('PasskeyDesk', () => {
   it('shows every family the config enables and a failed derivation', async () => {
     mockGetConfig.mockResolvedValue({ families: { bitcoin: true, evm: true, spark: true } });
     open();
-    await renderDesk({ receiveError: 'spark' });
+    await renderDesk({ receiveError: 'evm' });
     await click('Show wallet');
-    expect(screen.getByTitle('0x00000000000000000000000000000000000000e0')).toBeInTheDocument();
     expect(screen.getByTitle('bcrt1qreceiveaddress2')).toBeInTheDocument();
-    expect(screen.getByText('Lightning (Spark)').parentElement).toHaveTextContent(
+    expect(screen.getByText('Ethereum & EVM').parentElement).toHaveTextContent(
       'Something went wrong. Please try again.',
     );
   });

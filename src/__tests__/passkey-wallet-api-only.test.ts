@@ -184,7 +184,17 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
       'walletApiBitcoinNetwork',
       // Further wallets of the account (switch walletManagement) on the same WalletApi.
       'WalletManagement',
+      // The Spark session of the device (switch walletSpark) on the same WalletApi: it only signs, and every request
+      // of it goes to /v1/wallet/spark/* (the package keeps its own check of that). `sparkNetworkOf` reads and checks
+      // the Spark network wallet-api's config names; it is pure and sends nothing.
+      'SparkDeviceSession',
+      'sparkNetworkOf',
     ]),
+  },
+  // The state of the Spark wallet screen: it reads only the session it is given (built in wallet-client.ts) and
+  // useWalletApi, so every datum still comes from wallet-api.
+  'passkey-spark.tsx': {
+    '@dfx.swiss/react': new Set(['useSparkWallet']),
   },
   'passkey-dfx-account.ts': {
     '@dfx.swiss/react': new Set(['useAuthContext', 'useSessionContext']),
@@ -1405,6 +1415,28 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
       "import { BitcoinSend } from '@dfx.swiss/wallet';",
       "passkey-desk.tsx:1: uses BitcoinSend of '@dfx.swiss/wallet', not wallet-api",
     ],
+    // The Spark names stay in their files: the session is built in wallet-client.ts only, the hook is used in
+    // passkey-spark.tsx only.
+    [
+      'passkey-spark.tsx',
+      "import { SparkDeviceSession } from '@dfx.swiss/wallet';",
+      "passkey-spark.tsx:1: uses SparkDeviceSession of '@dfx.swiss/wallet', not wallet-api",
+    ],
+    [
+      'passkey-desk.tsx',
+      "import { sparkNetworkOf } from '@dfx.swiss/wallet';",
+      "passkey-desk.tsx:1: uses sparkNetworkOf of '@dfx.swiss/wallet', not wallet-api",
+    ],
+    [
+      'passkey-desk.tsx',
+      "import { useSparkWallet } from '@dfx.swiss/react';",
+      "passkey-desk.tsx:1: uses useSparkWallet of '@dfx.swiss/react', not wallet-api",
+    ],
+    [
+      'passkey-spark.tsx',
+      "import { SparkWalletStore } from '@dfx.swiss/react';",
+      "passkey-spark.tsx:1: uses SparkWalletStore of '@dfx.swiss/react', not wallet-api",
+    ],
     // A nested wallet file resolves its relative imports from its own folder.
     [
       'passkey-net/index.ts',
@@ -1437,6 +1469,8 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
     ['a.ts', "import { type EsploraClient } from '@dfx.swiss/wallet';"],
     ['a.ts', "import { RP_IDS, type KeyRing } from '@dfx.swiss/wallet';"],
     ['wallet-client.ts', "import { BitcoinSend, WalletApiAuth } from '@dfx.swiss/wallet';"],
+    ['wallet-client.ts', "import { SparkDeviceSession, sparkNetworkOf } from '@dfx.swiss/wallet';"],
+    ['passkey-spark.tsx', "import { useSparkWallet } from '@dfx.swiss/react';"],
     ['a.ts', "import { x } from './passkey-net';"],
     ['a.ts', "import { x } from './passkey-net/index';"],
     ['passkey-net/index.ts', "import { x } from '../passkey-desk';"],

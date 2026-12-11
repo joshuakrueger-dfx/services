@@ -31,6 +31,8 @@ const mockCacheCreated = jest.fn((_storage: unknown, _key: unknown, _rpId: unkno
 const mockAuthCreated = jest.fn((_deps: unknown) => undefined);
 const mockCeremoniesCreated = jest.fn((_env: unknown) => undefined);
 const mockSendCreated = jest.fn((_deps: unknown) => undefined);
+const mockSparkCreated = jest.fn((_options: unknown) => undefined);
+const mockSparkNetworkOf = jest.fn((_config: unknown, _gate: unknown): unknown => 'regtest');
 const mockNetwork = jest.fn((_env: unknown) => 'regtest');
 const mockWalletEnvForHost = jest.fn((_hostname: unknown) => 'stg');
 const mockRpIdFor = jest.fn((_env: unknown, _hostname: unknown) => 'stg-app.dfx.swiss');
@@ -67,6 +69,11 @@ jest.mock('@dfx.swiss/wallet', () => ({
     mockStoresCreated += 1;
     return mockDeviceStore;
   },
+  SparkDeviceSession: function SparkDeviceSession(options: unknown) {
+    mockSparkCreated(options);
+    return { spark: true };
+  },
+  sparkNetworkOf: (config: unknown, gate: unknown) => mockSparkNetworkOf(config, gate),
 }));
 
 jest.mock('@dfx.swiss/core', () => ({
@@ -94,6 +101,7 @@ import { Api } from '../config/api';
 import { FeatureFlags } from '../config/feature-flags';
 
 const switchedOn = FeatureFlags.walletManagement;
+const sparkSwitch = FeatureFlags.walletSpark;
 const apiConfig = Api as { url: string };
 const originalApiUrl = apiConfig.url;
 const keys = { wipe: jest.fn() } as unknown as NonNullable<OpenPasskey['keys']>;
@@ -110,6 +118,9 @@ describe('createWalletClient', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockNetwork.mockReturnValue('regtest');
+    mockSparkNetworkOf.mockReturnValue('regtest');
+    // The Spark cases set their own position of the switch; every other case runs with it on.
+    FeatureFlags.walletSpark = true;
     mockWalletEnvForHost.mockReturnValue('stg');
     mockRpIdFor.mockReturnValue('stg-app.dfx.swiss');
     apiConfig.url = originalApiUrl;
@@ -121,6 +132,7 @@ describe('createWalletClient', () => {
   afterAll(() => {
     apiConfig.url = originalApiUrl;
     FeatureFlags.walletManagement = switchedOn;
+    FeatureFlags.walletSpark = sparkSwitch;
   });
 
   it('builds the wallet-api client on <api>/<version> without a customer token', () => {
@@ -386,7 +398,7 @@ describe('createWalletClient', () => {
     const client = createWalletClient();
 
     await expect(client.syncAddresses(session, keys)).resolves.toBe('synced');
-    expect(mockAuth.syncAddresses).toHaveBeenCalledWith('wallet-token', keys);
+    expect(mockAuth.syncAddresses).toHaveBeenCalledWith('wallet-token', keys, undefined, undefined);
     await expect(client.revoke(session)).resolves.toBe('revoked');
     expect(mockAuth.revoke).toHaveBeenCalledWith('wallet-token', credentialBytes('AQID'));
     await expect(client.credentials(session)).resolves.toEqual(['one']);
@@ -453,14 +465,14 @@ describe('createWalletClient', () => {
         password: mockPasswordWallet,
       });
       expect(mockPasswordWallet.create).toHaveBeenCalledWith('correct horse battery');
-      expect(mockAuth.syncAddresses).toHaveBeenCalledWith('wallet-token', created);
+      expect(mockAuth.syncAddresses).toHaveBeenCalledWith('wallet-token', created, undefined, 'account-1');
       await expect(client.unlockWithPassword(locked, 'correct horse battery', true)).resolves.toEqual({
         ...locked,
         keys: unlocked,
         password: mockPasswordWallet,
       });
       expect(mockPasswordWallet.unlock).toHaveBeenCalledWith('correct horse battery');
-      expect(mockAuth.syncAddresses).toHaveBeenLastCalledWith('wallet-token', unlocked);
+      expect(mockAuth.syncAddresses).toHaveBeenLastCalledWith('wallet-token', unlocked, undefined, 'account-1');
       expect(created.wipe).not.toHaveBeenCalled();
       expect(mockPasswordWallet.lock).not.toHaveBeenCalled();
     });
@@ -521,7 +533,7 @@ describe('createWalletClient', () => {
         password: mockPasswordWallet,
       });
       expect(mockPasswordWallet.unlockOnDevice).toHaveBeenCalledWith(mockDeviceStore);
-      expect(mockAuth.syncAddresses).toHaveBeenCalledWith('wallet-token', fromDevice);
+      expect(mockAuth.syncAddresses).toHaveBeenCalledWith('wallet-token', fromDevice, undefined, 'account-1');
       expect(mockPasswordWallet.unlock).not.toHaveBeenCalled();
       expect(mockPasswordWallet.rememberOnDevice).not.toHaveBeenCalled();
     });
@@ -629,6 +641,87 @@ describe('createWalletClient', () => {
       api: mockWalletApiCreated.mock.calls[0][1],
       keys,
       token: 'wallet-token',
+    });
+  });
+
+  describe('Spark session (switch walletSpark)', () => {
+    const unlocked: OpenPasskey = { token: 'wallet-token', accountId: 'account-1', keys, bitcoinNetwork: 'regtest' };
+
+    it('builds the session on the same wallet api, for the account and on the network wallet-api names', () => {
+      const client = createWalletClient();
+      const config = { families: { spark: true }, sparkNetwork: 'regtest' };
+
+      const built = client.sparkSession(unlocked, config);
+
+      expect(mockSparkNetworkOf).toHaveBeenCalledWith(config, { env: 'stg' });
+      expect(mockSparkCreated).toHaveBeenCalledTimes(1);
+      expect(mockSparkCreated).toHaveBeenCalledWith({
+        enabled: true,
+        api: mockWalletApiCreated.mock.calls[0][1],
+        token: 'wallet-token',
+        accountId: 'account-1',
+        network: 'regtest',
+        env: 'stg',
+      });
+      expect(built).toEqual({ spark: true });
+    });
+
+    it('keeps the session switched off while wallet-api has the spark family off', () => {
+      const client = createWalletClient();
+
+      client.sparkSession(unlocked, { families: { spark: false } });
+      client.sparkSession(unlocked, { families: {} });
+
+      expect(mockSparkCreated.mock.calls.map(([options]) => (options as { enabled: boolean }).enabled)).toEqual([
+        false,
+        false,
+      ]);
+    });
+
+    it('keeps the session switched off with the switch off, whatever wallet-api says', () => {
+      FeatureFlags.walletSpark = false;
+      const client = createWalletClient();
+
+      client.sparkSession(unlocked, { families: { spark: true }, sparkNetwork: 'regtest' });
+
+      expect(mockSparkCreated).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+    });
+
+    it('passes the refusal of a Spark network this environment does not allow on', () => {
+      const refused = Object.assign(new Error('not allowed'), { code: 'network-not-allowed' });
+      mockSparkNetworkOf.mockImplementationOnce(() => {
+        throw refused;
+      });
+      const client = createWalletClient();
+
+      expect(() => client.sparkSession(unlocked, { families: { spark: true }, sparkNetwork: 'regtest' })).toThrow(
+        refused,
+      );
+      expect(mockSparkCreated).not.toHaveBeenCalled();
+    });
+
+    it('leaves the Spark family out of the address sync with the switch off', async () => {
+      FeatureFlags.walletSpark = false;
+      mockAuth.syncAddresses.mockResolvedValue([]);
+      const client = createWalletClient();
+
+      await client.syncAddresses(unlocked, keys);
+
+      expect(mockAuth.syncAddresses).toHaveBeenCalledWith(
+        'wallet-token',
+        keys,
+        { bitcoin: true, evm: true, spark: false },
+        'account-1',
+      );
+    });
+
+    it('syncs the addresses of every enabled family for the account with the switch on', async () => {
+      mockAuth.syncAddresses.mockResolvedValue([]);
+      const client = createWalletClient();
+
+      await client.syncAddresses(unlocked, keys);
+
+      expect(mockAuth.syncAddresses).toHaveBeenCalledWith('wallet-token', keys, undefined, 'account-1');
     });
   });
 

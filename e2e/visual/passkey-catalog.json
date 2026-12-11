@@ -1364,6 +1364,132 @@
       "description": "Receive before wallet-api named a receive index: no address"
     },
     {
+      "id": "spark-home-balance",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-balance",
+      "description": "Home with the Lightning balance of wallet-api and the time of its last sync (switch walletSpark, spark family on)"
+    },
+    {
+      "id": "spark-home-syncing",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-syncing",
+      "description": "Lightning row before wallet-api names a balance: Syncing…"
+    },
+    {
+      "id": "spark-home-balance-failed",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-balance-failed",
+      "description": "Lightning row after a balance read that failed"
+    },
+    {
+      "id": "spark-home-connecting",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-connecting",
+      "description": "Lightning row while the Spark session starts"
+    },
+    {
+      "id": "spark-home-paused",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-paused",
+      "description": "Lightning row while the Spark session is paused (page hidden or offline), beside the last balance"
+    },
+    {
+      "id": "spark-home-retrying",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-retrying",
+      "description": "Lightning row while the Spark session retries, beside the last balance"
+    },
+    {
+      "id": "spark-home-stopped-in-use",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-stopped-in-use",
+      "description": "Spark session stopped: another account holds a live session on this identity"
+    },
+    {
+      "id": "spark-home-stopped-off",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-stopped-off",
+      "description": "Spark session stopped: wallet-api answers that the spark family is off (also the reason disabled)"
+    },
+    {
+      "id": "spark-home-stopped-locked",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-stopped-locked",
+      "description": "Spark session stopped: the key ring was wiped"
+    },
+    {
+      "id": "spark-home-stopped-unauthorized",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-stopped-unauthorized",
+      "description": "Spark session stopped: the wallet session is no longer valid"
+    },
+    {
+      "id": "spark-home-unavailable",
+      "source": "src/components/home/wallet/passkey-spark.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-unavailable",
+      "description": "Lightning could not be started: every other stop reason (identity proof, missing address or account, identity mismatch) and a session that could not be built or started"
+    },
+    {
+      "id": "spark-receive-form",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-form",
+      "description": "Receive, family Lightning: the invoice form with optional amount and description, below the Lightning balance"
+    },
+    {
+      "id": "spark-receive-amount-invalid",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-amount-invalid",
+      "description": "Invoice form with an amount that is not a whole number of sats: Create invoice disabled"
+    },
+    {
+      "id": "spark-receive-invoice-pending",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-pending",
+      "description": "Creating the invoice…"
+    },
+    {
+      "id": "spark-receive-invoice-ready",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-ready",
+      "description": "The Lightning invoice of wallet-api: QR code, amount, description, Copy and New invoice"
+    },
+    {
+      "id": "spark-receive-invoice-failed",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-failed",
+      "description": "Invoice refused with wallet-api's sentence, Try again and Back"
+    },
+    {
+      "id": "spark-receive-invoice-refused",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-refused",
+      "description": "Invoice refused for good (retryable false): wallet-api's sentence and Back, no Try again"
+    },
+    {
+      "id": "spark-receive-address-pending",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-address-pending",
+      "description": "Loading the Spark address…"
+    },
+    {
+      "id": "spark-receive-address-ready",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-address-ready",
+      "description": "The Spark address of wallet-api's receive answer: QR code and Copy"
+    },
+    {
+      "id": "spark-receive-address-failed",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-address-failed",
+      "description": "Spark address not loaded: the sentence and Try again"
+    },
+    {
+      "id": "spark-receive-not-running",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-not-running",
+      "description": "Receive, family Lightning, while the Spark session does not run: only the Lightning row with its reason"
+    },
+    {
       "id": "emergency-link",
       "source": "src/components/home/wallet/passkey-emergency-words.tsx",
       "baseline": "passkey-emergency-words.spec.ts-passkey-emergency-login",

@@ -309,6 +309,46 @@ const addedHomeKeys = [
   'This browser cannot use the camera here. Paste the text instead.',
 ];
 
+// The texts of Spark (Lightning) in the passkey wallet: the session states, the balance row and receiving.
+const sparkHomeKeys = [
+  'Lightning',
+  'Connecting to Lightning…',
+  'Lightning is paused while this page is in the background or offline.',
+  'Lightning is not reachable right now. Trying again…',
+  'Lightning could not be started for this wallet.',
+  'The Lightning balance could not be updated.',
+  'Updated {{time}}',
+  'Lightning is switched off.',
+  'The wallet is locked. Open it again to use Lightning.',
+  'Your wallet session has ended. Open the wallet again to use Lightning.',
+  'Lightning of this wallet is open in another account. Close it there first.',
+  'Lightning invoice',
+  'Creating the invoice…',
+  'The invoice could not be created',
+  'Copy invoice',
+  'Spark address',
+  'Loading the Spark address…',
+  'The Spark address could not be loaded',
+  'Optional',
+  'Description',
+  'Create invoice',
+  'New invoice',
+];
+
+it('translates the Spark texts of the passkey wallet in German, French and Italian', () => {
+  for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
+    const home = messages as Record<string, string>;
+    for (const key of sparkHomeKeys) {
+      expect(typeof home[key]).toBe('string');
+      expect(home[key].trim()).not.toBe('');
+      expect(home[key]).toBe(home[key].trim());
+      // The network's name is the same in every language; every other text is translated.
+      if (key !== 'Lightning') expect(home[key]).not.toBe(key);
+    }
+    expect(home['Updated {{time}}']).toContain('{{time}}');
+  }
+});
+
 // Network names and the fee unit read the same in every language.
 const sameEverywhere = ['Bitcoin Regtest', 'Bitcoin Testnet4', '{{rate}} sat/vB', 'sats'];
 

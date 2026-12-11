@@ -1,0 +1,402 @@
+const mockUseSparkWallet = jest.fn();
+const mockSparkSession = jest.fn();
+
+jest.mock('@dfx.swiss/react', () => ({
+  useSparkWallet: (session: unknown, options: unknown) => mockUseSparkWallet(session, options),
+}));
+jest.mock('../components/home/wallet/wallet-client', () => ({
+  createWalletClient: () => ({
+    sparkSession: (session: unknown, config: unknown) => mockSparkSession(session, config),
+  }),
+}));
+jest.mock('../contexts/settings.context', () => ({
+  useSettingsContext: () => ({
+    locale: 'en-US',
+    translate: (_namespace: string, text: string, values?: Record<string, string>) =>
+      text.replace(/{{(\w+)}}/g, (_match, key: string) => String(values?.[key])),
+  }),
+}));
+
+import { act, render, screen } from '@testing-library/react';
+import type { OpenPasskey } from '../components/home/wallet/passkey-session';
+import {
+  PasskeySparkBalance,
+  PasskeySparkScope,
+  SPARK_BALANCE_FAILED,
+  SPARK_CONNECTING,
+  SPARK_PAUSED,
+  SPARK_RETRYING,
+  SPARK_STOP_TEXTS,
+  SPARK_UNAVAILABLE,
+  sparkOn,
+  sparkStatusText,
+  usePasskeySpark,
+  type PasskeySpark,
+} from '../components/home/wallet/passkey-spark';
+import { FeatureFlags } from '../config/feature-flags';
+
+type Wallet = Extract<PasskeySpark, { status: 'open' }>['wallet'];
+
+const switchDefault = FeatureFlags.walletSpark;
+const keys = { wipe: jest.fn() } as unknown as NonNullable<OpenPasskey['keys']>;
+const SPARK_ON = { families: { spark: true }, sparkNetwork: 'regtest' };
+
+function passkey(patch: Partial<OpenPasskey> = {}): OpenPasskey {
+  return { token: 'wallet-token', accountId: 'account-1', keys, bitcoinNetwork: 'regtest', ...patch };
+}
+
+// The state the package's hook reports, as far as this file reads it.
+function walletState(
+  patch: { session?: Partial<Wallet['session']>; balance?: Partial<Wallet['balance']> } = {},
+): Wallet {
+  return {
+    session: { status: 'running', attempt: 0, ...patch.session },
+    balance: {
+      sats: 2100,
+      walletStatus: 'idle',
+      walletErrorCode: null,
+      syncedAt: '2026-12-01T10:00:00.000Z',
+      loadedAt: 1,
+      loading: false,
+      ...patch.balance,
+    },
+  } as unknown as Wallet;
+}
+
+interface Device {
+  connect: jest.Mock;
+  disconnect: jest.Mock;
+}
+
+function device(): Device {
+  return { connect: jest.fn(() => Promise.resolve()), disconnect: jest.fn(() => Promise.resolve()) };
+}
+
+let seen: PasskeySpark | undefined;
+function Probe(): JSX.Element {
+  seen = usePasskeySpark();
+  return <span data-testid="child">desk</span>;
+}
+
+function scope(open: OpenPasskey, config?: { families: { spark?: boolean }; sparkNetwork?: unknown }): JSX.Element {
+  return (
+    <PasskeySparkScope open={open} config={config}>
+      <Probe />
+      <PasskeySparkBalance />
+    </PasskeySparkScope>
+  );
+}
+
+async function settle(): Promise<void> {
+  await act(async () => undefined);
+}
+
+beforeEach(() => {
+  FeatureFlags.walletSpark = true;
+  seen = undefined;
+  delete window.__dfxHandbookSpark;
+  // One object per test, as the package's hook keeps its state object while nothing changed.
+  mockUseSparkWallet.mockReturnValue(walletState());
+});
+
+afterAll(() => {
+  FeatureFlags.walletSpark = switchDefault;
+});
+
+describe('sparkOn', () => {
+  it('is on only with the switch on and the spark family on in the config', () => {
+    expect(sparkOn(SPARK_ON)).toBe(true);
+    expect(sparkOn({ families: { spark: false } })).toBe(false);
+    expect(sparkOn({ families: {} })).toBe(false);
+    expect(sparkOn(undefined)).toBe(false);
+    FeatureFlags.walletSpark = false;
+    expect(sparkOn(SPARK_ON)).toBe(false);
+  });
+});
+
+describe('PasskeySparkScope', () => {
+  it.each([
+    ['the switch walletSpark is off', false, SPARK_ON, passkey()],
+    ['wallet-api has the spark family off', true, { families: { spark: false }, sparkNetwork: 'regtest' }, passkey()],
+    ['wallet-api has not answered its config', true, undefined, passkey()],
+    ['the wallet has no keys', true, SPARK_ON, passkey({ keys: undefined })],
+  ])(
+    'builds no session, reads no Spark state and renders nothing of Spark while %s',
+    async (_name, on, config, open) => {
+      FeatureFlags.walletSpark = on;
+      render(scope(open, config));
+      await settle();
+
+      expect(screen.getByTestId('child')).toHaveTextContent('desk');
+      expect(mockSparkSession).not.toHaveBeenCalled();
+      expect(mockUseSparkWallet).not.toHaveBeenCalled();
+      expect(seen).toBeUndefined();
+      expect(screen.queryByTestId('passkey-spark-balance')).not.toBeInTheDocument();
+    },
+  );
+
+  it('opens the session of the unlocked wallet on the network of the config and hands its state to the desk', async () => {
+    const session = device();
+    mockSparkSession.mockReturnValue(session);
+    const wallet = walletState();
+    mockUseSparkWallet.mockReturnValue(wallet);
+    const open = passkey();
+    render(scope(open, SPARK_ON));
+    await settle();
+
+    expect(mockSparkSession).toHaveBeenCalledTimes(1);
+    expect(mockSparkSession).toHaveBeenCalledWith(open, { families: { spark: true }, sparkNetwork: 'regtest' });
+    expect(session.connect).toHaveBeenCalledTimes(1);
+    expect(session.connect).toHaveBeenCalledWith(keys);
+    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(session, { sessionToken: 'wallet-token' });
+    expect(seen).toEqual({ status: 'open', wallet });
+    expect(session.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('closes the session when the desk unmounts', async () => {
+    const session = device();
+    mockSparkSession.mockReturnValue(session);
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+
+    view.unmount();
+
+    expect(session.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the session when the wallet locks, and shows nothing of Spark any more', async () => {
+    const session = device();
+    // A disconnect that fails must not surface: the wallet is already locked.
+    session.disconnect.mockImplementation(() => Promise.reject(new Error('offline')));
+    mockSparkSession.mockReturnValue(session);
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(screen.getByTestId('passkey-spark-balance')).toBeInTheDocument();
+
+    // The lock drops the keys of the open passkey.
+    view.rerender(scope(passkey({ keys: undefined }), SPARK_ON));
+    await settle();
+
+    expect(session.disconnect).toHaveBeenCalledTimes(1);
+    expect(seen).toBeUndefined();
+    expect(screen.queryByTestId('passkey-spark-balance')).not.toBeInTheDocument();
+  });
+
+  it('starts a new session for another wallet session and keeps the one it has for the same', async () => {
+    const first = device();
+    const second = device();
+    mockSparkSession.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+
+    // The desk reads the config again (reload, sync poll) and patches the session (receive index): same session.
+    view.rerender(scope(passkey({ receiveIndex: 3 }), { ...SPARK_ON }));
+    await settle();
+    expect(mockSparkSession).toHaveBeenCalledTimes(1);
+    expect(first.disconnect).not.toHaveBeenCalled();
+
+    const other = passkey({ token: 'other-token', accountId: 'account-2' });
+    view.rerender(scope(other, SPARK_ON));
+    await settle();
+    expect(first.disconnect).toHaveBeenCalledTimes(1);
+    expect(mockSparkSession).toHaveBeenLastCalledWith(other, { families: { spark: true }, sparkNetwork: 'regtest' });
+    expect(second.connect).toHaveBeenCalledWith(keys);
+    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(second, { sessionToken: 'other-token' });
+
+    // Another network in wallet-api's config is another session as well.
+    const third = device();
+    mockSparkSession.mockReturnValueOnce(third);
+    view.rerender(scope(other, { families: { spark: true }, sparkNetwork: 'mainnet' }));
+    await settle();
+    expect(second.disconnect).toHaveBeenCalledTimes(1);
+    expect(mockSparkSession).toHaveBeenLastCalledWith(other, { families: { spark: true }, sparkNetwork: 'mainnet' });
+  });
+
+  it('says that Lightning could not be started when the session cannot be built', async () => {
+    mockSparkSession.mockImplementation(() => {
+      throw Object.assign(new Error('regtest on PRD'), { code: 'network-not-allowed' });
+    });
+    render(scope(passkey(), SPARK_ON));
+    await settle();
+
+    expect(seen).toEqual({ status: 'unavailable' });
+    expect(screen.getByRole('status')).toHaveTextContent(SPARK_UNAVAILABLE);
+    expect(screen.queryByTestId('passkey-spark-sats')).not.toBeInTheDocument();
+  });
+
+  it('says that Lightning could not be started when the session does not start', async () => {
+    const session = device();
+    session.connect.mockImplementation(() => Promise.reject(new Error('The Breez SDK could not be loaded')));
+    mockSparkSession.mockReturnValue(session);
+    render(scope(passkey(), SPARK_ON));
+    await settle();
+
+    expect(seen).toEqual({ status: 'unavailable' });
+    expect(screen.getByRole('status')).toHaveTextContent(SPARK_UNAVAILABLE);
+  });
+
+  it('ignores a start that fails after the wallet was closed, and starts clean for the next wallet', async () => {
+    let failStart: (error: Error) => void = () => undefined;
+    const first = device();
+    first.connect.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        failStart = reject;
+      }),
+    );
+    const second = device();
+    mockSparkSession.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+
+    view.rerender(scope(passkey({ token: 'other-token' }), SPARK_ON));
+    await settle();
+    await act(async () => failStart(new Error('late')));
+
+    expect(seen).toEqual({ status: 'open', wallet: expect.anything() });
+    expect(screen.getByRole('status')).not.toHaveTextContent(SPARK_UNAVAILABLE);
+  });
+
+  describe('handbook session', () => {
+    const nodeEnv = process.env.NODE_ENV;
+    afterEach(() => {
+      (process.env as Record<string, string | undefined>).NODE_ENV = nodeEnv;
+    });
+
+    it('shows the session the handbook gives instead of building one, outside production builds', async () => {
+      const shown = { handbook: true } as unknown as NonNullable<Window['__dfxHandbookSpark']>;
+      window.__dfxHandbookSpark = shown;
+      const view = render(scope(passkey(), SPARK_ON));
+      await settle();
+
+      expect(mockSparkSession).not.toHaveBeenCalled();
+      expect(mockUseSparkWallet).toHaveBeenLastCalledWith(shown, { sessionToken: 'wallet-token' });
+      view.unmount();
+    });
+
+    it('cannot switch Spark on', async () => {
+      window.__dfxHandbookSpark = { handbook: true } as unknown as NonNullable<Window['__dfxHandbookSpark']>;
+      FeatureFlags.walletSpark = false;
+      render(scope(passkey(), SPARK_ON));
+      await settle();
+
+      expect(mockUseSparkWallet).not.toHaveBeenCalled();
+      expect(seen).toBeUndefined();
+    });
+
+    it('is ignored by a production build', async () => {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      window.__dfxHandbookSpark = { handbook: true } as unknown as NonNullable<Window['__dfxHandbookSpark']>;
+      const session = device();
+      mockSparkSession.mockReturnValue(session);
+      render(scope(passkey(), SPARK_ON));
+      await settle();
+
+      expect(mockSparkSession).toHaveBeenCalledTimes(1);
+      expect(mockUseSparkWallet).toHaveBeenLastCalledWith(session, { sessionToken: 'wallet-token' });
+    });
+  });
+});
+
+describe('sparkStatusText', () => {
+  const open = (session: Partial<Wallet['session']>): PasskeySpark => ({
+    status: 'open',
+    wallet: walletState({ session }),
+  });
+
+  it('says nothing while the session runs', () => {
+    expect(sparkStatusText(open({ status: 'running' }))).toBeUndefined();
+  });
+
+  it.each([
+    ['idle', SPARK_CONNECTING],
+    ['starting', SPARK_CONNECTING],
+    ['paused', SPARK_PAUSED],
+    ['retrying', SPARK_RETRYING],
+  ] as const)('names the session state %s', (status, text) => {
+    expect(sparkStatusText(open({ status }))).toBe(text);
+  });
+
+  it.each([
+    ['disabled', 'Lightning is switched off.'],
+    ['family-disabled', 'Lightning is switched off.'],
+    ['locked', 'The wallet is locked. Open it again to use Lightning.'],
+    ['unauthorized', 'Your wallet session has ended. Open the wallet again to use Lightning.'],
+    ['identity-in-use', 'Lightning of this wallet is open in another account. Close it there first.'],
+  ] as const)('names the stop reason %s', (stopReason, text) => {
+    expect(SPARK_STOP_TEXTS[stopReason]).toBe(text);
+    expect(sparkStatusText(open({ status: 'stopped', stopReason }))).toBe(text);
+  });
+
+  it.each([
+    'identity-mismatch',
+    'address-missing',
+    'account-missing',
+    'identity-challenge-invalid',
+    'identity-proof-required',
+    'identity-proof-invalid',
+  ] as const)('shows the general sentence for the stop reason %s', (stopReason) => {
+    expect(sparkStatusText(open({ status: 'stopped', stopReason }))).toBe(SPARK_UNAVAILABLE);
+  });
+
+  it('shows the general sentence for a stop without a reason and for a session that could not be built', () => {
+    expect(sparkStatusText(open({ status: 'stopped' }))).toBe(SPARK_UNAVAILABLE);
+    expect(sparkStatusText({ status: 'unavailable' })).toBe(SPARK_UNAVAILABLE);
+  });
+});
+
+describe('PasskeySparkBalance', () => {
+  async function renderBalance(wallet: Wallet): Promise<void> {
+    mockSparkSession.mockReturnValue(device());
+    mockUseSparkWallet.mockReturnValue(wallet);
+    render(scope(passkey(), SPARK_ON));
+    await settle();
+  }
+
+  it('renders nothing outside the Spark scope', () => {
+    const { container } = render(<PasskeySparkBalance />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows wallet-api's sats and how fresh they are there", async () => {
+    await renderBalance(walletState());
+
+    expect(screen.getByRole('region', { name: 'Lightning (Spark)' })).toBeInTheDocument();
+    expect(screen.getByTestId('passkey-spark-sats')).toHaveTextContent('2100 sats');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      `Updated ${new Date('2026-12-01T10:00:00.000Z').toLocaleString('en-US')}`,
+    );
+  });
+
+  it('says that the wallet is syncing until wallet-api names a balance and a sync time', async () => {
+    await renderBalance(walletState({ balance: { sats: null, syncedAt: null, loadedAt: null } }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Syncing…');
+    expect(screen.queryByTestId('passkey-spark-sats')).not.toBeInTheDocument();
+  });
+
+  it('keeps the last balance and says so when the last read failed', async () => {
+    await renderBalance(walletState({ balance: { errorCode: 'PricesNotSynced' } }));
+
+    expect(screen.getByRole('status')).toHaveTextContent(SPARK_BALANCE_FAILED);
+    expect(screen.getByRole('status')).not.toHaveTextContent('PricesNotSynced');
+    expect(screen.getByTestId('passkey-spark-sats')).toHaveTextContent('2100 sats');
+  });
+
+  it('shows the stop reason of the session beside the last balance', async () => {
+    await renderBalance(walletState({ session: { status: 'stopped', stopReason: 'identity-in-use' } }));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Lightning of this wallet is open in another account. Close it there first.',
+    );
+    expect(screen.getByTestId('passkey-spark-sats')).toHaveTextContent('2100 sats');
+  });
+
+  it('says that it is connecting before the session runs', async () => {
+    await renderBalance(
+      walletState({ session: { status: 'starting' }, balance: { sats: null, syncedAt: null, loadedAt: null } }),
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent(SPARK_CONNECTING);
+    expect(screen.queryByTestId('passkey-spark-sats')).not.toBeInTheDocument();
+  });
+});

@@ -19,11 +19,14 @@ import { useSendPageStep } from './passkey-wallet-page';
 export type ReceiveFamily = 'evm' | 'bitcoin' | 'spark';
 export const RECEIVE_FAMILIES: ReceiveFamily[] = ['evm', 'bitcoin', 'spark'];
 
+// The families whose receive address this device derives. Spark is not one of them: its address and its Lightning
+// invoices come from wallet-api's receive answer (passkey-spark-receive.tsx), on the network wallet-api runs on.
+export type DerivedReceiveFamily = Exclude<ReceiveFamily, 'spark'>;
+
 // Bitcoin uses the receive index wallet-api answered (checked on this device, see answeredReceiveIndex); before it
-// named one, no address is guessed. EVM and Spark have one address each.
-export function receiveAddress(keys: KeyRing, family: ReceiveFamily, bitcoinIndex?: number): string {
+// named one, no address is guessed. EVM has one address.
+export function receiveAddress(keys: KeyRing, family: DerivedReceiveFamily, bitcoinIndex?: number): string {
   if (family === 'evm') return keys.evm(0).address;
-  if (family === 'spark') return keys.sparkIdentity().address;
   if (bitcoinIndex === undefined) throw new Error(RECEIVE_PENDING);
   return bitcoinReceiveAddress(keys, bitcoinIndex);
 }
@@ -94,11 +97,11 @@ const ACTION_TILE =
   'grid min-h-[72px] min-w-0 shrink-0 content-start justify-items-center gap-1 rounded-[16px] px-1 pb-2 pt-[14px] text-center text-sm font-semibold leading-[1.25] break-words [hyphens:auto] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
 // Shared by the blocked and live camera footers. The fill is the same blue as dfxBlue-800 at 72%.
-const RECEIVE_TILE = `${ACTION_TILE} border border-dfxGray-500 bg-white text-dfxBlue-800 focus-visible:outline-dfxBlue-800`;
+export const RECEIVE_TILE = `${ACTION_TILE} border border-dfxGray-500 bg-white text-dfxBlue-800 focus-visible:outline-dfxBlue-800`;
 
 const SEND_TILES = 'passkey-camera-tools passkey-send-tiles grid shrink-0 grid-cols-4 gap-2 px-4 pb-4 pt-2';
 
-const TILE_ICON = 'block h-6 w-6 shrink-0';
+export const TILE_ICON = 'block h-6 w-6 shrink-0';
 
 function BankMark(): JSX.Element {
   return (
@@ -477,17 +480,20 @@ export function PasskeyReceivePanel({
   onBuy,
   buyDisabled = false,
   dfxUnreachable = false,
+  spark,
 }: {
   scrollRef?: RefObject<HTMLDivElement | null>;
   // Only the families GET /v1/wallet/config enables.
   families: ReceiveFamily[];
   bitcoinLabel: string;
   receiveIndex?: number;
-  readReceive: (family: ReceiveFamily) => string;
+  readReceive: (family: DerivedReceiveFamily) => string;
   onReceiveError: (message?: string) => void;
   onBuy?: () => void;
   buyDisabled?: boolean;
   dfxUnreachable?: boolean;
+  // What the Spark family shows instead of a derived address: wallet-api's invoice or Spark address.
+  spark?: ReactNode;
 }): JSX.Element {
   const { translate } = useSettingsContext();
   const { copy, isCopying } = useClipboard();
@@ -508,6 +514,12 @@ export function PasskeyReceivePanel({
       setReceived(undefined);
       return;
     }
+    if (family === 'spark') {
+      // Nothing is derived for Spark; an error of the family shown before does not stay.
+      setReceived(undefined);
+      onReceiveErrorRef.current(undefined);
+      return;
+    }
     try {
       setReceived({ family, index: receiveIndex, address: readReceiveRef.current(family) });
       onReceiveErrorRef.current(undefined);
@@ -525,7 +537,7 @@ export function PasskeyReceivePanel({
   const familyLabel: Record<ReceiveFamily, string> = {
     evm: 'EVM',
     bitcoin: bitcoinLabel,
-    spark: 'Spark',
+    spark: 'Lightning',
   };
   useEffect(() => {
     if (family !== undefined && families.includes(family)) return;
@@ -570,6 +582,7 @@ export function PasskeyReceivePanel({
         </div>
       ) : null}
       <div className="passkey-receive-fit">
+        {family === 'spark' ? spark : null}
         {address !== undefined ? (
           <div className="passkey-receive-card" data-testid="passkey-receive-card">
             <div className="passkey-receive-qr" data-testid="passkey-receive-qr">
@@ -695,7 +708,7 @@ function sendStepHeading(stage: SendStage): { heading: 'Send' | 'Check the payme
   return { heading: 'Send', inset: true };
 }
 
-function DangerNotice({
+export function DangerNotice({
   title,
   hint,
   testId,
