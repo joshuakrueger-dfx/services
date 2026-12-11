@@ -182,12 +182,7 @@ const BITCOIN_ONLY = { families: { bitcoin: true, evm: false, spark: false } };
 // wallet-api session answer of register/finish and authenticate/finish (wallet session, not a DFX token).
 const DESK_SESSION = { token: WALLET_TOKEN, credentialId: deskBase64Url(DESK_CREDENTIAL_BYTES) };
 
-const DESK_FEES = {
-  blockchain: 'BitcoinRegtest',
-  source: 'fallback',
-  unit: 'sat/vB',
-  rates: { fast: 3, normal: 2, slow: 1 },
-};
+const DESK_FEES = { blockchain: 'BitcoinRegtest', source: 'fallback', unit: 'sat/vB', rates: { fast: 3, normal: 2, slow: 1 } };
 
 // The fiat value wallet-api names for the account's 150 000 sats per currency (the SDK asks in lower
 // case). The app shows it as it is and converts nothing. Placeholder values, not real prices.
@@ -252,9 +247,7 @@ function deskAccount(addresses: string[]): Record<string, unknown> {
 function postedAddresses(raw: string | null): string[] {
   try {
     const body = JSON.parse(raw ?? '{}') as { addresses?: unknown };
-    return Array.isArray(body.addresses)
-      ? body.addresses.filter((item): item is string => typeof item === 'string')
-      : [];
+    return Array.isArray(body.addresses) ? body.addresses.filter((item): item is string => typeof item === 'string') : [];
   } catch {
     return [];
   }
@@ -457,12 +450,7 @@ export async function captureBankPurchasePending(page: Page, device: BankBaselin
   await expect(page.getByTestId('passkey-handoff-spinner')).toHaveCount(0);
   await expect(page.getByText('Connecting to your DFX account…')).toHaveCount(0);
   await expect(buy).toBeDisabled();
-  await shootFitted(
-    page,
-    `passkey-${device}-receive-bank-pending.png`,
-    receive.getByTestId('passkey-receive-stage'),
-    buy,
-  );
+  await shootFitted(page, `passkey-${device}-receive-bank-pending.png`, receive.getByTestId('passkey-receive-stage'), buy);
 }
 
 export async function captureBankSalePending(page: Page, device: BankBaselineDevice): Promise<void> {
@@ -501,12 +489,7 @@ export async function captureBankPurchaseError(page: Page, device: BankBaselineD
   await expect(notice).toContainText('Your wallet is fine. Try again in a moment.');
   await expect(receive.getByText('DFX sign-in failed.')).toHaveCount(0);
   await expect(buy).toBeEnabled();
-  await shootFitted(
-    page,
-    `passkey-${device}-receive-bank-error.png`,
-    receive.getByTestId('passkey-receive-stage'),
-    buy,
-  );
+  await shootFitted(page, `passkey-${device}-receive-bank-error.png`, receive.getByTestId('passkey-receive-stage'), buy);
 }
 
 export async function captureBankSaleError(page: Page, device: BankBaselineDevice): Promise<void> {

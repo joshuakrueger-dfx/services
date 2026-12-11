@@ -1,0 +1,173 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  PASSKEY_BADGES,
+  PASSKEY_SEGMENTS,
+  PasskeyBackButton,
+  PasskeyBadges,
+  PasskeyChevron,
+  PasskeyDisc,
+  PasskeyFlowFrame,
+  passkeySegment,
+} from '../components/home/wallet/passkey-login-frame';
+import PasskeySettingsSheet from '../components/home/wallet/passkey-settings-sheet';
+
+const mockChangeLanguage = jest.fn();
+
+jest.mock('../contexts/settings.context', () => ({
+  useSettingsContext: () => ({
+    translate: (_namespace: string, text: string) => `«${text}»`,
+    availableLanguages: [
+      { id: 1, symbol: 'DE', name: 'German', foreignName: 'Deutsch' },
+      { id: 2, symbol: 'EN', name: 'English' },
+    ],
+    language: { id: 2, symbol: 'EN', name: 'English' },
+    changeLanguage: mockChangeLanguage,
+  }),
+}));
+
+describe('passkey building blocks', () => {
+  it('lists the three badges as translated items in a fixed order', () => {
+    render(<PasskeyBadges />);
+    const list = screen.getByRole('list');
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      '«Self-custody»',
+      '«Secured by passkey»',
+      '«Swiss company»',
+    ]);
+    expect(PASSKEY_BADGES).toEqual(['Self-custody', 'Secured by passkey', 'Swiss company']);
+    // The icons are decoration: the list reads as its three texts.
+    for (const item of items) expect(item.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('names Back, runs it once per click and blocks it while busy', () => {
+    const onClick = jest.fn();
+    const view = render(<PasskeyBackButton label="Back" onClick={onClick} />);
+    const back = screen.getByRole('button', { name: 'Back' });
+    expect(back).toHaveAttribute('type', 'button');
+    expect(back.textContent).toBe('');
+    fireEvent.click(back);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    view.rerender(<PasskeyBackButton label="Back" onClick={onClick} disabled />);
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the disc and the chevron from assistive technology and tints the disc by its tone', () => {
+    const { container } = render(
+      <>
+        <PasskeyDisc>
+          <span>neutral</span>
+        </PasskeyDisc>
+        <PasskeyDisc tone="warning">
+          <span>warning</span>
+        </PasskeyDisc>
+        <PasskeyDisc tone="danger">
+          <span>danger</span>
+        </PasskeyDisc>
+        <PasskeyChevron />
+      </>,
+    );
+    const [neutral, warning, danger] = Array.from(container.querySelectorAll('span[aria-hidden="true"]'));
+    expect(neutral).toHaveTextContent('neutral');
+    expect(neutral).toHaveClass('bg-dfxGray-300', 'text-dfxBlue-800');
+    expect(warning).toHaveClass('text-dfxYellow-700');
+    expect(danger).toHaveClass('text-dfxRedBlue-400');
+    expect(screen.queryByText('neutral')).not.toBeNull();
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('svg path')).toHaveAttribute('d', 'M9 6l6 6-6 6');
+  });
+
+  it('marks the chosen segment and keeps the others readable on the grey track', () => {
+    expect(passkeySegment(true)).toContain('bg-white');
+    expect(passkeySegment(true)).toContain('text-dfxBlue-800');
+    // dfxGray-800 would reach only 4.4:1 on the track; navy 400 keeps 9.4:1, and 8.6:1 on the hover grey.
+    expect(passkeySegment(false)).toContain('text-dfxBlue-400');
+    expect(passkeySegment(false)).not.toContain('text-dfxGray-800');
+    expect(PASSKEY_SEGMENTS).toContain('bg-dfxGray-300');
+    const onCurrencyChange = jest.fn();
+    render(
+      <PasskeySettingsSheet
+        busy={false}
+        currency="CHF"
+        onCurrencyChange={onCurrencyChange}
+        onWords={jest.fn()}
+        onRefresh={jest.fn()}
+        onStatus={jest.fn()}
+        onDiagnostics={jest.fn()}
+        onAnotherPasskey={jest.fn()}
+        onRevoke={jest.fn()}
+        onCancel={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    const currency = screen.getByRole('group', { name: '«Currency»' });
+    const options = within(currency).getAllByRole('button');
+    expect(options.map((option) => option.textContent)).toEqual(['CHF', 'EUR', 'USD']);
+    expect(options.map((option) => option.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    fireEvent.click(options[1]);
+    expect(onCurrencyChange).toHaveBeenCalledWith('EUR');
+    const language = screen.getByRole('group', { name: '«Language»' });
+    fireEvent.click(within(language).getByRole('button', { name: 'Deutsch' }));
+    expect(mockChangeLanguage).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
+  it('shows each settings row as a button named by its title, with its line under it and a chevron', () => {
+    const onAnotherPasskey = jest.fn();
+    const onRevoke = jest.fn();
+    render(
+      <PasskeySettingsSheet
+        busy={false}
+        currency="CHF"
+        onCurrencyChange={jest.fn()}
+        onWords={jest.fn()}
+        onRefresh={jest.fn()}
+        onStatus={jest.fn()}
+        onDiagnostics={jest.fn()}
+        onAnotherPasskey={onAnotherPasskey}
+        onRevoke={onRevoke}
+        onCancel={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    const dialog = screen.getByRole('dialog', { name: '«Settings»' });
+    const rows = ['«Export recovery phrase»', '«Reload data»', '«Check passkey status»', '«Record a diagnostic»'];
+    const another = within(dialog).getByRole('button', { name: '«Use another passkey»' });
+    const block = within(dialog).getByRole('button', { name: '«Block passkey»' });
+    const buttons = within(dialog).getAllByRole('button');
+    const order = [...rows, '«Use another passkey»', '«Block passkey»'].map((name) =>
+      buttons.indexOf(within(dialog).getByRole('button', { name })),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(another).toHaveTextContent('«You will sign in again»');
+    expect(another.querySelectorAll('svg')).toHaveLength(2);
+    fireEvent.click(another);
+    expect(onAnotherPasskey).toHaveBeenCalledTimes(1);
+    expect(block).toHaveClass('text-dfxRedBlue-400');
+    fireEvent.click(block);
+    expect(onRevoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the footer of a start screen under its actions and leaves it out without one', () => {
+    const view = render(
+      <PasskeyFlowFrame variant="start" actions={<button type="button">Act</button>} footer={<p>Foot</p>}>
+        <p>Body</p>
+      </PasskeyFlowFrame>,
+    );
+    const action = screen.getByRole('button', { name: 'Act' });
+    const foot = screen.getByText('Foot');
+    expect(screen.getByText('Body').compareDocumentPosition(action)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(action.compareDocumentPosition(foot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(foot.parentElement?.parentElement).toBe(action.parentElement?.parentElement);
+    view.rerender(
+      <PasskeyFlowFrame variant="start" actions={<button type="button">Act</button>}>
+        <p>Body</p>
+      </PasskeyFlowFrame>,
+    );
+    expect(screen.queryByText('Foot')).not.toBeInTheDocument();
+    // Without a footer the actions are the last part of the column.
+    const column = screen.getByTestId('passkey-flow');
+    expect(column.lastElementChild).toContainElement(screen.getByRole('button', { name: 'Act' }));
+  });
+});

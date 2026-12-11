@@ -153,7 +153,10 @@ describe('PasskeyReceivePanel', () => {
     expect(copy.querySelector('svg')).toHaveClass('h-6', 'w-6');
     const bank = screen.getByRole('button', { name: 'Bank purchase' });
     expect(bank.querySelectorAll('svg')).toHaveLength(1);
-    expect(bank.querySelector('path')).toHaveAttribute('d', 'M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18');
+    expect(bank.querySelector('path')).toHaveAttribute(
+      'd',
+      'M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18',
+    );
     fireEvent.click(copy);
     expect(mockCopy).toHaveBeenCalledWith(address);
     fireEvent.click(bank);
@@ -660,7 +663,11 @@ describe('receive scrollport frame', () => {
   });
 });
 
-function setStageHeights(element: HTMLElement, client: () => number, scroll: () => number): void {
+function setStageHeights(
+  element: HTMLElement,
+  client: () => number,
+  scroll: () => number,
+): void {
   Object.defineProperty(element, 'clientHeight', { configurable: true, get: client });
   Object.defineProperty(element, 'scrollHeight', { configurable: true, get: scroll });
 }
@@ -673,11 +680,7 @@ describe('send stage scrollport frame', () => {
       const stage = document.createElement('div');
       placeReceive(scroll, 0, 0, 390, 844);
       placeReceive(stage, 20, 52, 350, 400);
-      setStageHeights(
-        scroll,
-        () => 844,
-        () => 844,
-      );
+      setStageHeights(scroll, () => 844, () => 844);
       expect(sendStageMinHeight(scroll, stage)).toBe('792px');
     } finally {
       restore();
@@ -691,11 +694,7 @@ describe('send stage scrollport frame', () => {
       const stage = document.createElement('div');
       placeReceive(scroll, 0, 0, 390, 844);
       placeReceive(stage, 20, 0, 350, 400);
-      setStageHeights(
-        scroll,
-        () => 844,
-        () => 844,
-      );
+      setStageHeights(scroll, () => 844, () => 844);
       expect(sendStageMinHeight(scroll, stage)).toBe('844px');
     } finally {
       restore();
@@ -709,23 +708,11 @@ describe('send stage scrollport frame', () => {
       const stage = document.createElement('div');
       placeReceive(scroll, 0, 0, 844, 390);
       placeReceive(stage, 0, 52, 520, 200);
-      setStageHeights(
-        scroll,
-        () => 390,
-        () => 390,
-      );
+      setStageHeights(scroll, () => 390, () => 390);
       expect(sendStageMinHeight(scroll, stage)).toBe('338px');
-      setStageHeights(
-        scroll,
-        () => 719,
-        () => 719,
-      );
+      setStageHeights(scroll, () => 719, () => 719);
       expect(sendStageMinHeight(scroll, stage)).toBe('667px');
-      setStageHeights(
-        scroll,
-        () => 720,
-        () => 720,
-      );
+      setStageHeights(scroll, () => 720, () => 720);
       placeReceive(scroll, 0, 0, 1280, 720);
       placeReceive(stage, 360, 76, 520, 400);
       expect(sendStageMinHeight(scroll, stage)).toBe('');
@@ -743,11 +730,7 @@ describe('send stage scrollport frame', () => {
       const stage = document.createElement('div');
       placeReceive(scroll, 0, 0, 390, 320);
       placeReceive(stage, 0, 900, 350, 40);
-      setStageHeights(
-        scroll,
-        () => 320,
-        () => 320,
-      );
+      setStageHeights(scroll, () => 320, () => 320);
       expect(sendStageMinHeight(scroll, stage)).toBe('0px');
     } finally {
       restore();
@@ -778,16 +761,8 @@ describe('send stage scrollport frame', () => {
     const stage = document.createElement('div');
     placeReceive(scroll, 0, 0, 390, 844);
     placeReceive(stage, 20, 52, 350, 400);
-    setStageHeights(
-      scroll,
-      () => 844,
-      () => 900,
-    );
-    setStageHeights(
-      stage,
-      () => 792,
-      () => 400,
-    );
+    setStageHeights(scroll, () => 844, () => 900);
+    setStageHeights(stage, () => 792, () => 400);
     stage.dataset.sendDesk = '';
     try {
       const stop = bindSendStageFrame(scroll, stage);
@@ -814,11 +789,7 @@ describe('send stage scrollport frame', () => {
     const client = 480;
     placeReceive(scroll, 0, 0, 390, client);
     placeReceive(stage, 0, 52, 350, 200);
-    setStageHeights(
-      stage,
-      () => 200,
-      () => 700,
-    );
+    setStageHeights(stage, () => 200, () => 700);
     setStageHeights(
       scroll,
       () => client,
@@ -848,11 +819,7 @@ describe('send stage scrollport frame', () => {
     stage.style.overflowY = 'auto';
     placeReceive(scroll, 0, 0, 1280, 720);
     placeReceive(stage, 360, 76, 520, 400);
-    setStageHeights(
-      scroll,
-      () => 720,
-      () => 720,
-    );
+    setStageHeights(scroll, () => 720, () => 720);
     try {
       bindSendStageFrame(scroll, stage);
       expect(stage.dataset.sendDesk).toBe('');
@@ -876,11 +843,7 @@ describe('send stage scrollport frame', () => {
     const client = 390;
     placeReceive(scroll, 0, 0, 844, client);
     placeReceive(stage, 0, 52, 520, 200);
-    setStageHeights(
-      stage,
-      () => 200,
-      () => 700,
-    );
+    setStageHeights(stage, () => 200, () => 700);
     setStageHeights(
       scroll,
       () => client,
@@ -915,11 +878,7 @@ describe('send stage scrollport frame', () => {
       () => client,
       () => client + overflow,
     );
-    setStageHeights(
-      stage,
-      () => 400,
-      () => 400,
-    );
+    setStageHeights(stage, () => 400, () => 400);
     try {
       bindSendStageFrame(scroll, stage);
       expect(stage.dataset.sendDesk).toBe('');
@@ -964,16 +923,8 @@ describe('send stage scrollport frame', () => {
     let client = 844;
     scroll.getBoundingClientRect = () => receiveBox(0, 0, 390, client);
     stage.getBoundingClientRect = () => receiveBox(20, 52, 350, 100);
-    setStageHeights(
-      scroll,
-      () => client,
-      () => client,
-    );
-    setStageHeights(
-      stage,
-      () => 100,
-      () => 100,
-    );
+    setStageHeights(scroll, () => client, () => client);
+    setStageHeights(stage, () => 100, () => 100);
     try {
       const stop = bindSendStageFrame(scroll, stage);
       expect(stage.style.minHeight).toBe('792px');
@@ -1032,16 +983,8 @@ describe('send stage scrollport frame', () => {
     const stage = document.createElement('div');
     placeReceive(scroll, 0, 40, 390, 700);
     placeReceive(stage, 20, 92, 350, 100);
-    setStageHeights(
-      scroll,
-      () => 700,
-      () => 756,
-    );
-    setStageHeights(
-      stage,
-      () => 100,
-      () => 100,
-    );
+    setStageHeights(scroll, () => 700, () => 756);
+    setStageHeights(stage, () => 100, () => 100);
     const emit = (type: string): void => {
       const entry = listeners.find((item) => item.type === type);
       if (!entry) throw new Error(`missing ${type} listener`);
@@ -1110,11 +1053,7 @@ describe('send stage scrollport frame', () => {
     global.ResizeObserver = RecordingResizeObserver as unknown as typeof ResizeObserver;
     const scroll = document.createElement('div');
     document.body.appendChild(scroll);
-    setStageHeights(
-      scroll,
-      () => 844,
-      () => 900,
-    );
+    setStageHeights(scroll, () => 844, () => 900);
     HTMLElement.prototype.getBoundingClientRect = function () {
       if (this.dataset.testid === 'passkey-send-amount') return receiveBox(20, 52, 350, 400);
       return receiveBox(0, 0, 390, 844);
@@ -1478,7 +1417,9 @@ describe('PasskeySendPanel', () => {
         view.unmount();
       }
 
-      const plain = render(<PasskeySendPanel loadFees={async () => FEES} send={jest.fn()} onDone={jest.fn()} />);
+      const plain = render(
+        <PasskeySendPanel loadFees={async () => FEES} send={jest.fn()} onDone={jest.fn()} />,
+      );
       fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
       expect(screen.getByLabelText('Bitcoin address')).toHaveAttribute('aria-describedby', 'passkey-send-address-hint');
       expect(document.getElementById('passkey-send-address-hint')).toHaveTextContent('');
@@ -1506,7 +1447,10 @@ describe('PasskeySendPanel', () => {
       const bank = screen.getByRole('button', { name: 'Opening…' });
       expect(bank).toBeDisabled();
       expect(bank).toHaveAttribute('aria-busy', 'true');
-      expect(bank.querySelector('path')).toHaveAttribute('d', 'M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18');
+      expect(bank.querySelector('path')).toHaveAttribute(
+        'd',
+        'M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18',
+      );
       const notice = screen.getByTestId('passkey-send-dfx');
       expect(notice).toHaveTextContent('DFX could not be reached');
       expect(notice).toHaveTextContent('Your wallet is fine. Try again in a moment.');
@@ -1703,6 +1647,7 @@ describe('PasskeySendPanel', () => {
       else Reflect.deleteProperty(navigator, 'clipboard');
     }
   });
+
 
   it('reviews the verified summary, re-prepares on speed change and sends only after confirmation', async () => {
     const secondPrepare = deferred<void>();
@@ -1994,7 +1939,12 @@ describe('PasskeySendPanel', () => {
     expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled();
 
     view.rerender(
-      <PasskeySendPanel loadFees={async () => FEES} send={jest.fn()} onDone={jest.fn()} progress={failedProgress} />,
+      <PasskeySendPanel
+        loadFees={async () => FEES}
+        send={jest.fn()}
+        onDone={jest.fn()}
+        progress={failedProgress}
+      />,
     );
 
     const failed = await screen.findByTestId('passkey-send-amount-over');
@@ -2136,9 +2086,7 @@ describe('PasskeySendPanel', () => {
     expect(paymentErrorText(Object.assign(new Error('x'), { code: 'submit-unknown' }))).toBe(
       'The payment may have been sent.',
     );
-    expect(paymentErrorText(Object.assign(new Error('x'), { code: 'submit-refused' }))).toBe(
-      'The payment was refused.',
-    );
+    expect(paymentErrorText(Object.assign(new Error('x'), { code: 'submit-refused' }))).toBe('The payment was refused.');
     expect(paymentErrorText(Object.assign(new Error('AmountBelowDust'), { code: 'AmountBelowDust' }))).toBe(
       'AmountBelowDust',
     );
@@ -2150,12 +2098,9 @@ describe('PasskeySendPanel', () => {
   it.each(['InsufficientFunds', 'Insufficient funds'])(
     'keeps %s on the amount step beside the fee-estimate notice',
     async (code) => {
-      await renderSend(
-        async () => {
-          throw new Error(code);
-        },
-        () => Promise.reject(new Error('503')),
-      );
+      await renderSend(async () => {
+        throw new Error(code);
+      }, () => Promise.reject(new Error('503')));
       enterAmount(ADDR, '100');
       const feeHelp = screen.getByText('Fee estimates are not available.');
       expect(feeHelp).not.toHaveAttribute('role');
@@ -2175,12 +2120,9 @@ describe('PasskeySendPanel', () => {
   );
 
   it('shows the wallet-api message as the extra line when preparation fails before a review exists', async () => {
-    await renderSend(
-      async () => {
-        throw new Error('AmountBelowDust');
-      },
-      () => Promise.reject(new Error('503')),
-    );
+    await renderSend(async () => {
+      throw new Error('AmountBelowDust');
+    }, () => Promise.reject(new Error('503')));
     enterAmount(ADDR, '100');
     expect(screen.getByText('Fee estimates are not available.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -2196,14 +2138,10 @@ describe('PasskeySendPanel', () => {
   it('shows an already-submitted result, copies the full id and calls onDone from Done', async () => {
     const txid = 'ab'.repeat(32);
     const onDone = jest.fn();
-    const view = await renderSend(
-      async (_input, confirm) => {
-        await confirm(REVIEW);
-        return { txid, alreadySubmitted: true };
-      },
-      undefined,
-      onDone,
-    );
+    const view = await renderSend(async (_input, confirm) => {
+      await confirm(REVIEW);
+      return { txid, alreadySubmitted: true };
+    }, undefined, onDone);
     enterAmount(ADDR, '15000');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByTestId('passkey-send-review');
@@ -2466,13 +2404,10 @@ describe('PasskeySendPanel', () => {
   });
 
   it('keeps the verified facts when sending fails after confirmation', async () => {
-    await renderSend(
-      async (_input, confirm) => {
-        await confirm(REVIEW);
-        throw new Error('Broadcast failed');
-      },
-      () => Promise.reject(new Error('503')),
-    );
+    await renderSend(async (_input, confirm) => {
+      await confirm(REVIEW);
+      throw new Error('Broadcast failed');
+    }, () => Promise.reject(new Error('503')));
     enterAmount(ADDR, '15000');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByTestId('passkey-send-review');

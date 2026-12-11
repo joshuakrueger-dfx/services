@@ -6,7 +6,7 @@ jest.mock('../contexts/settings.context', () => ({
 }));
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type JSX } from 'react';
 import { PASSKEY_CARD_BACKGROUND } from '../components/home/wallet/passkey-wallet-card';
 import PasskeyWelcome, { PasskeyCreating } from '../components/home/wallet/passkey-welcome';
 

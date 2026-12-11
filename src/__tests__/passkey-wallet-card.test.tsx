@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import PasskeyWalletCard, { TEST_VALUE_HINT } from '../components/home/wallet/passkey-wallet-card';
+import PasskeyWalletCard, { TEST_VALUE_HINT, totalSize } from '../components/home/wallet/passkey-wallet-card';
 import PasskeyWalletActions from '../components/home/wallet/passkey-wallet-actions';
 
 jest.mock('../contexts/settings.context', () => ({
@@ -49,7 +49,7 @@ it('renders the total, the test-value hint and the wallet toggles without a curr
   expect(whole.compareDocumentPosition(fraction)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(fraction.compareDocumentPosition(symbol)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(whole).toHaveClass('text-5xl', 'font-bold', 'leading-tight');
-  expect(whole.parentElement).toHaveClass('items-baseline', 'gap-1');
+  expect(whole.parentElement).toHaveClass('items-baseline', 'gap-x-1', 'flex-wrap', '[justify-content:safe_center]');
   expect(fraction.parentElement).toHaveClass('text-xl', 'font-semibold', 'leading-normal');
   expect(screen.getByRole('button', { name: /Total balance.*99.*\.25.*€/ })).toBeInTheDocument();
   expect(screen.queryByTestId('passkey-test-value')).not.toBeInTheDocument();
@@ -66,6 +66,29 @@ it('renders the total, the test-value hint and the wallet toggles without a curr
   expect(screen.getByText('CHF')).toBeInTheDocument();
   expect(screen.getByText('0')).toBeInTheDocument();
   expect(screen.getByText('.00')).toBeInTheDocument();
+});
+
+it('steps the size of the total down as it gets longer and lets cents and currency wrap', () => {
+  expect([1, 6, 7, 9, 10, 12, 13, 20].map(totalSize)).toEqual([
+    'text-5xl',
+    'text-5xl',
+    'text-4xl',
+    'text-4xl',
+    'text-3xl',
+    'text-3xl',
+    'text-2xl',
+    'text-2xl',
+  ]);
+  const props = { expanded: false, onExpandedChange: jest.fn(), onSettings: jest.fn(), onHome: jest.fn() };
+  const view = render(<PasskeyWalletCard {...props} currency="CHF" total={12345678.9} />);
+  const whole = screen.getByText('12,345,678');
+  expect(whole).toHaveClass('text-3xl', 'whitespace-nowrap');
+  expect(screen.getByTestId('passkey-total')).toHaveTextContent('12,345,678.90 CHF');
+  expect(screen.getByTestId('passkey-total')).not.toHaveClass('whitespace-nowrap');
+  view.rerender(<PasskeyWalletCard {...props} currency="CHF" total={1234567.5} />);
+  expect(screen.getByText('1,234,567')).toHaveClass('text-4xl');
+  view.rerender(<PasskeyWalletCard {...props} currency="CHF" total={1234567890123.5} />);
+  expect(screen.getByText('1,234,567,890,123')).toHaveClass('text-2xl');
 });
 
 it('renders the chart it is given under the total, inside the card', () => {

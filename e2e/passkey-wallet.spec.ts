@@ -217,12 +217,17 @@ test.describe('Passkey wallet', () => {
     expect(addressStyle.color).toBe('rgb(7, 36, 64)');
     expect(addressStyle.fontFamily.toLowerCase()).toContain('source code pro');
     await expectReceiveCanvas(page, receive, 'desk');
-    await shootReceive(page, 'passkey-desk-receive-bitcoin.png', { width: 1280, height: 720 }, [
-      ...(await pageControls(page, RECEIVE_PAGE)),
-      page.getByRole('button', { name: 'Copy' }),
-      page.getByRole('button', { name: 'Bank purchase' }),
-      qr,
-    ]);
+    await shootReceive(
+      page,
+      'passkey-desk-receive-bitcoin.png',
+      { width: 1280, height: 720 },
+      [
+        ...(await pageControls(page, RECEIVE_PAGE)),
+        page.getByRole('button', { name: 'Copy' }),
+        page.getByRole('button', { name: 'Bank purchase' }),
+        qr,
+      ],
+    );
   });
 
   test('shows the receive address with Copy and Share when the browser can share', async ({ page }) => {
@@ -262,13 +267,12 @@ test.describe('Passkey wallet', () => {
     expect(groupLeft).toBeGreaterThan(16);
     expect(groupLeft).toBeLessThan(28);
     await expectReceiveCanvas(page, receive, 'desk');
-    await shootReceive(page, 'passkey-desk-receive-bitcoin-share.png', { width: 1280, height: 720 }, [
-      ...(await pageControls(page, RECEIVE_PAGE)),
-      copy,
-      share,
-      bank,
-      qr,
-    ]);
+    await shootReceive(
+      page,
+      'passkey-desk-receive-bitcoin-share.png',
+      { width: 1280, height: 720 },
+      [...(await pageControls(page, RECEIVE_PAGE)), copy, share, bank, qr],
+    );
   });
 
   test('shows the 390 phone receive address with Copy and Share when sharing is supported', async ({ page }) => {
@@ -306,13 +310,12 @@ test.describe('Passkey wallet', () => {
     expect(copyBox.x - receiveBox.x).toBeGreaterThan(12);
     expect(copyBox.x - receiveBox.x).toBeLessThan(28);
     await expectReceiveCanvas(page, receive, 'phone');
-    await shootReceive(page, 'passkey-phone-receive-bitcoin-share.png', { width: 390, height: 844 }, [
-      ...(await pageControls(page, RECEIVE_PAGE)),
-      copy,
-      share,
-      bank,
-      qr,
-    ]);
+    await shootReceive(
+      page,
+      'passkey-phone-receive-bitcoin-share.png',
+      { width: 390, height: 844 },
+      [...(await pageControls(page, RECEIVE_PAGE)), copy, share, bank, qr],
+    );
   });
 
   const sendDesk = { width: 1280, height: 720, tag: 'desk' };
@@ -349,9 +352,7 @@ test.describe('Passkey wallet', () => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const send = await openBlockedCamera(page);
       await expect(send.getByText('Camera access is off', { exact: true })).toBeVisible();
-      await expect(
-        send.getByText('Allow the camera to scan a QR code, or paste or enter the address below.'),
-      ).toBeVisible();
+      await expect(send.getByText('Allow the camera to scan a QR code, or paste or enter the address below.')).toBeVisible();
       await expect(send.getByRole('button', { name: 'Allow camera' })).toBeVisible();
       await expect(send.getByText('Camera access is blocked.')).toHaveCount(0);
       await expectSendTileRow(send);
@@ -527,8 +528,7 @@ test.describe('Passkey wallet', () => {
       await expect(input).toHaveValue('900000');
       await expect(page.getByTestId('passkey-send-review')).toHaveCount(0);
       await input.blur();
-      const name =
-        viewport.tag === 'phone' ? 'passkey-phone-insufficient-funds.png' : sendShot(viewport.tag, 'send-error');
+      const name = viewport.tag === 'phone' ? 'passkey-phone-insufficient-funds.png' : sendShot(viewport.tag, 'send-error');
       await shootFitted(page, name, amount);
     });
   }
@@ -639,18 +639,12 @@ test.describe('Passkey wallet', () => {
       await expect(notice).not.toContainText('Nothing was sent');
       await expect(notice).not.toContainText('The payment could not be prepared');
       await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
-      await expect(
-        page.getByTestId('passkey-send-review').getByRole('button', { name: 'Back', exact: true }),
-      ).toBeVisible();
+      await expect(page.getByTestId('passkey-send-review').getByRole('button', { name: 'Back', exact: true })).toBeVisible();
       await shootFitted(page, sendShot(viewport.tag, 'send-confirmed-error'), page.getByTestId('passkey-send-review'));
     });
 
     for (const submit of [
-      {
-        mode: 'submit-unknown',
-        title: 'The payment may have been sent.',
-        detail: 'Try again submits this same payment again.',
-      },
+      { mode: 'submit-unknown', title: 'The payment may have been sent.', detail: 'Try again submits this same payment again.' },
       { mode: 'submit-refused', title: 'The payment was refused.', detail: 'PrepareExpired' },
     ] as const) {
       test(`offers Try again of the signed payment after ${submit.mode} at ${viewport.width}×${viewport.height}`, async ({
@@ -958,6 +952,47 @@ test.describe('Passkey wallet design', () => {
     await expect(page.getByRole('button', { name: /Total balance/ })).toContainText(String(DESK_FIAT.eur));
     await expect(page.getByTestId('passkey-test-value')).toBeVisible();
     await expect(page).toHaveScreenshot('passkey-wallet-start-eur.png');
+  });
+
+  test('keeps every digit and the currency of a large total on a 320 px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.addInitScript(() => {
+      (window as unknown as { __dfxHandbookPasskeyBalance?: { chf: number; eur: number } }).__dfxHandbookPasskeyBalance =
+        { chf: 12345678.9, eur: 12345678.9 };
+    });
+    await openWallet(page);
+    const total = page.getByTestId('passkey-total');
+    await expect(total).toContainText('12,345,678');
+    await expect(total).toContainText('.90');
+    await expect(total).toContainText('CHF');
+    const card = await page.locator('main header').boundingBox();
+    if (card === null) throw new Error('wallet card is missing');
+    const parts = await total.evaluate((node) =>
+      Array.from(node.querySelectorAll('span')).map((part) => {
+        const box = part.getBoundingClientRect();
+        return { text: part.textContent ?? '', left: box.left, right: box.right };
+      }),
+    );
+    expect(parts.length).toBeGreaterThanOrEqual(3);
+    for (const part of parts) {
+      // Inside the card's padding of 20 px: nothing is cut on either side.
+      expect(part.left, part.text).toBeGreaterThanOrEqual(card.x + 20 - 1);
+      expect(part.right, part.text).toBeLessThanOrEqual(card.x + card.width - 20 + 1);
+    }
+  });
+
+  test('keeps a common history title on one line on a 390 px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openWallet(page);
+    const title = page.getByText('Received Bitcoin', { exact: true });
+    await expect(title).toBeVisible();
+    // One line box per line of the text: a wrapped title gives two.
+    const lines = await title.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines).toBe(1);
   });
 
   test('shows an empty transaction history from test props', async ({ page }) => {

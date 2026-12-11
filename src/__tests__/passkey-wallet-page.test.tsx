@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { JSX } from 'react';
 import PasskeyWalletPage, { useSendPageStep } from '../components/home/wallet/passkey-wallet-page';
 
 function StepProbe({ onStepBack }: { onStepBack: () => void }): JSX.Element {

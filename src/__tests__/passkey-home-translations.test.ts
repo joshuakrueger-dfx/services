@@ -242,6 +242,11 @@ const addedHomeKeys = [
   'This device now asks for the password at the next sign-in.',
   'The password of this wallet is already set. Enter it to open the wallet.',
   'Next, enter the password of this wallet. The words then appear on this screen.',
+  'Self-custody',
+  'Secured by passkey',
+  'Swiss company',
+  'With the passkey of your wallet',
+  'Only you can open your wallet. DFX never sees your keys.',
 ];
 
 // Network names and the fee unit read the same in every language.
