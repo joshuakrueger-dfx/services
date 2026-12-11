@@ -13,6 +13,7 @@ import {
   type DeskRouteOptions,
 } from './helpers/passkey-wallet';
 import { installPortfolioRoutes } from './helpers/passkey-portfolio';
+import { expectSheetAtRest } from './helpers/passkey-spec';
 import { installDeskAuthenticator } from './passkey-desk-authenticator';
 
 // Baselines of the passkey wallet states that passkey-login.spec.ts, passkey-wallet.spec.ts and wallet-entry.spec.ts do
@@ -34,6 +35,11 @@ type DeskWindow = { __deskGetMode?: 'hold' | 'fail' };
 
 async function shot(page: Page, name: string): Promise<void> {
   await expect(page).toHaveScreenshot(name, { fullPage: true });
+}
+
+// The sheet named `title` stands still before its screenshot (see expectSheetAtRest).
+async function sheetAtRest(page: Page, title: string): Promise<void> {
+  await expectSheetAtRest(page.getByRole('dialog', { name: title }));
 }
 
 async function openWallet(page: Page, options: DeskRouteOptions = {}): Promise<void> {
@@ -488,6 +494,7 @@ test.describe('Passkey sheet states', () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Reload data' }).click();
     await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('alert')).toBeVisible();
+    await sheetAtRest(page, 'Settings');
     await shot(page, 'passkey-settings-error.png');
   });
 
@@ -497,6 +504,7 @@ test.describe('Passkey sheet states', () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Check passkey status' }).click();
     await expect(page.getByRole('button', { name: 'Reload data' })).toBeDisabled();
+    await sheetAtRest(page, 'Settings');
     await shot(page, 'passkey-settings-busy.png');
   });
 
@@ -514,6 +522,7 @@ test.describe('Passkey sheet states', () => {
     await setGetMode(page, 'hold');
     await page.getByRole('button', { name: 'Show recovery phrase' }).click();
     await expect(page.getByRole('button', { name: 'Show recovery phrase' })).toBeDisabled();
+    await sheetAtRest(page, 'Export recovery phrase');
     await shot(page, 'passkey-words-busy.png');
   });
 
@@ -523,6 +532,7 @@ test.describe('Passkey sheet states', () => {
     await setGetMode(page, 'fail');
     await page.getByRole('button', { name: 'Show recovery phrase' }).click();
     await expect(page.getByRole('dialog', { name: 'Export recovery phrase' }).getByRole('alert')).toBeVisible();
+    await sheetAtRest(page, 'Export recovery phrase');
     await shot(page, 'passkey-words-error.png');
   });
 
@@ -532,11 +542,13 @@ test.describe('Passkey sheet states', () => {
     await page.getByRole('button', { name: 'Block passkey' }).click();
     await page.getByLabel('I understand that this cannot be undone.').check();
     await expect(page.getByRole('button', { name: 'Block', exact: true })).toBeEnabled();
+    await sheetAtRest(page, 'Block passkey');
     await shot(page, 'passkey-revoke-confirmed.png');
     await setGetMode(page, 'hold');
     await page.route('**/v1/wallet/**/revoke/finish', () => undefined);
     await page.getByRole('button', { name: 'Block', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await sheetAtRest(page, 'Block passkey');
     await shot(page, 'passkey-revoke-busy.png');
   });
 });
@@ -748,6 +760,7 @@ test.describe('Passkey wallet list', () => {
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings.getByRole('heading', { name: 'Wallets' })).toBeVisible();
     await expect(settings.getByRole('button', { name: /Manage wallets/ })).toBeEnabled();
+    await sheetAtRest(page, 'Settings');
     await shot(page, 'passkey-wallets-settings-entry.png');
   });
 
@@ -755,12 +768,14 @@ test.describe('Passkey wallet list', () => {
     const dialog = await openWallets(page);
     await expect(dialog.getByText('Extended public key · 0.5 BTC')).toBeVisible();
     await expect(dialog.getByText('Addresses · 0.0012 BTC · Syncing')).toBeVisible();
+    await sheetAtRest(page, 'Wallets');
     await shot(page, 'passkey-wallets-list.png');
   });
 
   test('shows the list while it loads', async ({ page }) => {
     const dialog = await openWallets(page, () => new Promise<void>(() => undefined));
     await expect(dialog.getByRole('status')).toHaveText('Loading…');
+    await sheetAtRest(page, 'Wallets');
     await shot(page, 'passkey-wallets-list-loading.png');
   });
 
@@ -773,6 +788,7 @@ test.describe('Passkey wallet list', () => {
     await expect(rows.nth(2)).toContainText('Recovery words · 0.74 BTC');
     await expect(rows.nth(3)).toContainText('Addresses · Sync error');
     await expect(rows.nth(4)).toContainText('Too many attempts. Please wait a moment and try again.');
+    await sheetAtRest(page, 'Wallets');
     await shot(page, 'passkey-wallets-list-states.png');
 
     // Recovery words whose coins are partly of a script type that cannot be sent from here.
@@ -781,6 +797,7 @@ test.describe('Passkey wallet list', () => {
     await expect(
       detail.getByText('Some coins of this wallet are shown but cannot be sent from here yet.', { exact: true }),
     ).toBeVisible();
+    await sheetAtRest(page, 'Wallet');
     await shot(page, 'passkey-wallets-detail-partly-spendable.png');
 
     // Removing a wallet with a key: its coins can no longer be reached without an own backup.
@@ -793,6 +810,7 @@ test.describe('Passkey wallet list', () => {
           { exact: true },
         ),
     ).toBeVisible();
+    await sheetAtRest(page, 'Remove wallet');
     await shot(page, 'passkey-wallets-remove-key.png');
   });
 
@@ -802,6 +820,7 @@ test.describe('Passkey wallet list', () => {
     );
     await expect(dialog.getByRole('alert')).toHaveText('Further wallets are not available yet.');
     await expect(dialog.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await sheetAtRest(page, 'Wallets');
     await shot(page, 'passkey-wallets-list-error.png');
   });
 
@@ -809,9 +828,11 @@ test.describe('Passkey wallet list', () => {
     const dialog = await openWallets(page);
     await dialog.getByRole('button', { name: /0\.5 BTC/ }).click();
     await expect(page.getByRole('dialog', { name: 'Wallet' }).getByText('0.5 BTC', { exact: true })).toBeVisible();
+    await sheetAtRest(page, 'Wallet');
     await shot(page, 'passkey-wallets-detail.png');
     await page.getByRole('button', { name: 'Remove wallet' }).click();
     await expect(page.getByRole('dialog', { name: 'Remove wallet' })).toBeVisible();
+    await sheetAtRest(page, 'Remove wallet');
     await shot(page, 'passkey-wallets-remove.png');
   });
 
@@ -829,6 +850,7 @@ test.describe('Passkey wallet list', () => {
     const own = page.getByRole('dialog', { name: 'Wallet' });
     await expect(own.getByText('Shown on the wallet home', { exact: true })).toBeVisible();
     await expect(own.getByRole('button', { name: 'Remove wallet' })).toHaveCount(0);
+    await sheetAtRest(page, 'Wallet');
     await shot(page, 'passkey-wallets-detail-passkey.png');
 
     await holdChanges(page);
@@ -839,6 +861,7 @@ test.describe('Passkey wallet list', () => {
     await remove.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(remove.getByRole('button', { name: 'Removing…' })).toBeDisabled();
     await expect(remove.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await sheetAtRest(page, 'Remove wallet');
     await shot(page, 'passkey-wallets-removing.png');
   });
 
@@ -854,6 +877,7 @@ test.describe('Passkey wallet list', () => {
     await add.getByRole('button', { name: 'Add wallet' }).click();
     await expect(add.getByRole('button', { name: 'Adding…' })).toBeDisabled();
     await expect(add.getByLabel('Name')).toBeDisabled();
+    await sheetAtRest(page, 'Add wallet');
     await shot(page, 'passkey-wallets-adding.png');
   });
 
@@ -870,6 +894,7 @@ test.describe('Passkey wallet list', () => {
       'A payment of this wallet is not final yet. Please try again later.',
     );
     await expect(remove.getByRole('button', { name: 'Remove', exact: true })).toBeEnabled();
+    await sheetAtRest(page, 'Remove wallet');
     await shot(page, 'passkey-wallets-remove-refused.png');
   });
 
@@ -879,12 +904,14 @@ test.describe('Passkey wallet list', () => {
     await dialog.getByRole('button', { name: 'Add wallet' }).click();
     const add = page.getByRole('dialog', { name: 'Add wallet' });
     await expect(add.getByRole('button', { name: /Watch up to 50 Bitcoin addresses/ })).toBeVisible();
+    await sheetAtRest(page, 'Add wallet');
     await shot(page, 'passkey-wallets-add.png');
 
     await add.getByRole('button', { name: /Watch up to 50 Bitcoin addresses/ }).click();
     await add.getByLabel('Name').fill('Shop till');
     await add.getByLabel('Addresses, one per line').fill(SEND_DESTINATION);
     await expect(add.getByRole('button', { name: 'Add wallet' })).toBeEnabled();
+    await sheetAtRest(page, 'Add wallet');
     await shot(page, 'passkey-wallets-input-address.png');
 
     // The wallet package checks the key on the device; nothing is sent for a key it refuses.
@@ -893,6 +920,7 @@ test.describe('Passkey wallet list', () => {
     await add.getByLabel('Extended public key').fill('tpub-not-a-key');
     await add.getByRole('button', { name: 'Add wallet' }).click();
     await expect(add.getByRole('alert')).toHaveText('This is not an account extended public key.');
+    await sheetAtRest(page, 'Add wallet');
     await shot(page, 'passkey-wallets-input-error.png');
 
     await add.getByRole('button', { name: 'Back' }).click();
@@ -900,6 +928,7 @@ test.describe('Passkey wallet list', () => {
     await add.getByLabel('Name').fill('Paper key');
     // Masked by style, not a password field a password manager would offer to save.
     await expect(add.getByLabel('Private key (WIF)')).toHaveAttribute('type', 'text');
+    await sheetAtRest(page, 'Add wallet');
     await shot(page, 'passkey-wallets-input-private-key.png');
   });
 
@@ -926,6 +955,7 @@ test.describe('Passkey wallet list', () => {
     await add.getByRole('button', { name: /Watch a whole account/ }).click();
     await add.getByRole('button', { name: 'Scan QR code' }).click();
     await expect(page.getByText('Hold the QR code in front of the camera.')).toBeVisible();
+    await sheetAtRest(page, 'Scan QR code');
     await shot(page, 'passkey-wallets-scan.png');
   });
 
@@ -944,6 +974,7 @@ test.describe('Passkey wallet list', () => {
     await expect(page.getByRole('dialog', { name: 'Scan QR code' }).getByRole('status')).toHaveText(
       'Starting the camera…',
     );
+    await sheetAtRest(page, 'Scan QR code');
     await shot(page, 'passkey-wallets-scan-starting.png');
   });
 
@@ -960,6 +991,7 @@ test.describe('Passkey wallet list', () => {
     await add.getByRole('button', { name: /Watch up to 50 Bitcoin addresses/ }).click();
     await add.getByRole('button', { name: 'Scan QR code' }).click();
     await expect(page.getByRole('alert')).toContainText('The camera is not allowed.');
+    await sheetAtRest(page, 'Scan QR code');
     await shot(page, 'passkey-wallets-scan-denied.png');
   });
 
@@ -978,6 +1010,7 @@ test.describe('Passkey wallet list', () => {
     await expect(page.getByRole('alert')).toHaveText(
       'This browser cannot use the camera here. Paste the text instead.',
     );
+    await sheetAtRest(page, 'Scan QR code');
     await shot(page, 'passkey-wallets-scan-unavailable.png');
   });
 });

@@ -3,6 +3,33 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { formatBtc, shortMiddle } from './passkey-bitcoin';
 import { PASSKEY_GENERIC_ERROR } from './passkey-host';
+import {
+  PASSKEY_BADGE,
+  PASSKEY_CARD,
+  PASSKEY_DANGER_BUTTON,
+  PASSKEY_EYE_ICON,
+  PASSKEY_FACT,
+  PASSKEY_FIELD,
+  PASSKEY_FIELD_FRAME,
+  PASSKEY_FIELD_MESSAGE,
+  PASSKEY_KEY_ICON,
+  PASSKEY_NOTE,
+  PASSKEY_PASTE_ICON,
+  PASSKEY_PIN_ICON,
+  PASSKEY_PRIMARY_BUTTON,
+  PASSKEY_QR_ICON,
+  PASSKEY_REMOVE_ICON,
+  PASSKEY_ROW_SUB,
+  PASSKEY_SECONDARY_BUTTON,
+  PASSKEY_SECTION_LABEL,
+  PASSKEY_SHIELD_ICON,
+  PASSKEY_TEXT_AREA,
+  PASSKEY_TILE,
+  PASSKEY_TINT,
+  PASSKEY_WORDS_ICON,
+  PasskeyActionRow,
+  PasskeyIcon,
+} from './passkey-login-frame';
 import PasskeyQrScan from './passkey-qr-scan';
 import type { OpenPasskey } from './passkey-session';
 import PasskeySheet from './passkey-sheet';
@@ -46,6 +73,16 @@ const ADD_KINDS: { kind: AddKind; title: string; text: string }[] = [
   },
   { kind: 'private-key', title: 'Private key', text: 'Add a private key (WIF). It is encrypted on this device.' },
 ];
+
+// The disc of a wallet's row: the passkey's shield, recovery words, a key, an eye for a watched account, a pin for
+// watched addresses.
+const KIND_ICONS: Record<WalletKind, string> = {
+  passkey: PASSKEY_SHIELD_ICON,
+  seed: PASSKEY_WORDS_ICON,
+  'private-key': PASSKEY_KEY_ICON,
+  xpub: PASSKEY_EYE_ICON,
+  address: PASSKEY_PIN_ICON,
+};
 
 const VALUE_LABELS: Record<AddKind, string> = {
   address: 'Addresses, one per line',
@@ -221,7 +258,10 @@ export default function PasskeyWalletsSheet({
       return;
     }
     const node = content.current as HTMLDivElement;
-    (node.querySelector<HTMLElement>('input') ?? (node.closest('[role="dialog"]') as HTMLElement)).focus();
+    // Without scrolling, like the sheet's own focus on open: the step stays where the sheet shows it.
+    (node.querySelector<HTMLElement>('input') ?? (node.closest('[role="dialog"]') as HTMLElement)).focus({
+      preventScroll: true,
+    });
   }, [view]);
 
   function show(next: View): void {
@@ -314,21 +354,20 @@ export default function PasskeyWalletsSheet({
     }
   }
 
-  const card = 'overflow-hidden rounded-[16px] bg-dfxGray-300';
-  const row =
-    'flex min-h-[60px] w-full items-center gap-3 border-0 border-dfxGray-400 px-4 py-3 text-left [&+button]:border-t focus-visible:outline focus-visible:outline-2';
-  const sub = 'block text-sm font-normal leading-[1.43] text-dfxBlue-400';
-  const primary =
-    'min-h-[52px] w-full rounded-[12px] border-0 bg-dfxBlue-800 px-4 text-base font-semibold text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800';
-  const danger =
-    'min-h-[52px] w-full rounded-[12px] border-0 bg-dfxRedBlue-400 px-4 text-base font-semibold text-white disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800';
-  const secondary =
-    'min-h-[52px] w-full rounded-[12px] border border-dfxGray-500 bg-white px-4 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800';
-  const field =
-    'mt-1 w-full rounded-[12px] border border-dfxGray-500 bg-white px-4 py-3 text-base text-dfxBlue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800';
-  const badge = 'ml-2 inline-flex rounded-[6px] bg-dfxGray-400 px-2 py-[2px] align-middle text-xs font-semibold';
+  // The shared parts of the wallet (passkey-login-frame): cards of action rows, buttons, fields, tiles and notes.
+  const card = PASSKEY_CARD;
+  // Each row is the only child of its list item: from the second item on, the row draws the line above its body.
+  const entry = '[&:not(:first-child)>button>span:last-child]:border-t';
+  const sub = PASSKEY_ROW_SUB;
+  const primary = PASSKEY_PRIMARY_BUTTON;
+  const danger = PASSKEY_DANGER_BUTTON;
+  const secondary = PASSKEY_SECONDARY_BUTTON;
+  const label = `grid gap-2 ${PASSKEY_SECTION_LABEL}`;
+  const field = `${PASSKEY_FIELD} ${PASSKEY_FIELD_FRAME}`;
+  const note = PASSKEY_NOTE;
+  const badge = `${PASSKEY_BADGE} ${PASSKEY_TINT.neutral} ml-2 align-middle`;
   const alert = error ? (
-    <p role="alert" className="my-3 break-words text-dfxRedBlue-400">
+    <p role="alert" className={`my-3 break-words ${PASSKEY_FIELD_MESSAGE}`}>
       {t(error)}
     </p>
   ) : null;
@@ -353,17 +392,17 @@ export default function PasskeyWalletsSheet({
     if (view.name === 'add') {
       return (
         <>
-          <p className="mb-4 text-sm leading-[1.43] text-dfxBlue-400">
-            {t('Keys and recovery words never leave this device unencrypted.')}
-          </p>
+          <p className={`mb-4 ${note}`}>{t('Keys and recovery words never leave this device unencrypted.')}</p>
           <div className={card}>
             {ADD_KINDS.map((entry) => (
-              <button key={entry.kind} className={row} onClick={() => startInput(entry.kind)}>
-                <span className="min-w-0 flex-1 text-base font-medium">
-                  {t(entry.title)}
-                  <small className={sub}>{t(entry.text)}</small>
-                </span>
-              </button>
+              <PasskeyActionRow
+                key={entry.kind}
+                icon={KIND_ICONS[entry.kind]}
+                label={t(entry.title)}
+                onClick={() => startInput(entry.kind)}
+              >
+                <small className={sub}>{t(entry.text)}</small>
+              </PasskeyActionRow>
             ))}
           </div>
           <button className={`${secondary} mt-5`} onClick={() => show({ name: 'list' })}>
@@ -378,11 +417,11 @@ export default function PasskeyWalletsSheet({
       return (
         <div>
           {secret && (
-            <p className="mb-4 text-sm leading-[1.43] text-dfxBlue-400">
+            <p className={`mb-4 ${note}`}>
               {t('The key is encrypted on this device with your passkey. DFX never sees it.')}
             </p>
           )}
-          <label className="block text-sm font-semibold">
+          <label className={label}>
             {t('Name')}
             <input
               className={field}
@@ -395,7 +434,7 @@ export default function PasskeyWalletsSheet({
               onChange={(event) => setName(event.target.value)}
             />
           </label>
-          <label className="mt-4 block text-sm font-semibold">
+          <label className={`mt-4 ${label}`}>
             {t(VALUE_LABELS[kind])}
             {secret ? (
               // Masked by style, not a password field: browsers ignore autocomplete="off" on password fields and offer
@@ -416,7 +455,7 @@ export default function PasskeyWalletsSheet({
               />
             ) : (
               <textarea
-                className={`${field} min-h-[96px] break-all font-mono text-sm`}
+                className={`${PASSKEY_TEXT_AREA} ${PASSKEY_FIELD_FRAME} break-all font-mono`}
                 value={value}
                 autoComplete="off"
                 spellCheck={false}
@@ -425,11 +464,13 @@ export default function PasskeyWalletsSheet({
               />
             )}
           </label>
-          <div className="mt-3 flex gap-3">
-            <button type="button" className={secondary} disabled={busy} onClick={() => void paste()}>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <button type="button" className={PASSKEY_TILE} disabled={busy} onClick={() => void paste()}>
+              <PasskeyIcon path={PASSKEY_PASTE_ICON} className="h-6 w-6" />
               {t('Paste')}
             </button>
-            <button type="button" className={secondary} disabled={busy} onClick={() => show({ name: 'scan', kind })}>
+            <button type="button" className={PASSKEY_TILE} disabled={busy} onClick={() => show({ name: 'scan', kind })}>
+              <PasskeyIcon path={PASSKEY_QR_ICON} className="h-6 w-6" />
               {t('Scan QR code')}
             </button>
           </div>
@@ -466,7 +507,7 @@ export default function PasskeyWalletsSheet({
             <p className="mb-3 text-base">
               {translate('screens/home', 'Remove {{name}} from this account?', { name: walletName(item) })}
             </p>
-            <p className="mb-3 text-sm leading-[1.43] text-dfxBlue-400">
+            <p className={`mb-3 ${note}`}>
               {t(
                 wallet.kind === 'private-key' || wallet.kind === 'seed'
                   ? 'Its coins stay on the blockchain. Without your own backup of the key or the recovery words you can no longer reach them.'
@@ -486,35 +527,42 @@ export default function PasskeyWalletsSheet({
       const addresses: ManagedWalletAddress[] = wallet.addresses.slice(0, 5);
       return (
         <>
-          <p className="text-sm text-dfxBlue-400">
+          <p className={note}>
             {t(KIND_LABELS[wallet.kind])}
             {wallet.watchOnly && <span className={badge}>{t('Watch-only')}</span>}
           </p>
-          <p className="mt-2 text-[28px] font-bold leading-[1.2]">{balanceText(item)}</p>
+          <p className="mt-2 text-2xl font-bold leading-tight">{balanceText(item)}</p>
           {wallet.readOnlyReason === 'WatchOnly' && (
-            <p className="mt-3 text-sm leading-[1.43] text-dfxBlue-400">
-              {t('This wallet only shows its coins. Nothing can be sent from it.')}
-            </p>
+            <p className={`mt-3 ${note}`}>{t('This wallet only shows its coins. Nothing can be sent from it.')}</p>
           )}
           {wallet.readOnlyReason === 'ScriptTypeNotSpendable' && (
-            <p className="mt-3 text-sm leading-[1.43] text-dfxBlue-400">
+            <p className={`mt-3 ${note}`}>
               {t('Some coins of this wallet are shown but cannot be sent from here yet.')}
             </p>
           )}
           {wallet.descriptor && (
-            <p className="mt-4 break-all font-mono text-sm">{shortMiddle(wallet.descriptor, 24, 12)}</p>
+            <p className={`${card} mt-4 break-all px-4 py-3 font-mono text-sm`}>
+              {shortMiddle(wallet.descriptor, 24, 12)}
+            </p>
           )}
           {addresses.length > 0 && (
-            <ul className="mt-4 space-y-1 font-mono text-sm" aria-label={t('Addresses')}>
+            <ul className={`${card} mt-4 font-mono text-sm`} aria-label={t('Addresses')}>
               {addresses.map((entry) => (
-                <li key={entry.address}>{shortMiddle(entry.address)}</li>
+                <li key={entry.address} className={PASSKEY_FACT}>
+                  {shortMiddle(entry.address)}
+                </li>
               ))}
             </ul>
           )}
           {wallet.kind !== 'passkey' && (
-            <button className={`${secondary} mt-6 text-dfxRedBlue-400`} onClick={() => show({ name: 'remove', item })}>
-              {t('Remove wallet')}
-            </button>
+            <div className={`${card} mt-6`}>
+              <PasskeyActionRow
+                icon={PASSKEY_REMOVE_ICON}
+                label={t('Remove wallet')}
+                danger
+                onClick={() => show({ name: 'remove', item })}
+              />
+            </div>
           )}
           <button className={`${secondary} mt-3`} onClick={() => show({ name: 'list' })}>
             {t('Back')}
@@ -531,23 +579,28 @@ export default function PasskeyWalletsSheet({
               {t('Try again')}
             </button>
           ) : (
-            <p role="status" className="my-3 text-dfxBlue-400">
+            <p role="status" className={`my-3 ${note}`}>
               {t('Loading…')}
             </p>
           )
         ) : (
           <ul className={card} aria-label={t('Wallets')}>
             {items.map((item) => (
-              <li key={item.wallet.id} className="[&+li]:border-t [&+li]:border-dfxGray-400">
-                <button className={row} onClick={() => show({ name: 'detail', item })}>
-                  <span className="min-w-0 flex-1 text-base font-medium">
-                    {walletName(item)}
-                    {item.wallet.watchOnly && <span className={badge}>{t('Watch-only')}</span>}
-                    <small className={sub}>
-                      {t(KIND_LABELS[item.wallet.kind])} · {balanceText(item)}
-                    </small>
-                  </span>
-                </button>
+              <li key={item.wallet.id} className={entry}>
+                <PasskeyActionRow
+                  icon={KIND_ICONS[item.wallet.kind]}
+                  label={
+                    <>
+                      {walletName(item)}
+                      {item.wallet.watchOnly && <span className={badge}>{t('Watch-only')}</span>}
+                    </>
+                  }
+                  onClick={() => show({ name: 'detail', item })}
+                >
+                  <small className={sub}>
+                    {t(KIND_LABELS[item.wallet.kind])} · {balanceText(item)}
+                  </small>
+                </PasskeyActionRow>
               </li>
             ))}
           </ul>

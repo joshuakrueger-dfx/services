@@ -3,7 +3,12 @@ import {
   PASSKEY_BADGES,
   PASSKEY_CASH_ICON,
   PASSKEY_COIN_ICON,
+  PASSKEY_FIELD,
+  PASSKEY_KEY_ICON,
+  PASSKEY_REMOVE_ICON,
   PASSKEY_SEGMENTS,
+  PASSKEY_TEXT_AREA,
+  PasskeyActionRow,
   PasskeyBackButton,
   PasskeyBadges,
   PasskeyCardSegments,
@@ -195,6 +200,36 @@ describe('passkey building blocks', () => {
     view.rerender(<PasskeyHoldingRow data-testid="holding" icon={PASSKEY_CASH_ICON} title="Euro" balance="EUR 5.00" />);
     expect(screen.getByTestId('holding').tagName).toBe('DIV');
     expect(screen.getByTestId('holding')).toHaveTextContent(/^EuroEUR 5\.00$/);
+  });
+
+  it('names an action row by its title and line, runs it, blocks it while busy and tints a removal', () => {
+    const onClick = jest.fn();
+    const view = render(
+      <PasskeyActionRow icon={PASSKEY_KEY_ICON} label="Manage wallets" onClick={onClick}>
+        <small>Add keys</small>
+      </PasskeyActionRow>,
+    );
+    const row = screen.getByRole('button', { name: /^Manage wallets\s*Add keys$/ });
+    expect(row.querySelectorAll('svg')).toHaveLength(2);
+    expect(row).not.toHaveClass('text-dfxRedBlue-400');
+    fireEvent.click(row);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <PasskeyActionRow
+        icon={PASSKEY_REMOVE_ICON}
+        label="Remove wallet"
+        ariaLabel="Remove"
+        danger
+        disabled
+        onClick={onClick}
+      />,
+    );
+    const removal = screen.getByRole('button', { name: 'Remove' });
+    expect(removal).toBeDisabled();
+    expect(removal).toHaveClass('text-dfxRedBlue-400');
+    expect(removal.querySelector('span[aria-hidden="true"]')).toHaveClass('text-dfxRedBlue-400');
+    // A text area is the same field, only higher.
+    expect(PASSKEY_TEXT_AREA.replace('min-h-[96px] py-3', 'h-[52px]')).toBe(PASSKEY_FIELD);
   });
 
   it('puts the footer of a start screen under its actions and leaves it out without one', () => {
