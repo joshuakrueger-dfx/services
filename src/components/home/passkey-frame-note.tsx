@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { StyledVerticalStack } from '@dfx.swiss/react-components';
 import { useSettingsContext } from '../../contexts/settings.context';
 import { appOrigin } from '../../util/app-origin';
+import { PASSKEY_LEAD, PASSKEY_TEXT_BUTTON } from './wallet/passkey-login-frame';
 import { WALLET_ROOT } from './wallet/passkey-wallet-routes';
 
 export const PASSKEY_FRAMED_BODY =
@@ -18,8 +19,8 @@ export default function PasskeyFrameNote({ invite }: { invite?: string }): JSX.E
 
   return (
     <StyledVerticalStack gap={2} center>
-      <p className="text-center text-dfxGray-700">{translate('screens/home', PASSKEY_FRAMED_BODY)}</p>
-      <a href={href} target="_blank" rel="noopener" className="text-center font-bold text-dfxBlue-800 underline">
+      <p className={PASSKEY_LEAD}>{translate('screens/home', PASSKEY_FRAMED_BODY)}</p>
+      <a href={href} target="_blank" rel="noopener" className={`${PASSKEY_TEXT_BUTTON} underline`}>
         {translate('screens/home', PASSKEY_FRAMED_LINK)}
       </a>
     </StyledVerticalStack>

@@ -1,7 +1,21 @@
 import { checkNewPassword, PASSWORD_MIN_LENGTH } from '@dfx.swiss/wallet';
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type JSX, type Ref } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
-import { PasskeyFlowButton, PasskeyFlowFrame, PasskeyFlowNotice, PasskeyMiniCard } from './passkey-login-frame';
+import {
+  PASSKEY_FIELD,
+  PASSKEY_FIELD_ERROR,
+  PASSKEY_FIELD_FRAME,
+  PASSKEY_FIELD_HINT,
+  PASSKEY_FIELD_MESSAGE,
+  PASSKEY_HEADLINE,
+  PASSKEY_LEAD,
+  PASSKEY_NOTE,
+  PASSKEY_SECTION_LABEL,
+  PasskeyFlowButton,
+  PasskeyFlowFrame,
+  PasskeyFlowNotice,
+  PasskeyMiniCard,
+} from './passkey-login-frame';
 import { PASSKEY_GENERIC_ERROR } from './passkey-host';
 import PasskeySheet from './passkey-sheet';
 
@@ -108,7 +122,7 @@ function PasswordField({
   const describedBy = [hint ? `${id}-hint` : undefined, error ? `${id}-error` : undefined].filter(Boolean).join(' ');
   return (
     <div className="grid gap-2 text-left">
-      <label htmlFor={id} className="text-sm font-semibold leading-[1.43] text-dfxBlue-800">
+      <label htmlFor={id} className={PASSKEY_SECTION_LABEL}>
         {label}
       </label>
       <input
@@ -127,17 +141,15 @@ function PasswordField({
             onEnter();
           }
         }}
-        className={`h-[52px] rounded-[12px] border bg-white px-4 text-base leading-[1.5] text-dfxBlue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800 ${
-          error !== undefined ? 'border-dfxRedBlue-400' : 'border-dfxGray-500 focus-visible:border-dfxBlue-800'
-        }`}
+        className={`${PASSKEY_FIELD} ${error !== undefined ? PASSKEY_FIELD_ERROR : PASSKEY_FIELD_FRAME}`}
       />
       {hint ? (
-        <p id={`${id}-hint`} className="text-sm leading-[1.43] text-dfxGray-800">
+        <p id={`${id}-hint`} className={PASSKEY_FIELD_HINT}>
           {hint}
         </p>
       ) : null}
       {error !== undefined ? (
-        <p id={`${id}-error`} role="alert" className="text-sm leading-[1.43] text-dfxRedBlue-400">
+        <p id={`${id}-error`} role="alert" className={PASSKEY_FIELD_MESSAGE}>
           {error}
         </p>
       ) : null}
@@ -255,21 +267,19 @@ export function PasskeyPasswordForm({
           error={touched && lengthError === undefined && mismatch ? t(PASSKEY_PASSWORD_MISMATCH) : undefined}
         />
       ) : null}
-      {mode === 'change' ? (
-        <p className="text-sm leading-[1.43] text-dfxGray-800">{t(PASSKEY_PASSWORD_CHANGE_STEP_UP)}</p>
-      ) : null}
+      {mode === 'change' ? <p className={PASSKEY_NOTE}>{t(PASSKEY_PASSWORD_CHANGE_STEP_UP)}</p> : null}
       {busy ? (
-        <p role="status" className="text-center text-base leading-[1.5] text-dfxGray-800">
+        <p role="status" className={`${PASSKEY_NOTE} text-center`}>
           {t(PASSKEY_PASSWORD_WORKING)}
         </p>
       ) : null}
       {!busy && error !== undefined ? <PasskeyFlowNotice tone="danger" body={t(error)} /> : null}
       {!busy && done !== undefined ? (
-        <p role="status" className="text-sm font-semibold leading-[1.43] text-dfxGreen-300">
+        <p role="status" className="text-sm font-semibold leading-snug text-dfxGreen-300">
           {t(done)}
         </p>
       ) : null}
-      <div className="grid gap-3">
+      <div className="grid gap-2.5 pt-2">
         <PasskeyFlowButton tone="primary" label={t(submitLabel)} onClick={submit} />
         <PasskeyFlowButton
           tone="secondary"
@@ -382,7 +392,7 @@ export function PasskeyPasswordSheet({
       {/* The device unlock first, so its state and its button stay in view above the longer form. */}
       {deviceUntil !== undefined ? (
         <div className="mb-4 grid gap-3" data-testid="passkey-password-device">
-          <p className="text-sm leading-[1.43] text-dfxGray-800">
+          <p className={PASSKEY_NOTE}>
             {translate('screens/home', PASSKEY_PASSWORD_DEVICE_UNTIL, {
               date: deviceUntil.toLocaleString(locale, {
                 dateStyle: 'medium',
@@ -398,7 +408,7 @@ export function PasskeyPasswordSheet({
         </div>
       ) : null}
       {deviceNote !== undefined ? (
-        <p role="status" className="mb-4 text-sm leading-[1.43] text-dfxGray-800">
+        <p role="status" className={`mb-4 ${PASSKEY_NOTE}`}>
           {translate('screens/home', deviceNote)}
         </p>
       ) : null}
@@ -448,22 +458,20 @@ export default function PasskeyPassword({
   return (
     <PasskeyFlowFrame variant={mode === 'set' ? 'signup' : 'start'} actions={null}>
       <PasskeyMiniCard testId="passkey-password-card" idPrefix="dfxpassword" walletLabel={t('Wallet')} name="" />
-      <h2 className="text-center text-lg font-bold leading-[1.3] text-dfxBlue-800">
+      <h2 className={PASSKEY_HEADLINE}>
         {t(mode === 'set' ? PASSKEY_PASSWORD_SET_HEADING : PASSKEY_PASSWORD_UNLOCK_HEADING)}
       </h2>
-      <p className="text-left text-base leading-[1.5] text-dfxGray-800">
-        {t(mode === 'set' ? PASSKEY_PASSWORD_SET_INTRO : PASSKEY_PASSWORD_UNLOCK_INTRO)}
-      </p>
+      <p className={PASSKEY_LEAD}>{t(mode === 'set' ? PASSKEY_PASSWORD_SET_INTRO : PASSKEY_PASSWORD_UNLOCK_INTRO)}</p>
       {mode === 'set' ? <PasskeyFlowNotice tone="info" body={t(PASSKEY_PASSWORD_NO_RECOVERY)} /> : null}
       {notice !== undefined ? <PasskeyFlowNotice tone="info" body={t(notice)} /> : null}
       <label
         htmlFor="passkey-password-remember"
-        className="flex items-start gap-3 text-left text-sm leading-[1.43] text-dfxBlue-800"
+        className="flex items-start gap-3 rounded-lg bg-dfxGray-300 px-4 py-3 text-left text-sm leading-snug text-dfxBlue-800"
       >
         <input
           id="passkey-password-remember"
           type="checkbox"
-          className="mt-0.5 h-4 w-4 shrink-0 accent-dfxBlue-800"
+          className="mt-0.5 h-5 w-5 shrink-0 accent-dfxBlue-800"
           checked={remember}
           disabled={busy}
           onChange={(event) => onRememberChange(event.target.checked)}

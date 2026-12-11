@@ -143,7 +143,7 @@ describe('PasskeyTxDetail', () => {
     expect(heading).toHaveTextContent('Received Bitcoin');
     expect(heading).toHaveFocus();
     expect(fact('Status')).toHaveTextContent('Confirmed (3 confirmations)');
-    expect(fact('Status')).not.toHaveClass('text-[#8A5A00]');
+    expect(fact('Status')).not.toHaveClass('text-dfxYellow-700');
     expect(fact('Date')).toHaveTextContent(
       new Date(TIME * 1000).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
     );
@@ -169,10 +169,10 @@ describe('PasskeyTxDetail', () => {
     expect(mockGetAccount.mock.calls[0][1].addresses).toHaveLength(7);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sent Bitcoin');
     expect(fact('Status')).toHaveTextContent('Unconfirmed');
-    expect(fact('Status')).toHaveClass('text-[#8A5A00]');
+    expect(fact('Status')).toHaveClass('text-dfxYellow-700');
     expect(fact('Date')).toHaveTextContent('Not yet in a block');
     expect(fact('Amount')).toHaveTextContent('-0.00005 BTC');
-    expect(screen.getAllByText('-0.00005 BTC')[0]).toHaveClass('text-[#8A5A00]');
+    expect(screen.getAllByText('-0.00005 BTC')[0]).toHaveClass('text-dfxYellow-700');
     expect(fact('Network fee')).toHaveTextContent('0.00000141 BTC');
     expect(fact('Network')).toHaveTextContent('Bitcoin Regtest');
     expect(screen.queryByText('Block height')).not.toBeInTheDocument();
@@ -188,7 +188,7 @@ describe('PasskeyTxDetail', () => {
     expect(fact('Network fee')).toHaveTextContent('0.0000015 BTC');
     const amount = screen.getAllByText('-0.0000015 BTC')[0];
     expect(amount).not.toHaveClass('text-dfxGreen-300');
-    expect(amount).not.toHaveClass('text-[#8A5A00]');
+    expect(amount).not.toHaveClass('text-dfxYellow-700');
     expect(screen.getByRole('link', { name: 'View in block explorer' })).toHaveAttribute(
       'href',
       'https://mempool.space/testnet4/tx/self1',

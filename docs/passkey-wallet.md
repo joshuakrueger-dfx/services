@@ -6,9 +6,14 @@ Wähle beim DFX-Login **DFX Wallet** und entsperre die Wallet über die Passkey-
 
 ![Anmeldung mit Wallet-Vorschau und der Schaltfläche Log in](../screenshots/baseline/passkey-login.spec.ts-passkey-login-available-chromium-darwin.png)
 
+Unter **Log in with your passkey** erklärt ein Satz, was ein Passkey ist; darunter stehen die drei Hinweise
+**Self-custody**, **Secured by passkey** und **Swiss company**, dann **Log in** und darunter der Satz **Only you
+can open your wallet. DFX never sees your keys.**
+
 Lehnst du die Passkey-Anfrage ab, zeigt die Kontenwahl oben dieselbe Wallet-Karte ohne Namen und fragt, ob du schon
-ein Konto hast. Für eine neue Wallet wählst du dort **Open a new account**, gibst einen Namen ein und bestätigst
-**Create wallet**.
+ein Konto hast, mit denselben drei Hinweisen. Zuerst steht die gefüllte Schaltfläche **Log in with existing
+account** mit dem Hinweis **With the passkey of your wallet**, danach als Zeile einer Karte **Open a new account**.
+Für eine neue Wallet wählst du **Open a new account**, gibst einen Namen ein und bestätigst **Create wallet**.
 
 ![Willkommensschritt mit Wallet-Vorschau, Namensfeld und Schaltfläche Create wallet](../screenshots/baseline/passkey-login.spec.ts-passkey-login-welcome-chromium-darwin.png)
 
@@ -56,8 +61,10 @@ das Browsersymbol findest.
 
 ## Guthaben und Verlauf ansehen
 
-Die Startseite zeigt das Gesamtguthaben und den Transaktionsverlauf. Über **Show wallet** öffnest du die
-Guthabengrafik mit Zeitraumauswahl und siehst die verfügbaren Wallet-Adressen. In den Einstellungen kannst du
+Die Startseite zeigt auf der Wallet-Karte das Gesamtguthaben, darunter nebeneinander **Receive** und die gefüllte
+Schaltfläche **Send** und den Transaktionsverlauf als Karte; jede Zeile mit Transaktions-ID trägt rechts einen
+Pfeil und öffnet ihre Detailseite. Über **Show wallet** öffnest du die Guthabengrafik mit Zeitraumauswahl auf der
+Karte und siehst darunter die verfügbaren Wallet-Adressen. In den Einstellungen kannst du
 die Anzeige zwischen CHF, EUR und USD umstellen.
 
 ![Wallet-Startseite mit Gesamtguthaben, Transaktionsverlauf und den Aktionen Receive und Send](../screenshots/baseline/passkey-wallet.spec.ts-passkey-wallet-start-chromium-darwin.png)
@@ -320,7 +327,7 @@ the logic lives»).
 ### Zahlungsbestätigung
 
 **Payment sent**, der Betrag in Sats, **To** mit der kurzen Adresse, **Status** **Waiting for confirmation**,
-**Transaction** mit der kurzen Kennung und dem Kopier-Symbol, in derselben grauen Gruppe wie die Fakten der
+**Transaction** mit der kurzen Kennung und dem Kopier-Symbol, in derselben weissen Karte wie die Fakten der
 Zahlungsprüfung. Das Symbol heisst für Screenreader **Copy transaction ID**, nach dem Kopieren **Copied**. **Done** führt zur
 Wallet-Startseite zurück. Die Kopfzeile mit **Back** ist auf diesem Schritt nicht da. War die Zahlung schon
 abgeschickt, bleibt der Satz **This payment was already submitted.**
@@ -352,7 +359,8 @@ solange das sichtbare Fenster den Layout-Viewport nicht beschneidet.
 ## Einstellungen und Wiederherstellung
 
 Öffne **Settings** über das Zahnrad auf der Wallet-Karte. Unter **Display** wählst du die Währung für das
-angezeigte Guthaben und die Sprache der App. Die dunkel hinterlegte Schaltfläche zeigt die aktuelle Auswahl.
+angezeigte Guthaben und die Sprache der App. Die weiss hinterlegte Wahl auf der grauen Leiste zeigt die aktuelle
+Auswahl. Jede weitere Einstellung ist eine Zeile mit Symbol und Pfeil.
 
 ![Einstellungen mit Anzeige in CHF und ausgewählter Sprache Englisch](../screenshots/baseline/passkey-wallet.spec.ts-passkey-wallet-settings-display-chromium-darwin.png)
 

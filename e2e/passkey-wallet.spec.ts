@@ -844,7 +844,7 @@ test.describe('Passkey wallet design', () => {
     expect(pad).toEqual({ top: '20px', right: '20px', bottom: '20px', left: '20px' });
     const stripBox = await page.getByRole('button', { name: 'Show wallet' }).first().boundingBox();
     if (stripBox === null) throw new Error('expand strip is missing');
-    expect(stripBox.height).toBeGreaterThanOrEqual(48);
+    expect(stripBox.height).toBeGreaterThanOrEqual(44);
     expect(stripBox.height).toBeLessThan(56);
     const settings = page.getByRole('button', { name: 'Settings' });
     const settingsBox = await settings.boundingBox();
@@ -858,7 +858,7 @@ test.describe('Passkey wallet design', () => {
       const wallet = Array.from(document.querySelectorAll('h1 span')).find((node) => node.textContent === 'Wallet');
       return {
         wallet: wallet ? getComputedStyle(wallet).fontWeight : '',
-        integer: weight('.text-4xl'),
+        integer: weight('.text-5xl'),
         fraction: weight('.text-xl'),
         strip: weight('[aria-expanded]'),
         receive: weight('nav[aria-label="Actions"] button'),
@@ -868,9 +868,9 @@ test.describe('Passkey wallet design', () => {
     expect(weights).toEqual({
       wallet: '600',
       integer: '700',
-      fraction: '400',
-      strip: '400',
-      receive: '400',
+      fraction: '600',
+      strip: '600',
+      receive: '700',
       history: '700',
     });
     // The asset list starts on the first screen, between the card and the history.
@@ -957,6 +957,48 @@ test.describe('Passkey wallet design', () => {
     await expect(page.getByRole('button', { name: /Total balance/ })).toContainText(String(DESK_FIAT.eur));
     await expect(page.getByTestId('passkey-test-value')).toBeVisible();
     await expect(page).toHaveScreenshot('passkey-wallet-start-eur.png');
+  });
+
+  test('keeps every digit and the currency of a large total on a 320 px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.addInitScript(() => {
+      (
+        window as unknown as { __dfxHandbookPasskeyBalance?: { chf: number; eur: number } }
+      ).__dfxHandbookPasskeyBalance = { chf: 12345678.9, eur: 12345678.9 };
+    });
+    await openWallet(page);
+    const total = page.getByTestId('passkey-total');
+    await expect(total).toContainText('12,345,678');
+    await expect(total).toContainText('.90');
+    await expect(total).toContainText('CHF');
+    const card = await page.locator('main header').boundingBox();
+    if (card === null) throw new Error('wallet card is missing');
+    const parts = await total.evaluate((node) =>
+      Array.from(node.querySelectorAll('span')).map((part) => {
+        const box = part.getBoundingClientRect();
+        return { text: part.textContent ?? '', left: box.left, right: box.right };
+      }),
+    );
+    expect(parts.length).toBeGreaterThanOrEqual(3);
+    for (const part of parts) {
+      // Inside the card's padding of 20 px: nothing is cut on either side.
+      expect(part.left, part.text).toBeGreaterThanOrEqual(card.x + 20 - 1);
+      expect(part.right, part.text).toBeLessThanOrEqual(card.x + card.width - 20 + 1);
+    }
+  });
+
+  test('keeps a common history title on one line on a 390 px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openWallet(page);
+    const title = page.getByText('Received Bitcoin', { exact: true });
+    await expect(title).toBeVisible();
+    // One line box per line of the text: a wrapped title gives two.
+    const lines = await title.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines).toBe(1);
   });
 
   test('shows an empty transaction history from test props', async ({ page }) => {

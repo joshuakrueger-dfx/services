@@ -3,6 +3,14 @@ import type { JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { CHART_HEIGHT, CHART_WIDTH, PERIOD_LABELS, WALLET_PERIODS, type WalletPeriod } from './passkey-chart';
 import { formatSyncedAt, historyPaths, historyValues } from './passkey-portfolio';
+import {
+  PASSKEY_CHART_HEADER,
+  PASSKEY_CHART_LABEL,
+  PASSKEY_CHART_MESSAGE,
+  PASSKEY_CHART_NOTE,
+  PASSKEY_CHART_SKELETON,
+  PasskeyCardSegments,
+} from './passkey-login-frame';
 import { formatMoney, type WalletCurrency } from './passkey-price';
 
 interface PasskeyPortfolioChartProps {
@@ -42,7 +50,7 @@ export default function PasskeyPortfolioChart({
     const label = t('Total balance');
     header = (
       <>
-        <span className="truncate text-white/80">{label}</span>
+        <span className={PASSKEY_CHART_LABEL}>{label}</span>
         <span className="whitespace-nowrap font-semibold">
           {history.state === 'syncing' ? t(SYNCING) : formatMoney(last, currency, locale)}
         </span>
@@ -83,39 +91,31 @@ export default function PasskeyPortfolioChart({
       </svg>
     );
   } else if (history?.state === 'syncing') {
-    header = <span className="text-white/80">{t('Total balance')}</span>;
+    header = <span className={PASSKEY_CHART_LABEL}>{t('Total balance')}</span>;
     body = (
-      <p
-        data-testid="passkey-portfolio-syncing"
-        aria-busy="true"
-        className={`${box} grid place-items-center rounded-md bg-white/10 text-sm text-white/80`}
-      >
+      <p data-testid="passkey-portfolio-syncing" aria-busy="true" className={`${box} ${PASSKEY_CHART_MESSAGE}`}>
         {t(SYNCING)}
       </p>
     );
   } else if (history?.points.length === 0) {
     // An account without any wallet: wallet-api answers no points.
-    header = <span className="text-white/80">{t('Total balance')}</span>;
+    header = <span className={PASSKEY_CHART_LABEL}>{t('Total balance')}</span>;
     body = (
-      <p data-testid="passkey-portfolio-empty" className={`${box} grid place-items-center text-sm text-white/80`}>
+      <p data-testid="passkey-portfolio-empty" className={`${box} ${PASSKEY_CHART_MESSAGE}`}>
         {t('No history yet')}
       </p>
     );
   } else if (failed || history) {
-    header = <span className="text-white/80">{t('Total balance')}</span>;
+    header = <span className={PASSKEY_CHART_LABEL}>{t('Total balance')}</span>;
     body = (
-      <p data-testid="passkey-portfolio-error" className={`${box} grid place-items-center text-sm text-white/80`}>
+      <p data-testid="passkey-portfolio-error" className={`${box} ${PASSKEY_CHART_MESSAGE}`}>
         {t('Chart not available')}
       </p>
     );
   } else {
     header = <span aria-hidden="true" className="h-3 w-24 animate-pulse rounded bg-white/20" />;
     body = (
-      <div
-        data-testid="passkey-portfolio-skeleton"
-        aria-busy="true"
-        className={`${box} animate-pulse rounded-md bg-white/10`}
-      >
+      <div data-testid="passkey-portfolio-skeleton" aria-busy="true" className={`${box} ${PASSKEY_CHART_SKELETON}`}>
         <span className="sr-only">{t('Loading chart')}</span>
       </div>
     );
@@ -129,31 +129,20 @@ export default function PasskeyPortfolioChart({
 
   return (
     <div className="grid gap-3 pb-3">
-      <div className="flex h-6 items-center justify-between gap-3 text-sm leading-[1.43]">{header}</div>
+      <div className={PASSKEY_CHART_HEADER}>{header}</div>
       {body}
       {notes.length > 0 && (
-        <p data-testid="passkey-portfolio-note" className="text-sm leading-[1.43] text-white/80">
+        <p data-testid="passkey-portfolio-note" className={PASSKEY_CHART_NOTE}>
           {notes.join(' ')}
         </p>
       )}
-      <div
-        role="group"
-        aria-label={t('Period')}
-        className="grid auto-cols-fr grid-flow-col rounded-[16px] bg-white/10 p-1"
-      >
-        {WALLET_PERIODS.map((value) => (
-          <button
-            key={value}
-            aria-pressed={value === period}
-            className={`min-h-11 min-w-0 rounded-[12px] px-2 text-sm font-semibold leading-[1.43] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${
-              value === period ? 'bg-white text-dfxBlue-800' : 'text-white/80'
-            }`}
-            onClick={() => onPeriodChange(value)}
-          >
-            {periodLabel(value)}
-          </button>
-        ))}
-      </div>
+      <PasskeyCardSegments
+        label={t('Period')}
+        options={WALLET_PERIODS}
+        selected={period}
+        optionLabel={periodLabel}
+        onChange={onPeriodChange}
+      />
     </div>
   );
 }

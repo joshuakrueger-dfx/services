@@ -1,5 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import {
+  PASSKEY_CARD,
+  PASSKEY_ROW,
+  PASSKEY_ROW_BODY,
+  PASSKEY_ROW_HOVER,
+  PASSKEY_ROW_SUB,
+  PASSKEY_ROW_TITLE,
+  PASSKEY_SMALL_BUTTON,
+  PASSKEY_TITLE,
+  PasskeyChevron,
+  PasskeyDisc,
+  PasskeyIcon,
+} from './passkey-login-frame';
 
 export interface PasskeyTx {
   // On-chain transaction id; a row with one opens its detail page.
@@ -78,109 +91,102 @@ export default function PasskeyWalletHistory({
     observer.observe(marker.current);
     return () => observer.disconnect();
   }, [expanded, history, loading, error]);
+  const shown = history ? (expanded ? history.items : history.items.slice(0, 5)) : [];
   return (
-    <section className="mt-[32px] grid text-left text-dfxBlue-800" aria-label={translate('screens/home', 'History')}>
-      <h2 className="text-[20px] font-bold leading-[1.3]">{translate('screens/home', 'History')}</h2>
+    <section className="mt-8 grid text-left text-dfxBlue-800" aria-label={translate('screens/home', 'History')}>
+      <h2 className={`${PASSKEY_TITLE} mb-2.5 px-1`}>{translate('screens/home', 'History')}</h2>
       {!history ? (
-        <p className="py-5 text-dfxGray-800">{translate('screens/home', 'Not available yet')}</p>
+        <p className="px-1 py-4 text-base font-medium text-dfxGray-800">
+          {translate('screens/home', 'Not available yet')}
+        </p>
       ) : (
         <>
           {history.items.length === 0 && !history.hasMore && (
-            <p className="py-5 text-dfxGray-800">{translate('screens/home', 'No transactions yet.')}</p>
+            <p className="px-1 py-4 text-base font-medium text-dfxGray-800">
+              {translate('screens/home', 'No transactions yet.')}
+            </p>
           )}
-          {(expanded ? history.items : history.items.slice(0, 5)).map((tx, i) => {
-            const key = `${tx.type}:${tx.txid ?? tx.date}:${i}`;
-            const content = (
-              <>
-                <span
-                  className={`grid h-10 w-10 place-items-center rounded-[12px] ${
-                    tx.pending ? 'bg-[#fcf6e1] text-dfxYellow-700' : 'bg-dfxGray-300 text-dfxBlue-800'
-                  }`}
-                >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    className="h-5 w-5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d={icons[tx.pending ? 'clock' : tx.type]} />
-                  </svg>
-                </span>
-                {/* Spans, not divs: the row may be a button, which only takes phrasing content. */}
-                <span className="block min-w-0">
-                  <span className="block break-words text-base font-semibold leading-normal [hyphens:auto]">
-                    {tx.title}
-                  </span>
-                  <span className="block text-sm leading-[1.43] text-dfxGray-800">
-                    {tx.date}
-                    {tx.pending && (
-                      <span className="block font-semibold text-dfxYellow-700">
-                        {translate('screens/home', tx.pendingLabel ?? 'Payout pending')}
+          {shown.length > 0 && (
+            <div className={PASSKEY_CARD}>
+              {shown.map((tx, i) => {
+                const key = `${tx.type}:${tx.txid ?? tx.date}:${i}`;
+                const txid = tx.txid;
+                const content = (
+                  <>
+                    <PasskeyDisc tone={tx.pending ? 'warning' : 'neutral'}>
+                      <PasskeyIcon path={icons[tx.pending ? 'clock' : tx.type]} />
+                    </PasskeyDisc>
+                    {/* Spans, not divs: the row may be a button, which only takes phrasing content. */}
+                    <span className={PASSKEY_ROW_BODY}>
+                      <span className="block min-w-0 flex-1">
+                        <span className={PASSKEY_ROW_TITLE}>{tx.title}</span>
+                        <span className={PASSKEY_ROW_SUB}>
+                          {tx.date}
+                          {tx.pending && (
+                            <span className="block font-semibold text-dfxYellow-700">
+                              {translate('screens/home', tx.pendingLabel ?? 'Payout pending')}
+                            </span>
+                          )}
+                        </span>
                       </span>
-                    )}
-                  </span>
-                </span>
-                <span className="block text-right">
-                  <span
-                    className={`block whitespace-nowrap text-base font-semibold ${
-                      tx.pending ? 'text-dfxYellow-700' : tx.direction === 'in' ? 'text-dfxGreen-300' : ''
-                    }`}
+                      <span className="block text-right [font-variant-numeric:tabular-nums]">
+                        <span
+                          className={`block whitespace-nowrap text-base font-semibold leading-tight ${
+                            tx.pending ? 'text-dfxYellow-700' : tx.direction === 'in' ? 'text-dfxGreen-300' : ''
+                          }`}
+                        >
+                          {tx.amount}
+                        </span>
+                        <span className="mt-0.5 block whitespace-nowrap text-sm font-semibold leading-snug text-dfxBlue-400">
+                          {tx.fiatValue}
+                        </span>
+                      </span>
+                      {onOpen && txid ? <PasskeyChevron /> : null}
+                    </span>
+                  </>
+                );
+                // An entry with a transaction id opens its own page; the button carries keyboard and focus.
+                return onOpen && txid ? (
+                  <button
+                    key={key}
+                    type="button"
+                    data-testid="passkey-history-row"
+                    className={`${PASSKEY_ROW} ${PASSKEY_ROW_HOVER} cursor-pointer`}
+                    onClick={() => onOpen(txid)}
                   >
-                    {tx.amount}
-                  </span>
-                  <span className="block whitespace-nowrap text-sm font-semibold leading-[1.43] text-dfxGray-800">{tx.fiatValue}</span>
-                </span>
-              </>
-            );
-            const row =
-              'grid min-h-[64px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-b border-dfxGray-400 py-3 text-left';
-            const txid = tx.txid;
-            // An entry with a transaction id opens its own page; the button carries keyboard and focus.
-            return onOpen && txid ? (
-              <button
-                key={key}
-                type="button"
-                className={`${row} w-full cursor-pointer hover:bg-dfxGray-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2`}
-                onClick={() => onOpen(txid)}
-              >
-                {content}
-              </button>
-            ) : (
-              <div key={key} className={row}>
-                {content}
-              </div>
-            );
-          })}
+                    {content}
+                  </button>
+                ) : (
+                  <div key={key} data-testid="passkey-history-row" className={PASSKEY_ROW}>
+                    {content}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {!expanded && (history.items.length > 5 || history.hasMore) && (
-            <button
-              className="mt-2 min-h-[48px] w-full rounded-[12px] border border-dfxGray-500 px-3 text-[15px] font-semibold focus-visible:outline focus-visible:outline-2"
-              onClick={() => setExpanded(true)}
-            >
+            <button className={`${PASSKEY_SMALL_BUTTON} mt-3 w-full`} onClick={() => setExpanded(true)}>
               {translate('screens/home', 'Show more')}
             </button>
           )}
           {expanded && loading && (
             <div aria-label={translate('screens/home', 'Loading more transactions')}>
               {[0, 1, 2].map((i) => (
-                <div key={i} className="my-3 h-12 animate-pulse rounded bg-dfxGray-300" />
+                <div key={i} className="my-3 h-[60px] animate-pulse rounded-lg bg-dfxGray-300" />
               ))}
             </div>
           )}
           {expanded && error && (
-            <div className="text-dfxRedBlue-400">
-              <p>{translate('screens/home', 'Could not load transactions.')}</p>
-              <button className="min-h-[44px] underline" onClick={() => setError(false)}>
+            <div className="mt-3 grid justify-items-start gap-2 px-1 text-dfxRedBlue-400">
+              <p className="text-sm font-semibold">{translate('screens/home', 'Could not load transactions.')}</p>
+              <button className={PASSKEY_SMALL_BUTTON} onClick={() => setError(false)}>
                 {translate('screens/home', 'Try again')}
               </button>
             </div>
           )}
           {expanded && history.hasMore && <div ref={marker} className="h-px" />}
           {expanded && !history.hasMore && history.items.length > 0 && (
-            <p className="pb-1 pt-5 text-center text-sm text-dfxGray-800">
+            <p className="pb-1 pt-5 text-center text-sm font-medium text-dfxGray-800">
               {translate('screens/home', history.truncated ? HISTORY_TRUNCATED : 'That is all your transactions.')}
             </p>
           )}
