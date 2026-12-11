@@ -349,6 +349,55 @@ it('translates the Spark texts of the passkey wallet in German, French and Itali
   }
 });
 
+// The texts of the destination check on the send page and of paying over Lightning.
+const sendDestinationKeys = [
+  'Checking the destination…',
+  'This destination cannot be used',
+  'This destination cannot be paid from this wallet.',
+  'The amount comes from the scanned or pasted code.',
+  'Point the camera at a QR code',
+  'Address or invoice',
+  'Nothing to paste',
+  'Copy an address or an invoice first, or enter it by hand.',
+  'The payment could not be completed',
+  'The result of this payment is not known yet. Do not pay it again.',
+  'The amount or the fee has changed. Please check the payment again.',
+  'The payment failed. Nothing was sent.',
+  'The payment was refused. Nothing was sent.',
+  'The payment expired. Nothing was sent.',
+  'Payment',
+  'Amount',
+  'Expires',
+  'Amount ({{currency}})',
+  'Most you pay in total, fee included (sats)',
+  'The amount in sats and the fee are shown before you confirm.',
+  'Fee',
+  'Total',
+  'Amount you entered',
+  'Price of 1 BTC',
+  'Offer valid until',
+  'Refresh the offer',
+  'New payment',
+  'This payment was started but not confirmed yet.',
+  'Continue this payment',
+  'Check again',
+  'Show the payment that is on its way',
+  'Preparing the payment…',
+];
+
+it('translates the texts of the destination check and of Lightning payments in German, French and Italian', () => {
+  for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
+    const home = messages as Record<string, string>;
+    for (const key of sendDestinationKeys) {
+      expect(typeof home[key]).toBe('string');
+      expect(home[key].trim()).not.toBe('');
+      expect(home[key]).toBe(home[key].trim());
+      expect(home[key]).not.toBe(key);
+    }
+    expect(home['Amount ({{currency}})']).toContain('{{currency}}');
+  }
+});
+
 // Network names and the fee unit read the same in every language.
 const sameEverywhere = ['Bitcoin Regtest', 'Bitcoin Testnet4', '{{rate}} sat/vB', 'sats'];
 

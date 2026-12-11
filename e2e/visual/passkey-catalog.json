@@ -1364,6 +1364,168 @@
       "description": "Receive before wallet-api named a receive index: no address"
     },
     {
+      "id": "send-destination-checking",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-destination-checking",
+      "description": "Send with wallet-api's destination check on: Checking the destination…, Paste and Enter disabled"
+    },
+    {
+      "id": "send-destination-refused",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-destination-refused",
+      "description": "Send: wallet-api refuses the text, its sentence under This destination cannot be used"
+    },
+    {
+      "id": "send-destination-unsupported",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-destination-unsupported",
+      "description": "Send: wallet-api names a Lightning destination in a wallet without Lightning"
+    },
+    {
+      "id": "send-amount-from-code",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-amount-from-code",
+      "description": "Send amount prefilled with the amount wallet-api read from the code, with the note where it comes from"
+    },
+    {
+      "id": "send-camera-any",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-camera-any",
+      "description": "Send camera while Bitcoin and Lightning can be paid: Point the camera at a QR code"
+    },
+    {
+      "id": "send-paste-empty-any",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-paste-empty-any",
+      "description": "Send, empty clipboard, while both families can be paid: Nothing to paste"
+    },
+    {
+      "id": "send-manual-any",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-manual-any",
+      "description": "Enter address sheet while both families can be paid: Address or invoice, no Bitcoin hint"
+    },
+    {
+      "id": "lightning-invoice",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-invoice",
+      "description": "Lightning payment: an invoice with its amount and expiry, and the field for the most to pay"
+    },
+    {
+      "id": "lightning-amount",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-amount",
+      "description": "Lightning payment: an invoice without amount, amount in sats, with the choice of the display currency"
+    },
+    {
+      "id": "lightning-amount-fiat",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-amount-fiat",
+      "description": "Lightning payment: the amount entered in the display currency, which wallet-api converts"
+    },
+    {
+      "id": "lightning-address",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-address",
+      "description": "Lightning payment to a Spark address: amount required, sats only while wallet-api names no price"
+    },
+    {
+      "id": "lightning-preparing",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-preparing",
+      "description": "Preparing the payment…"
+    },
+    {
+      "id": "lightning-confirm",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-confirm",
+      "description": "The prepared Lightning payment: amount, fee, total, expiries, Confirm and send, Refresh the offer"
+    },
+    {
+      "id": "lightning-confirm-fiat",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-confirm-fiat",
+      "description": "The prepared payment of an amount entered in fiat: the fiat amount and wallet-api's price"
+    },
+    {
+      "id": "lightning-confirm-renewed",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-confirm-renewed",
+      "description": "The renewed payment asks again: the amount or the fee has changed"
+    },
+    {
+      "id": "lightning-sending",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-sending",
+      "description": "Sending… while the device signs and the payment is followed"
+    },
+    {
+      "id": "lightning-paid",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-published",
+      "description": "Payment sent: the published Lightning payment with amount and fee"
+    },
+    {
+      "id": "lightning-unknown",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-unknown",
+      "description": "The result is not known yet (outcome unknown or pending): Check again, no offer to pay again"
+    },
+    {
+      "id": "lightning-not-paid-failed",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-failed",
+      "description": "The payment failed, nothing was sent: New payment"
+    },
+    {
+      "id": "lightning-not-paid-refused",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-refused",
+      "description": "The payment was refused, nothing was sent: New payment"
+    },
+    {
+      "id": "lightning-not-paid-expired",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-expired",
+      "description": "The payment expired, nothing was sent: New payment"
+    },
+    {
+      "id": "lightning-request-failed",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-request-failed",
+      "description": "The payment could not be completed: wallet-api's sentence and Try again"
+    },
+    {
+      "id": "lightning-request-failed-final",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-request-failed-final",
+      "description": "The payment could not be completed, refused for good: no Try again"
+    },
+    {
+      "id": "lightning-open-send",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-open-send",
+      "description": "The invoice already has a payment on its way: Show the payment that is on its way"
+    },
+    {
+      "id": "lightning-off",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-off",
+      "description": "A Lightning destination while the Spark session does not run: unsupported, with the reason"
+    },
+    {
+      "id": "lightning-resume",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-resume",
+      "description": "Send opens on a Lightning payment this tab kept that is not signed yet: Continue this payment"
+    },
+    {
+      "id": "lightning-empty",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "unreachable": "The send page opens the kept-payment view only while this tab holds a payment of the account; the view without one (Back only) shows only if the record disappears between the page's check and the view's own read",
+      "description": "The kept-payment view with nothing kept: Back only"
+    },
+    {
       "id": "spark-home-balance",
       "source": "src/components/home/wallet/passkey-spark.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-balance",

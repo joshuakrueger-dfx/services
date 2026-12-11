@@ -353,6 +353,11 @@ export interface DeskRouteOptions {
   // the Spark identity of that account. A wallet with the spark family on then stores its Spark address without an
   // error (the package signs the proof with the device's Spark signer).
   sparkAccount?: boolean;
+  // How POST /v1/wallet/destination answers: wallet-api's answer, its refusal (with `statusCode`), or no answer at
+  // all ('hold': the page stays at "Checking the destination…"). Absent, the route is not mocked (404).
+  destination?: Record<string, unknown> | 'hold';
+  // GET /v1/wallet/prices names a price of every display currency, so a Lightning amount can be entered in fiat.
+  prices?: boolean;
 }
 
 // The wallet account of a session with a slot key (DeskRouteOptions.slotKey).
@@ -369,6 +374,20 @@ export async function installDeskRoutes(page: Page, options: DeskRouteOptions = 
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (method === 'POST' && path.endsWith('/wallet/destination') && options.destination) {
+      if (options.destination === 'hold') return;
+      const status = Number(options.destination.statusCode ?? 200);
+      return fulfillJson(route, options.destination, status);
+    }
+    if (method === 'GET' && path.endsWith('/wallet/prices') && options.prices) {
+      return fulfillJson(route, {
+        bitcoin: { chf: 72514.31, eur: 77810.2, usd: 90233.5 },
+        sourceTime: '2026-12-01T10:00:00.000Z',
+        syncedAt: '2026-12-01T10:00:05.000Z',
+        ageSeconds: 12,
+        stale: false,
+      });
+    }
     if (method === 'POST' && path.endsWith('/spark/identity-challenge') && options.sparkAccount) {
       // wallet-api's challenge for the account of the session: the text the device builds itself and compares.
       const asked = JSON.parse(request.postData() ?? '{}') as { identityPublicKey?: string; purpose?: string };

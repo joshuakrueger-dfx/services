@@ -38,15 +38,15 @@ export const SPARK_RECEIVE_TEXTS: Record<SparkReceiveMethod, MethodTexts> = {
   },
 };
 
-const PILL = 'min-h-[44px] rounded-full px-4 py-2 text-sm';
-const PILL_ON = `${PILL} bg-dfxBlue-800 text-white`;
-const PILL_OFF = `${PILL} border border-dfxGray-500 bg-white text-dfxBlue-800`;
-const FIELD =
+export const PILL = 'min-h-[44px] rounded-full px-4 py-2 text-sm';
+export const PILL_ON = `${PILL} bg-dfxBlue-800 text-white`;
+export const PILL_OFF = `${PILL} border border-dfxGray-500 bg-white text-dfxBlue-800`;
+export const FIELD =
   'h-[52px] w-full rounded-[12px] border border-dfxGray-500 bg-white px-4 text-base font-normal leading-[1.5] text-dfxBlue-800 focus-visible:border-dfxBlue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800';
-const LABEL = 'grid gap-2 text-sm font-semibold leading-[1.43] text-dfxBlue-800';
-const PRIMARY =
+export const LABEL = 'grid gap-2 text-sm font-semibold leading-[1.43] text-dfxBlue-800';
+export const PRIMARY =
   'min-h-[52px] w-full rounded-[12px] border border-[transparent] bg-dfxBlue-800 px-4 py-2 text-base font-semibold leading-[1.5] text-white disabled:border-dfxGray-400 disabled:bg-dfxGray-400 disabled:text-dfxGray-800';
-const QUIET =
+export const QUIET =
   'min-h-[44px] w-full rounded-[12px] border-0 bg-[transparent] px-4 py-1 text-sm font-semibold leading-[1.43] text-dfxBlue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800';
 
 // The amount field takes whole sats, as the send page does; an empty field asks for an invoice without an amount.

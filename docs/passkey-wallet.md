@@ -187,9 +187,9 @@ Auf **Receive** steht neben Bitcoin die Wahl **Lightning**. Sie bietet **Lightni
   der aufgeklappten Wallet steht deshalb keine Lightning-Zeile.
 
 Über beiden steht die Zeile **Lightning (Spark)** mit dem Guthaben. Die Wallet liest es alle 15 Sekunden neu: eine
-eingegangene Zahlung zeigt sich dort, sobald wallet-api sie im Guthaben führt. Eine Liste der Lightning-Zahlungen und
-das Senden über Lightning gibt es in dieser Wallet noch nicht. Läuft die Sitzung nicht, zeigt die Wahl **Lightning**
-nur diese Zeile mit dem Grund.
+eingegangene Zahlung zeigt sich dort, sobald wallet-api sie im Guthaben führt. Eine Liste der Lightning-Zahlungen
+gibt es in dieser Wallet noch nicht. Läuft die Sitzung nicht, zeigt die Wahl **Lightning** nur diese Zeile mit dem
+Grund. Das Bezahlen über Lightning steht unter «Zielprüfung und Lightning».
 
 Die Bilder dieser Zustände (`passkey-spark-home-*`, `passkey-spark-receive-*` unter «Passkey-Wallet: alle Zustände»)
 entstehen mit einer festen Spark-Sitzung des Handbuchs, nicht mit einer Sitzung des Geräts.
@@ -270,6 +270,63 @@ gibt es nicht.
 ![Leeres Blatt Enter address auf dem Telefon](../screenshots/baseline/passkey-wallet.spec.ts-passkey-phone-send-manual-empty-chromium-darwin.png)
 
 ![Blatt Enter address auf dem Telefon mit eingetragener Adresse und aktivem Continue](../screenshots/baseline/passkey-wallet.spec.ts-passkey-phone-send-manual-chromium-darwin.png)
+
+### Zielprüfung und Lightning
+
+Meldet wallet-api in seiner Konfiguration `features.destinationCheck` (heute aus in Staging und Production), nimmt
+die Sendeseite den gescannten, eingefügten oder eingegebenen Text nicht mehr unbesehen: Sie schickt ihn an
+`POST /v1/wallet/destination` und zeigt solange **Checking the destination…**; **Paste** und **Enter** sind dann
+deaktiviert. Die App liest dabei weder ein Präfix noch eine Rechnung oder eine BIP-21-Adresse aus; die Antwort von
+wallet-api entscheidet den Weg. Ist die Prüfung aus, bleibt alles wie oben beschrieben, und die Seite schickt keine
+Anfrage an diese Route.
+
+- Lehnt wallet-api den Text ab (nicht erkannt, nicht unterstützt, anderes Netz, abgelaufen, zu viele Anfragen), steht
+  auf der Kameraseite **This destination cannot be used** mit dem Satz von wallet-api (`userMessage`); einen Code
+  zeigt die Seite nie. Die Kamera startet wieder.
+- Nennt wallet-api eine Bitcoin-Adresse, läuft das Senden wie oben, mit der Adresse in der Form von wallet-api
+  (`normalized`). Nennt die Antwort einen Betrag (ein BIP-21-Betrag), steht er im Betragsfeld, darunter **The amount
+  comes from the scanned or pasted code.**, bis du den Betrag änderst.
+- Nennt wallet-api eine Lightning-Rechnung oder eine Spark-Adresse, öffnet sich die Lightning-Zahlung. Sie braucht
+  den Schalter `walletSpark`, die Familie `spark` und eine laufende Spark-Sitzung; sonst steht **This destination
+  cannot be paid from this wallet.**, und die App versucht nichts.
+
+Können beide Familien bezahlt werden, nennen die Texte der Kameraseite kein Netz mehr: **Point the camera at a QR
+code**, im Blatt **Enter address** das Feld **Address or invoice** ohne den Hinweis auf das Bitcoin-Präfix, und bei
+leerer Zwischenablage **Nothing to paste**.
+
+Die Lightning-Zahlung zeigt zuerst **Payment** (Lightning invoice oder Spark address), **To**, bei einer Rechnung
+mit Betrag den Betrag in Sats und **Expires** mit dem Ablauf aus der Antwort von wallet-api. Eine Rechnung ohne
+Betrag und eine Spark-Adresse fragen nach dem Betrag: in Sats oder, solange wallet-api einen Preis der
+Anzeigewährung nennt (`GET /v1/wallet/prices`), in CHF, EUR oder USD. Einen Betrag in der Anzeigewährung schickt die
+App so, wie du ihn eingibst (`amountFiat`); wallet-api rechnet um, die App rundet und rechnet nichts. Zu einem Betrag
+in Sats, auch dem einer Rechnung, gehört **Most you pay in total, fee included (sats)**: Das Paket signiert nichts
+über dieser Grenze. **Continue** übergibt die Zahlung der Spark-Sitzung.
+
+Danach steht **Preparing the payment…**, dann die vorbereitete Zahlung: der Gesamtbetrag gross, darunter **Amount**,
+**Fee**, **Total**, bei einem Betrag in der Anzeigewährung **Amount you entered** und **Price of 1 BTC** mit dem
+Kurs und Zeitpunkt von wallet-api, **Expires** und **Offer valid until**. **Confirm and send** lässt das Gerät genau
+diese Sats signieren, **Refresh the offer** holt ein aktuelles Angebot, **Back** lehnt ab und führt zur Kamera
+zurück. Ist ein Angebot abgelaufen, erneuert das Paket es selbst und fragt nur dann noch einmal, wenn sich Betrag
+oder Gebühr geändert haben; dann steht **The amount or the fee has changed. Please check the payment again.**
+Während das Gerät signiert und die Zahlung verfolgt wird, steht **Sending…**
+
+Am Ende steht der Status von wallet-api: **Payment sent** für eine bezahlte Zahlung; **The payment failed. Nothing
+was sent.**, **The payment was refused. Nothing was sent.** oder **The payment expired. Nothing was sent.** mit **New
+payment**; oder **The result of this payment is not known yet. Do not pay it again.** mit **Check again**, solange
+wallet-api den Ausgang nicht kennt oder die Zahlung noch unterwegs ist. In diesem Fall bietet die Seite keine neue
+Zahlung an. Scheitert die Anfrage selbst, steht **The payment could not be completed** mit dem Satz von wallet-api;
+**Try again** wiederholt dieselbe Zahlung mit derselben Anfragekennung und fehlt, wenn wallet-api die Ablehnung
+endgültig nennt. Ist zu einer Rechnung schon eine Zahlung unterwegs, führt **Show the payment that is on its way**
+zu ihr, statt noch einmal zu bezahlen.
+
+Eine Lightning-Zahlung, die noch nicht zu Ende ist, merkt sich dieser Tab: die Zahlungsanfrage (Ziel und Betrag), die
+Anfragekennung und die Kennung der Zahlung bei wallet-api, im Sitzungsspeicher des Tabs (`sessionStorage`) für das
+Wallet-Konto, das sie begonnen hat. Der Eintrag übersteht ein Neuladen und endet mit dem Tab; er wird entfernt,
+sobald die Zahlung endgültig bezahlt oder nicht bezahlt ist, wallet-api sie endgültig ablehnt oder du sie vor der
+Signatur ablehnst. Öffnest du **Send** mit einem solchen Eintrag, zeigt die Seite diese Zahlung statt der Kamera:
+Eine Zahlung, die schon signiert sein kann, wird nur verfolgt; eine noch nicht signierte zeigt **This payment was
+started but not confirmed yet.** mit **Continue this payment** und wird mit derselben Anfragekennung wieder
+aufgenommen, sodass wallet-api dieselbe Zahlung beantwortet und nie eine zweite anlegt.
 
 ### Betrag
 

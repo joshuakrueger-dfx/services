@@ -96,10 +96,30 @@ jest.mock('../components/home/wallet/passkey-spark', () => ({
     return <>{props.children}</>;
   },
   PasskeySparkBalance: () => <div data-testid="spark-balance" />,
+  // As the module decides it: the app's switch and the spark family of wallet-api's config.
+  sparkOn: (config?: { families: { spark?: boolean } }) =>
+    jest.requireActual('../config/feature-flags').FeatureFlags.walletSpark && config?.families.spark === true,
 }));
 jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
   __esModule: true,
   default: () => <div data-testid="spark-receive" />,
+}));
+const mockSparkSend = jest.fn();
+jest.mock('../components/home/wallet/passkey-spark-send', () => ({
+  __esModule: true,
+  default: (props: { onBack: () => void; onDone: () => void }) => {
+    mockSparkSend(props);
+    return (
+      <div data-testid="spark-send">
+        <button type="button" onClick={props.onBack}>
+          Lightning back
+        </button>
+        <button type="button" onClick={props.onDone}>
+          Lightning done
+        </button>
+      </div>
+    );
+  },
 }));
 jest.mock('../components/home/wallet/passkey-transfer', () => {
   const actual = jest.requireActual('../components/home/wallet/passkey-transfer');
@@ -504,6 +524,117 @@ describe('PasskeyDesk', () => {
       next = open(ring(), { token: 'other-token' });
     });
     expect(mockSparkScope).toHaveBeenLastCalledWith({ open: next, config: undefined });
+  });
+
+  describe('destination check of the send page', () => {
+    type SendProps = {
+      checkDestination?: (input: string) => Promise<unknown>;
+      lightning?: (destination: unknown, back: () => void) => React.ReactElement;
+      lightningResume?: boolean;
+    };
+    const sendProps = () => mockSendPanel.mock.calls.at(-1)?.[0] as SendProps;
+    const mockCheckDestination = jest.fn();
+
+    beforeEach(() => {
+      sessionStorage.clear();
+      mockUseWalletApi.mockImplementation(() => ({
+        getConfig: mockGetConfig,
+        getBitcoinFees: mockGetFees,
+        getBitcoinBalanceHistory: (...args: unknown[]) => mockGetBalanceHistory(...args),
+        getBtcPriceHistory: (...args: unknown[]) => mockGetPriceHistory(...args),
+        checkDestination: (request: unknown) => mockCheckDestination(request),
+      }));
+    });
+
+    it.each([
+      ['reports no features', { families: { bitcoin: true, evm: false, spark: false } }],
+      ['has the feature off', { families: { bitcoin: true, evm: false, spark: false }, features: {} }],
+      [
+        'has the feature off explicitly',
+        { families: { bitcoin: true, evm: false, spark: false }, features: { destinationCheck: false } },
+      ],
+    ])('gives the send page no destination check while wallet-api %s', async (_name, config) => {
+      mockGetConfig.mockResolvedValue(config);
+      open();
+      await renderDesk({}, '/wallet/send');
+
+      expect(sendProps().checkDestination).toBeUndefined();
+      expect(sendProps().lightning).toBeUndefined();
+      expect(sendProps().lightningResume).toBe(false);
+      expect(mockCheckDestination).not.toHaveBeenCalled();
+    });
+
+    it("asks wallet-api's destination route with the text and the wallet's blockchain while the feature is on", async () => {
+      mockGetConfig.mockResolvedValue({
+        families: { bitcoin: true, evm: false, spark: false },
+        features: { destinationCheck: true },
+      });
+      const answer = { kind: 'bitcoinAddress', family: 'bitcoin', normalized: 'bcrt1qnormal' };
+      mockCheckDestination.mockResolvedValue(answer);
+      open();
+      await renderDesk({}, '/wallet/send');
+
+      await expect(sendProps().checkDestination?.('BITCOIN:bcrt1qnormal')).resolves.toBe(answer);
+      expect(mockCheckDestination).toHaveBeenCalledWith({
+        input: 'BITCOIN:bcrt1qnormal',
+        blockchain: 'BitcoinRegtest',
+      });
+      // Bitcoin only: a Spark answer would be shown as unsupported.
+      expect(sendProps().lightning).toBeUndefined();
+    });
+
+    it('gives the send page the Lightning view only with the switch walletSpark and the spark family', async () => {
+      const config = { families: { bitcoin: true, evm: false, spark: true }, features: { destinationCheck: true } };
+      mockGetConfig.mockResolvedValue(config);
+      FeatureFlags.walletSpark = false;
+      open(ring(), { accountId: 'account-1' });
+      const off = await renderDesk({}, '/wallet/send');
+      expect(sendProps().checkDestination).toBeDefined();
+      expect(sendProps().lightning).toBeUndefined();
+      off.unmount();
+
+      FeatureFlags.walletSpark = true;
+      open(ring(), { accountId: 'account-1' });
+      await renderDesk({}, '/wallet/send');
+      const destination = { kind: 'bolt11', family: 'spark', normalized: 'lnbcrt1invoice' };
+      const back = jest.fn();
+      render(sendProps().lightning?.(destination, back) as React.ReactElement);
+
+      expect(mockSparkSend).toHaveBeenLastCalledWith(
+        expect.objectContaining({ destination, account: 'account-1', currency: 'CHF' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Lightning back' }));
+      expect(back).toHaveBeenCalledTimes(1);
+      await click('Lightning done');
+      expect(pathname()).toBe('/wallet');
+    });
+
+    it('opens the send page on a Lightning payment this tab kept for the account', async () => {
+      mockGetConfig.mockResolvedValue({ families: { bitcoin: true, evm: false, spark: true } });
+      const kept = {
+        account: 'account-1',
+        request: { destination: 'lnbcrt1invoice' },
+        clientRequestId: 'request-1',
+        sendId: 'send-1',
+        signed: true,
+      };
+      sessionStorage.setItem('dfx.wallet.spark.send.v1', JSON.stringify(kept));
+      open(ring(), { accountId: 'account-1' });
+      const own = await renderDesk({}, '/wallet/send');
+      expect(sendProps().lightningResume).toBe(true);
+      own.unmount();
+
+      // Another account does not continue it, and neither does a wallet without Lightning.
+      open(ring(), { accountId: 'account-2', token: 'other-token' });
+      const other = await renderDesk({}, '/wallet/send');
+      expect(sendProps().lightningResume).toBe(false);
+      other.unmount();
+
+      FeatureFlags.walletSpark = false;
+      open(ring(), { accountId: 'account-1' });
+      await renderDesk({}, '/wallet/send');
+      expect(sendProps().lightningResume).toBe(false);
+    });
   });
 
   it('shows no device-derived Spark address, also while wallet-api has the spark family on', async () => {

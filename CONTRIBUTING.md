@@ -242,6 +242,14 @@ the handbook and the visual gate) can only switch `walletPortfolio` off, never o
   wallet-api has the spark family on, whatever the position of this switch, and the package has no option to leave it
   out. The handbook override `window.__dfxHandbookSpark` (`passkey-spark.tsx`, read only outside production builds, for
   the handbook and the visual gate) shows a given Spark session instead of the device's own; it cannot switch Spark on.
+  Paying a Lightning invoice or a Spark address from the send page needs this switch and the spark family too; without
+  them the page shows such a destination as unsupported and starts nothing.
+- The destination check of the send page has no switch in these files: it follows wallet-api's own switch
+  (`features.destinationCheck` of `GET /v1/wallet/config`, off in Staging and Production today). While wallet-api
+  reports it on, the scanned, pasted or typed text goes to `POST /v1/wallet/destination` and its answer decides the
+  path. While it is off, or the config names no features, the send page takes the text as the Bitcoin destination
+  unchanged, as before, and sends no request to that route. `src/__tests__/passkey-send-destination.test.tsx` and
+  `src/__tests__/passkey-desk.test.tsx` test both positions.
 
 Point 7 holds in the files themselves: Staging and Production differ only for a while during an explicitly ordered
 release, by deploying different commits, never by different values in `stg.json` and `prd.json`. The functions that

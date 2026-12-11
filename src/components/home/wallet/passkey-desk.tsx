@@ -75,8 +75,10 @@ import {
 } from './passkey-session';
 import { PasskeyPasswordSheet, passkeyPasswordError } from './passkey-password';
 import PasskeySettingsSheet from './passkey-settings-sheet';
-import { PasskeySparkBalance, PasskeySparkScope } from './passkey-spark';
+import { PasskeySparkBalance, PasskeySparkScope, sparkOn } from './passkey-spark';
+import { readSparkSend } from './passkey-spark-progress';
 import PasskeySparkReceive from './passkey-spark-receive';
+import PasskeySparkSend from './passkey-spark-send';
 import {
   PasskeyReceivePanel,
   PasskeySendPanel,
@@ -780,6 +782,7 @@ export default function PasskeyDesk({
 
   const t = (key: string) => translate('screens/home', key);
   const network = open.bitcoinNetwork;
+  const accountId = open.accountId;
   const receiveIndex = open.receiveIndex;
   const shownFamilies = families ?? [];
   const openSheet = (next: typeof sheet) => {
@@ -1075,6 +1078,28 @@ export default function PasskeyDesk({
           sellBusy={dfxPending}
           network={network}
           availableSats={account ? String(account.balance.total) : undefined}
+          // The destination check runs only while wallet-api's config reports it (features.destinationCheck); off,
+          // the panel takes the text as the Bitcoin destination and asks nothing.
+          checkDestination={
+            walletConfig?.features?.destinationCheck === true
+              ? (input) => walletApiRef.current.checkDestination({ input, blockchain: bitcoinBlockchain(network) })
+              : undefined
+          }
+          // Lightning needs the switch walletSpark and the spark family; without them a Spark answer is unsupported.
+          lightning={
+            sparkOn(walletConfig)
+              ? (target, back) => (
+                  <PasskeySparkSend
+                    destination={target}
+                    account={accountId}
+                    currency={currentSymbol}
+                    onBack={back}
+                    onDone={() => navigate(WALLET_PATHS.home)}
+                  />
+                )
+              : undefined
+          }
+          lightningResume={sparkOn(walletConfig) && readSparkSend(accountId) !== undefined}
           dfxUnreachable={noteKind === 'dfx'}
           onDone={() => {
             clearDeskSendProgress(getOpenPasskey());

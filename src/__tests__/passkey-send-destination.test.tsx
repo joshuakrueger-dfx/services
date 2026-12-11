@@ -1,0 +1,449 @@
+jest.mock('../contexts/settings.context', () => ({
+  useSettingsContext: () => ({
+    translate: (_namespace: string, text: string, values?: Record<string, string | number>) =>
+      text.replace(/{{(\w+)}}/g, (match, key: string) => (values?.[key] === undefined ? match : String(values[key]))),
+  }),
+}));
+jest.mock('../hooks/clipboard.hook', () => ({ useClipboard: () => ({ copy: jest.fn(), isCopying: false }) }));
+jest.mock('@dfx.swiss/react-components', () => ({ CopyButton: () => null }));
+jest.mock('@dfx.swiss/wallet', () => ({
+  RP_IDS: { prd: 'app.dfx.swiss', dev: 'dev.app.dfx.swiss', stg: 'stg.app.dfx.swiss', loc: 'localhost' },
+}));
+
+import type { WalletDestination } from '@dfx.swiss/core';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { shortMiddle } from '../components/home/wallet/passkey-bitcoin';
+import {
+  AMOUNT_FROM_CODE,
+  DESTINATION_CHECKING,
+  DESTINATION_REFUSED,
+  DESTINATION_UNSUPPORTED,
+  PasskeySendPanel,
+  type SendFees,
+} from '../components/home/wallet/passkey-transfer';
+
+// The send page with wallet-api's destination check: the scanned, pasted or typed text goes to wallet-api, and its
+// answer decides the path. Without the check (wallet-api's feature off) the page takes the text as it is.
+
+const ADDR = `bcrt1q${'q'.repeat(38)}`;
+const INVOICE = `lnbcrt210u1p${'q'.repeat(120)}`;
+const FEES: SendFees = { rates: { fast: 9, normal: 4, slow: 1 } };
+
+type Panel = Parameters<typeof PasskeySendPanel>[0];
+type Check = NonNullable<Panel['checkDestination']>;
+type Lightning = NonNullable<Panel['lightning']>;
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (error: unknown) => void = () => undefined;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const bitcoin = (patch: Partial<WalletDestination> = {}): WalletDestination => ({
+  kind: 'bitcoinAddress',
+  family: 'bitcoin',
+  normalized: ADDR,
+  blockchain: 'BitcoinRegtest',
+  ...patch,
+});
+const invoice: WalletDestination = {
+  kind: 'bolt11',
+  family: 'spark',
+  normalized: INVOICE,
+  amountSats: 21000,
+  expiresAt: '2026-12-01T11:00:00.000Z',
+};
+
+// wallet-api's refusal as the package hands it on (ApiException with userMessage and retryable).
+function refusal(code: string, userMessage: string, statusCode = 400): Error {
+  return Object.assign(new Error(code), { statusCode, code, userMessage, retryable: false });
+}
+
+const lightningView: Lightning = (destination, back) => (
+  <div data-testid="lightning-view" data-destination={destination?.normalized ?? 'kept'}>
+    <button type="button" onClick={back}>
+      Back to scan
+    </button>
+  </div>
+);
+
+async function renderPanel(extra: Partial<Panel> = {}) {
+  const send = jest.fn();
+  const view = render(
+    <PasskeySendPanel loadFees={async () => FEES} send={send} onDone={jest.fn()} network="regtest" {...extra} />,
+  );
+  await act(async () => undefined);
+  return { ...view, send };
+}
+
+function typeDestination(text: string, label = 'Bitcoin address'): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+  const dialog = screen.getByRole('dialog', { name: 'Enter address' });
+  fireEvent.change(within(dialog).getByLabelText(label), { target: { value: text } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+}
+
+// A camera that reads one code per frame, as in the scan cases of passkey-transfer.test.tsx.
+function withCamera(codes: string[]): { frame: () => Promise<void>; restore: () => void } {
+  const previousDetector = Object.getOwnPropertyDescriptor(globalThis, 'BarcodeDetector');
+  const previousDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+  const previousRaf = window.requestAnimationFrame;
+  const previousCancel = window.cancelAnimationFrame;
+  const detect = jest.fn(() => Promise.resolve(codes.length > 0 ? [{ rawValue: codes.shift() as string }] : []));
+  let nextFrame: FrameRequestCallback | undefined;
+  class Detector {
+    detect = detect;
+  }
+  Object.defineProperty(globalThis, 'BarcodeDetector', { configurable: true, value: Detector });
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: jest.fn().mockResolvedValue({ getTracks: () => [{ stop: jest.fn() }] }) },
+  });
+  window.requestAnimationFrame = jest.fn((callback: FrameRequestCallback) => {
+    nextFrame = callback;
+    return 7;
+  });
+  window.cancelAnimationFrame = jest.fn();
+  return {
+    frame: async () => {
+      await act(async () => nextFrame?.(0));
+    },
+    restore: () => {
+      if (previousDetector) Object.defineProperty(globalThis, 'BarcodeDetector', previousDetector);
+      else Reflect.deleteProperty(globalThis, 'BarcodeDetector');
+      if (previousDevices) Object.defineProperty(navigator, 'mediaDevices', previousDevices);
+      else Reflect.deleteProperty(navigator, 'mediaDevices');
+      window.requestAnimationFrame = previousRaf;
+      window.cancelAnimationFrame = previousCancel;
+    },
+  };
+}
+
+function withClipboard(text: string): () => void {
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { readText: jest.fn().mockResolvedValue(text) },
+  });
+  return () => {
+    if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  };
+}
+
+describe('send page without the destination check (feature off in wallet-api)', () => {
+  it('takes the typed text as the Bitcoin destination unchanged and asks wallet-api nothing', async () => {
+    const raw = `bitcoin:${ADDR}?amount=0.0001`;
+    const { send } = await renderPanel();
+
+    typeDestination(raw);
+
+    // The amount page at once, with the raw text as destination and an empty amount: nothing was read from it.
+    expect(screen.getByText(shortMiddle(raw))).toBeInTheDocument();
+    expect(screen.getByLabelText('Amount (sats)')).toHaveValue('');
+    expect(screen.queryByTestId('passkey-send-amount-from-code')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-send-checking')).not.toBeInTheDocument();
+
+    send.mockReturnValue(new Promise(() => undefined));
+    fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '15000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(send).toHaveBeenCalledWith({ destination: raw, amount: '15000', feeRate: 'normal' }, expect.any(Function));
+  });
+
+  it('keeps the texts that name Bitcoin', async () => {
+    const camera = withCamera([]);
+    const restoreClipboard = withClipboard('   ');
+    try {
+      await renderPanel();
+      await waitFor(() => expect(screen.getByText('Point the camera at a Bitcoin QR code')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: 'Paste' }));
+      const notice = await screen.findByTestId('passkey-send-paste-invalid');
+      expect(notice).toHaveTextContent('No Bitcoin address to paste');
+      expect(notice).toHaveTextContent('Copy a Bitcoin address first, or enter it by hand.');
+      fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+      const dialog = screen.getByRole('dialog', { name: 'Enter address' });
+      expect(within(dialog).getByLabelText('Bitcoin address')).toBeInTheDocument();
+      expect(within(dialog).getByText('Starts with bcrt1.')).toBeInTheDocument();
+    } finally {
+      camera.restore();
+      restoreClipboard();
+    }
+  });
+
+  it('shows a Lightning payment view only with the destination check', async () => {
+    // Without the check nothing can name the Spark family: the view is never asked for.
+    const lightning = jest.fn(lightningView);
+    await renderPanel({ lightning });
+
+    typeDestination(INVOICE, 'Address or invoice');
+
+    expect(lightning).not.toHaveBeenCalled();
+    expect(screen.getByText(shortMiddle(INVOICE))).toBeInTheDocument();
+  });
+});
+
+describe('send page with the destination check', () => {
+  it('asks wallet-api about the typed text and pays a Bitcoin answer with its normalized address', async () => {
+    const answer = deferred<WalletDestination>();
+    const checkDestination: Check = jest.fn(() => answer.promise);
+    const { send } = await renderPanel({ checkDestination });
+
+    typeDestination(`  BITCOIN:${ADDR.toUpperCase()}  `);
+
+    // The text goes to wallet-api as typed (trimmed by the field, as before); meanwhile nothing else can be entered.
+    expect(checkDestination).toHaveBeenCalledTimes(1);
+    expect(checkDestination).toHaveBeenCalledWith(`BITCOIN:${ADDR.toUpperCase()}`);
+    expect(screen.getByTestId('passkey-send-checking')).toHaveTextContent(DESTINATION_CHECKING);
+    expect(screen.getByRole('button', { name: 'Paste' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Enter' })).toBeDisabled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
+
+    await act(async () => answer.resolve(bitcoin()));
+
+    expect(screen.getByText(shortMiddle(ADDR))).toBeInTheDocument();
+    expect(screen.getByLabelText('Amount (sats)')).toHaveValue('');
+    expect(screen.queryByTestId('passkey-send-amount-from-code')).not.toBeInTheDocument();
+    send.mockReturnValue(new Promise(() => undefined));
+    fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '15000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(send).toHaveBeenCalledWith({ destination: ADDR, amount: '15000', feeRate: 'normal' }, expect.any(Function));
+  });
+
+  it('prefills the amount wallet-api read from the code and says where it comes from, until the user changes it', async () => {
+    const checkDestination: Check = jest.fn().mockResolvedValue(bitcoin({ amountSats: 10000 }));
+    const { send } = await renderPanel({ checkDestination });
+
+    typeDestination(`bitcoin:${ADDR}?amount=0.0001`);
+    const amount = await screen.findByLabelText('Amount (sats)');
+
+    expect(amount).toHaveValue('10000');
+    expect(screen.getByTestId('passkey-send-amount-from-code')).toHaveTextContent(AMOUNT_FROM_CODE);
+    send.mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(send).toHaveBeenCalledWith({ destination: ADDR, amount: '10000', feeRate: 'normal' }, expect.any(Function));
+  });
+
+  it('drops the note once the amount is edited or everything is sent', async () => {
+    const checkDestination: Check = jest.fn().mockResolvedValue(bitcoin({ amountSats: 10000 }));
+    await renderPanel({ checkDestination });
+    typeDestination(ADDR);
+    await screen.findByTestId('passkey-send-amount-from-code');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send everything' }));
+    expect(screen.queryByTestId('passkey-send-amount-from-code')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send everything' }));
+    expect(screen.getByTestId('passkey-send-amount-from-code')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '12000' } });
+    expect(screen.queryByTestId('passkey-send-amount-from-code')).not.toBeInTheDocument();
+  });
+
+  it('replaces "send everything" by the amount of the next code, and keeps a typed amount for a code without one', async () => {
+    const checkDestination = jest
+      .fn<ReturnType<Check>, Parameters<Check>>()
+      .mockResolvedValueOnce(bitcoin())
+      .mockResolvedValueOnce(bitcoin({ amountSats: 777 }))
+      .mockResolvedValueOnce(bitcoin());
+    await renderPanel({ checkDestination });
+
+    typeDestination(ADDR);
+    await screen.findByLabelText('Amount (sats)');
+    fireEvent.click(screen.getByRole('button', { name: 'Send everything' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    typeDestination('second');
+    expect(await screen.findByLabelText('Amount (sats)')).toHaveValue('777');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    typeDestination('third');
+    // No amount in the third answer: the field keeps what it held and no longer says it comes from the code.
+    expect(await screen.findByLabelText('Amount (sats)')).toHaveValue('777');
+    expect(screen.queryByTestId('passkey-send-amount-from-code')).not.toBeInTheDocument();
+  });
+
+  it("shows wallet-api's sentence for a refused destination, never its code, and lets the user try another text", async () => {
+    const checkDestination = jest
+      .fn<ReturnType<Check>, Parameters<Check>>()
+      .mockRejectedValueOnce(refusal('DestinationUnrecognized', 'This is neither an address nor an invoice.'))
+      .mockResolvedValueOnce(bitcoin());
+    await renderPanel({ checkDestination });
+
+    typeDestination('hello');
+    const notice = await screen.findByTestId('passkey-send-destination-error');
+
+    expect(notice).toHaveTextContent(DESTINATION_REFUSED);
+    expect(notice).toHaveTextContent('This is neither an address nor an invoice.');
+    expect(notice).not.toHaveTextContent('DestinationUnrecognized');
+    expect(screen.queryByTestId('passkey-send-checking')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter' })).toBeEnabled();
+
+    typeDestination(ADDR);
+    // The earlier refusal does not stay beside the new check.
+    expect(screen.queryByTestId('passkey-send-destination-error')).not.toBeInTheDocument();
+    expect(await screen.findByLabelText('Amount (sats)')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a rate limit', refusal('DestinationRateLimited', 'Too many checks. Please wait a moment.', 429)],
+    ['an expired invoice', refusal('DestinationExpired', 'This invoice has expired. Ask for a new one.')],
+    ['another network', refusal('DestinationOtherNetwork', 'This destination belongs to another network.')],
+    ['an unsupported destination', refusal('DestinationUnsupported', 'This wallet cannot pay this destination.')],
+  ])('shows the sentence of %s as wallet-api sent it', async (_name, error) => {
+    await renderPanel({ checkDestination: jest.fn().mockRejectedValue(error) });
+    typeDestination('text');
+
+    const notice = await screen.findByTestId('passkey-send-destination-error');
+    expect(notice).toHaveTextContent((error as unknown as { userMessage: string }).userMessage);
+    expect(notice).not.toHaveTextContent((error as unknown as { code: string }).code);
+  });
+
+  it('shows the general sentence for an answer of wallet-api without one', async () => {
+    const error = Object.assign(new Error('WalletFeatureDisabled'), { statusCode: 403, code: 'WalletFeatureDisabled' });
+    await renderPanel({ checkDestination: jest.fn().mockRejectedValue(error) });
+    typeDestination('text');
+
+    const notice = await screen.findByTestId('passkey-send-destination-error');
+    expect(notice).toHaveTextContent('Something went wrong. Please try again.');
+    expect(notice).not.toHaveTextContent('WalletFeatureDisabled');
+  });
+
+  it('hands a Spark answer to the Lightning view and comes back to the camera from it', async () => {
+    const checkDestination: Check = jest.fn().mockResolvedValue(invoice);
+    const lightning = jest.fn(lightningView);
+    const { send } = await renderPanel({ checkDestination, lightning });
+
+    typeDestination(INVOICE, 'Address or invoice');
+    const view = await screen.findByTestId('lightning-view');
+
+    expect(view).toHaveAttribute('data-destination', INVOICE);
+    expect(lightning).toHaveBeenLastCalledWith(invoice, expect.any(Function));
+    expect(screen.getByTestId('passkey-send-lightning')).toContainElement(view);
+    expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to scan' }));
+    expect(screen.queryByTestId('lightning-view')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter' })).toBeEnabled();
+  });
+
+  it('shows a Spark answer as unsupported while the wallet has no Lightning, and tries nothing', async () => {
+    const checkDestination: Check = jest.fn().mockResolvedValue(invoice);
+    const { send } = await renderPanel({ checkDestination });
+
+    typeDestination(INVOICE);
+    const notice = await screen.findByTestId('passkey-send-destination-error');
+
+    expect(notice).toHaveTextContent(DESTINATION_UNSUPPORTED);
+    expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('shows a family this app does not know as unsupported, also with Lightning', async () => {
+    const checkDestination: Check = jest
+      .fn()
+      .mockResolvedValue({ kind: 'onchainEvm', family: 'evm', normalized: '0x1' });
+    const lightning = jest.fn(lightningView);
+    await renderPanel({ checkDestination, lightning });
+
+    typeDestination('0x1', 'Address or invoice');
+
+    expect(await screen.findByTestId('passkey-send-destination-error')).toHaveTextContent(DESTINATION_UNSUPPORTED);
+    expect(lightning).not.toHaveBeenCalled();
+  });
+
+  it('names no family in its texts while both can be paid', async () => {
+    const camera = withCamera([]);
+    const restoreClipboard = withClipboard('   ');
+    try {
+      await renderPanel({ checkDestination: jest.fn(), lightning: lightningView });
+      await waitFor(() => expect(screen.getByText('Point the camera at a QR code')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: 'Paste' }));
+      const notice = await screen.findByTestId('passkey-send-paste-invalid');
+      expect(notice).toHaveTextContent('Nothing to paste');
+      expect(notice).toHaveTextContent('Copy an address or an invoice first, or enter it by hand.');
+      fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+      const dialog = screen.getByRole('dialog', { name: 'Enter address' });
+      expect(within(dialog).getByLabelText('Address or invoice')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Starts with bcrt1.')).not.toBeInTheDocument();
+    } finally {
+      camera.restore();
+      restoreClipboard();
+    }
+  });
+
+  it('asks wallet-api about a scanned and about a pasted text as well', async () => {
+    const camera = withCamera(['lightning:scanned']);
+    const restoreClipboard = withClipboard('  pasted text  ');
+    const checkDestination = jest
+      .fn<ReturnType<Check>, Parameters<Check>>()
+      .mockRejectedValueOnce(refusal('DestinationUnrecognized', 'Not recognised.'))
+      .mockResolvedValueOnce(bitcoin());
+    try {
+      await renderPanel({ checkDestination });
+      await waitFor(() => expect(checkDestination).toHaveBeenCalledWith('lightning:scanned'));
+      expect(await screen.findByTestId('passkey-send-destination-error')).toHaveTextContent('Not recognised.');
+      // The refused scan starts the camera again.
+      await waitFor(() => expect(screen.getByTestId('passkey-send-scan')).toBeInTheDocument());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Paste' }));
+      await waitFor(() => expect(checkDestination).toHaveBeenLastCalledWith('pasted text'));
+      expect(await screen.findByLabelText('Amount (sats)')).toBeInTheDocument();
+    } finally {
+      camera.restore();
+      restoreClipboard();
+    }
+  });
+
+  it('ignores the answer to a text the page no longer waits for', async () => {
+    const answer = deferred<WalletDestination>();
+    const failure = deferred<WalletDestination>();
+    const first = await renderPanel({ checkDestination: () => answer.promise });
+    typeDestination(ADDR);
+    first.unmount();
+    await act(async () => answer.resolve(bitcoin()));
+
+    const second = await renderPanel({ checkDestination: () => failure.promise });
+    typeDestination(ADDR);
+    second.unmount();
+    await act(async () => failure.reject(refusal('DestinationUnrecognized', 'late')));
+
+    expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
+    expect(screen.queryByText('late')).not.toBeInTheDocument();
+  });
+});
+
+describe('send page that continues a Lightning payment', () => {
+  it('opens on the Lightning view without a destination and without starting the camera', async () => {
+    const camera = withCamera([]);
+    try {
+      const lightning = jest.fn((destination: WalletDestination | undefined, back: () => void): ReactNode =>
+        lightningView(destination, back),
+      );
+      await renderPanel({ checkDestination: jest.fn(), lightning, lightningResume: true });
+
+      expect(screen.getByTestId('lightning-view')).toHaveAttribute('data-destination', 'kept');
+      expect(lightning).toHaveBeenLastCalledWith(undefined, expect.any(Function));
+      expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+
+      // Back from it is the camera page.
+      fireEvent.click(screen.getByRole('button', { name: 'Back to scan' }));
+      await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId('lightning-view')).not.toBeInTheDocument();
+    } finally {
+      camera.restore();
+    }
+  });
+
+  it('opens on the camera when the wallet has no Lightning view', async () => {
+    await renderPanel({ lightningResume: true });
+
+    expect(screen.queryByTestId('passkey-send-lightning')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter' })).toBeEnabled();
+  });
+});
