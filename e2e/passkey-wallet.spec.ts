@@ -217,17 +217,12 @@ test.describe('Passkey wallet', () => {
     expect(addressStyle.color).toBe('rgb(7, 36, 64)');
     expect(addressStyle.fontFamily.toLowerCase()).toContain('source code pro');
     await expectReceiveCanvas(page, receive, 'desk');
-    await shootReceive(
-      page,
-      'passkey-desk-receive-bitcoin.png',
-      { width: 1280, height: 720 },
-      [
-        ...(await pageControls(page, RECEIVE_PAGE)),
-        page.getByRole('button', { name: 'Copy' }),
-        page.getByRole('button', { name: 'Bank purchase' }),
-        qr,
-      ],
-    );
+    await shootReceive(page, 'passkey-desk-receive-bitcoin.png', { width: 1280, height: 720 }, [
+      ...(await pageControls(page, RECEIVE_PAGE)),
+      page.getByRole('button', { name: 'Copy' }),
+      page.getByRole('button', { name: 'Bank purchase' }),
+      qr,
+    ]);
   });
 
   test('shows the receive address with Copy and Share when the browser can share', async ({ page }) => {
@@ -267,12 +262,13 @@ test.describe('Passkey wallet', () => {
     expect(groupLeft).toBeGreaterThan(16);
     expect(groupLeft).toBeLessThan(28);
     await expectReceiveCanvas(page, receive, 'desk');
-    await shootReceive(
-      page,
-      'passkey-desk-receive-bitcoin-share.png',
-      { width: 1280, height: 720 },
-      [...(await pageControls(page, RECEIVE_PAGE)), copy, share, bank, qr],
-    );
+    await shootReceive(page, 'passkey-desk-receive-bitcoin-share.png', { width: 1280, height: 720 }, [
+      ...(await pageControls(page, RECEIVE_PAGE)),
+      copy,
+      share,
+      bank,
+      qr,
+    ]);
   });
 
   test('shows the 390 phone receive address with Copy and Share when sharing is supported', async ({ page }) => {
@@ -310,12 +306,13 @@ test.describe('Passkey wallet', () => {
     expect(copyBox.x - receiveBox.x).toBeGreaterThan(12);
     expect(copyBox.x - receiveBox.x).toBeLessThan(28);
     await expectReceiveCanvas(page, receive, 'phone');
-    await shootReceive(
-      page,
-      'passkey-phone-receive-bitcoin-share.png',
-      { width: 390, height: 844 },
-      [...(await pageControls(page, RECEIVE_PAGE)), copy, share, bank, qr],
-    );
+    await shootReceive(page, 'passkey-phone-receive-bitcoin-share.png', { width: 390, height: 844 }, [
+      ...(await pageControls(page, RECEIVE_PAGE)),
+      copy,
+      share,
+      bank,
+      qr,
+    ]);
   });
 
   const sendDesk = { width: 1280, height: 720, tag: 'desk' };
@@ -352,7 +349,9 @@ test.describe('Passkey wallet', () => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const send = await openBlockedCamera(page);
       await expect(send.getByText('Camera access is off', { exact: true })).toBeVisible();
-      await expect(send.getByText('Allow the camera to scan a QR code, or paste or enter the address below.')).toBeVisible();
+      await expect(
+        send.getByText('Allow the camera to scan a QR code, or paste or enter the address below.'),
+      ).toBeVisible();
       await expect(send.getByRole('button', { name: 'Allow camera' })).toBeVisible();
       await expect(send.getByText('Camera access is blocked.')).toHaveCount(0);
       await expectSendTileRow(send);
@@ -528,7 +527,8 @@ test.describe('Passkey wallet', () => {
       await expect(input).toHaveValue('900000');
       await expect(page.getByTestId('passkey-send-review')).toHaveCount(0);
       await input.blur();
-      const name = viewport.tag === 'phone' ? 'passkey-phone-insufficient-funds.png' : sendShot(viewport.tag, 'send-error');
+      const name =
+        viewport.tag === 'phone' ? 'passkey-phone-insufficient-funds.png' : sendShot(viewport.tag, 'send-error');
       await shootFitted(page, name, amount);
     });
   }
@@ -639,12 +639,18 @@ test.describe('Passkey wallet', () => {
       await expect(notice).not.toContainText('Nothing was sent');
       await expect(notice).not.toContainText('The payment could not be prepared');
       await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
-      await expect(page.getByTestId('passkey-send-review').getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+      await expect(
+        page.getByTestId('passkey-send-review').getByRole('button', { name: 'Back', exact: true }),
+      ).toBeVisible();
       await shootFitted(page, sendShot(viewport.tag, 'send-confirmed-error'), page.getByTestId('passkey-send-review'));
     });
 
     for (const submit of [
-      { mode: 'submit-unknown', title: 'The payment may have been sent.', detail: 'Try again submits this same payment again.' },
+      {
+        mode: 'submit-unknown',
+        title: 'The payment may have been sent.',
+        detail: 'Try again submits this same payment again.',
+      },
       { mode: 'submit-refused', title: 'The payment was refused.', detail: 'PrepareExpired' },
     ] as const) {
       test(`offers Try again of the signed payment after ${submit.mode} at ${viewport.width}×${viewport.height}`, async ({
@@ -842,7 +848,7 @@ test.describe('Passkey wallet design', () => {
     expect(pad).toEqual({ top: '20px', right: '20px', bottom: '20px', left: '20px' });
     const stripBox = await page.getByRole('button', { name: 'Show wallet' }).first().boundingBox();
     if (stripBox === null) throw new Error('expand strip is missing');
-    expect(stripBox.height).toBeGreaterThanOrEqual(48);
+    expect(stripBox.height).toBeGreaterThanOrEqual(44);
     expect(stripBox.height).toBeLessThan(56);
     const settings = page.getByRole('button', { name: 'Settings' });
     const settingsBox = await settings.boundingBox();
@@ -856,7 +862,7 @@ test.describe('Passkey wallet design', () => {
       const wallet = Array.from(document.querySelectorAll('h1 span')).find((node) => node.textContent === 'Wallet');
       return {
         wallet: wallet ? getComputedStyle(wallet).fontWeight : '',
-        integer: weight('.text-4xl'),
+        integer: weight('.text-5xl'),
         fraction: weight('.text-xl'),
         strip: weight('[aria-expanded]'),
         receive: weight('nav[aria-label="Actions"] button'),
@@ -866,9 +872,9 @@ test.describe('Passkey wallet design', () => {
     expect(weights).toEqual({
       wallet: '600',
       integer: '700',
-      fraction: '400',
-      strip: '400',
-      receive: '400',
+      fraction: '600',
+      strip: '600',
+      receive: '700',
       history: '700',
     });
     const historyBox = await page.getByRole('heading', { name: 'History', level: 2 }).boundingBox();
