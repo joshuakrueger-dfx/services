@@ -1,5 +1,22 @@
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import {
+  PASSKEY_BADGE,
+  PASSKEY_CARD,
+  PASSKEY_SEGMENTS,
+  PASSKEY_TINT,
+  passkeySegment,
+  PASSKEY_ROW,
+  PASSKEY_ROW_BODY,
+  PASSKEY_ROW_HOVER,
+  PASSKEY_ROW_SUB,
+  PASSKEY_ROW_TITLE,
+  PASSKEY_SECONDARY_BUTTON,
+  PASSKEY_SECTION_LABEL,
+  PasskeyChevron,
+  PasskeyDisc,
+  PasskeyIcon,
+} from './passkey-login-frame';
 import { WALLET_CURRENCIES, type WalletCurrency } from './passkey-price';
 import PasskeySheet from './passkey-sheet';
 
@@ -34,106 +51,103 @@ const icons = {
   ultra: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4',
 };
 
-function Icon({ path, danger = false }: { path: string; danger?: boolean }): JSX.Element {
+const SECTION = `${PASSKEY_SECTION_LABEL} mb-2 mt-6`;
+const RESULT = 'mt-1 block text-sm font-semibold leading-snug text-dfxGreen-300';
+
+// One row of a settings card: its disc, its name (and a line under it), a chevron.
+function SettingsRow({
+  icon,
+  label,
+  ariaLabel,
+  danger = false,
+  disabled,
+  onClick,
+  children,
+}: {
+  icon: string;
+  label: string;
+  ariaLabel?: string;
+  danger?: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+}): JSX.Element {
   return (
-    <span
-      className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-white ${danger ? 'text-dfxRedBlue-400' : 'text-dfxBlue-800'}`}
+    <button
+      className={`${PASSKEY_ROW} ${PASSKEY_ROW_HOVER}${danger ? ' text-dfxRedBlue-400' : ''}`}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={onClick}
     >
-      <svg
-        viewBox="0 0 24 24"
-        className="h-5 w-5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d={path} />
-      </svg>
-    </span>
+      <PasskeyDisc tone={danger ? 'danger' : 'neutral'}>
+        <PasskeyIcon path={icon} />
+      </PasskeyDisc>
+      <span className={PASSKEY_ROW_BODY}>
+        <span className="min-w-0 flex-1">
+          <span className={PASSKEY_ROW_TITLE}>{label}</span>
+          {children}
+        </span>
+        <PasskeyChevron />
+      </span>
+    </button>
   );
 }
 
-function Chevron(): JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="h-[18px] w-[18px] shrink-0 text-dfxBlue-400"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  );
-}
+const segment = passkeySegment;
+const TRACK = PASSKEY_SEGMENTS;
 
 export default function PasskeySettingsSheet(props: PasskeySettingsSheetProps): JSX.Element {
   const { translate, availableLanguages, language, changeLanguage } = useSettingsContext();
   const t = (key: string) => translate('screens/home', key);
-  const choices = 'flex flex-wrap px-4 pb-3';
-  const choice = (selected: boolean) =>
-    `min-h-11 flex-1 rounded-[12px] border-0 px-2 text-sm font-semibold leading-[1.43] focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800 ${
-      selected ? 'bg-dfxBlue-800 text-white' : 'text-dfxBlue-400'
-    }`;
-  const row =
-    'flex min-h-[60px] w-full items-center gap-3 border-0 border-dfxGray-400 px-4 py-3 text-left [&+button]:border-t focus-visible:outline focus-visible:outline-2';
-  const text = 'min-w-0 flex-1 text-base font-medium';
-  const sub = 'block text-sm font-normal leading-[1.43] text-dfxBlue-400';
-  const group = 'mb-2 mt-6 text-sm font-semibold leading-[1.43] text-dfxGray-800';
-  const card = 'overflow-hidden rounded-[16px] bg-dfxGray-300';
-  const button =
-    'min-h-[52px] w-full rounded-[12px] border border-dfxGray-500 bg-white px-4 text-base font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800';
   const refreshResult = props.noteKind === 'refresh';
   const diagnosticsResult = props.noteKind === 'diagnostics';
   const statusResult = props.noteKind === 'status';
   return (
     <PasskeySheet title={t('Settings')} onClose={props.onClose} busy={props.busy}>
-      <div className="mb-5 flex items-center gap-3 rounded-[16px] bg-[#eef2f8] p-4">
-        <Icon path={icons.key} />
-        <div>
-          <b className="block text-base font-semibold">{t('Passkey on this device')}</b>
-          <span className="mt-1 inline-flex rounded-[6px] bg-[#e9f7ef] px-2 py-1 text-xs font-semibold leading-[1.33] text-dfxGreen-300">
+      <div className={`${PASSKEY_CARD} flex min-h-[60px] items-center gap-3 px-4 py-3`}>
+        <PasskeyDisc>
+          <PasskeyIcon path={icons.key} />
+        </PasskeyDisc>
+        <div className="min-w-0 flex-1">
+          <b className={PASSKEY_ROW_TITLE}>{t('Passkey on this device')}</b>
+          <span className={`${PASSKEY_BADGE} ${PASSKEY_TINT.success} mt-1`}>
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-dfxGreen-150" />
             {t('Unlocked')}
           </span>
         </div>
       </div>
       {props.note && !refreshResult && !diagnosticsResult && !statusResult && (
-        <p role="alert" className="my-3 break-all text-dfxRedBlue-400">
+        <p role="alert" className="mt-4 break-all px-1 text-sm font-semibold text-dfxRedBlue-400">
           {t(props.note)}
         </p>
       )}
-      <h3 className={group}>{t('Display')}</h3>
-      <div className={card}>
-        <p id="passkey-settings-currency" className="px-4 pb-2 pt-3 text-base font-medium">
+      <h3 className={SECTION}>{t('Display')}</h3>
+      <div className={`${PASSKEY_CARD} grid gap-2 px-4 pb-4 pt-3`}>
+        <p id="passkey-settings-currency" className={PASSKEY_ROW_TITLE}>
           {t('Currency')}
         </p>
-        <div role="group" aria-labelledby="passkey-settings-currency" className={choices}>
+        <div role="group" aria-labelledby="passkey-settings-currency" className={TRACK}>
           {WALLET_CURRENCIES.map((symbol) => (
             <button
               key={symbol}
               aria-pressed={props.currency === symbol}
-              className={choice(props.currency === symbol)}
+              className={segment(props.currency === symbol)}
               onClick={() => props.onCurrencyChange(symbol)}
             >
               {symbol}
             </button>
           ))}
         </div>
-        <p id="passkey-settings-language" className="px-4 pb-2 pt-1 text-base font-medium">
+        <p id="passkey-settings-language" className={`${PASSKEY_ROW_TITLE} mt-2`}>
           {t('Language')}
         </p>
-        <div role="group" aria-labelledby="passkey-settings-language" className={choices}>
+        <div role="group" aria-labelledby="passkey-settings-language" className={TRACK}>
           {availableLanguages.map((item) => (
             <button
               key={item.id}
               lang={item.symbol.toLowerCase()}
               aria-pressed={language?.id === item.id}
-              className={choice(language?.id === item.id)}
+              className={segment(language?.id === item.id)}
               onClick={() => changeLanguage(item)}
             >
               {item.foreignName || item.name}
@@ -141,97 +155,91 @@ export default function PasskeySettingsSheet(props: PasskeySettingsSheetProps): 
           ))}
         </div>
       </div>
-      <h3 className={group}>{t('Security')}</h3>
-      <div className={card}>
-        <button className={row} disabled={props.busy} onClick={props.onWords}>
-          <Icon path={icons.words} />
-          <span className={text}>{t('Export recovery phrase')}</span>
-          <Chevron />
-        </button>
+      <h3 className={SECTION}>{t('Security')}</h3>
+      <div className={PASSKEY_CARD}>
+        <SettingsRow
+          icon={icons.words}
+          label={t('Export recovery phrase')}
+          disabled={props.busy}
+          onClick={props.onWords}
+        />
         {props.onPassword && (
-          <button className={row} disabled={props.busy} onClick={props.onPassword}>
-            <Icon path={icons.key} />
-            <span className={text}>{t('Change password')}</span>
-            <Chevron />
-          </button>
+          <SettingsRow icon={icons.key} label={t('Change password')} disabled={props.busy} onClick={props.onPassword} />
         )}
         {props.onUltra && (
-          <button className={row} aria-label={t('DFX Ultra')} disabled={props.busy} onClick={props.onUltra}>
-            <Icon path={icons.ultra} />
-            <span className={text}>
-              {t('DFX Ultra')}
-              <small className={sub}>{t('High-security wallet with 2 of 3 keys')}</small>
-            </span>
-            <Chevron />
-          </button>
+          <SettingsRow
+            icon={icons.ultra}
+            label={t('DFX Ultra')}
+            ariaLabel={t('DFX Ultra')}
+            disabled={props.busy}
+            onClick={props.onUltra}
+          >
+            <small className={PASSKEY_ROW_SUB}>{t('High-security wallet with 2 of 3 keys')}</small>
+          </SettingsRow>
         )}
       </div>
-      <h3 className={group}>{t('Help')}</h3>
-      <div className={card}>
-        <button className={row} aria-label={t('Reload data')} disabled={props.busy} onClick={props.onRefresh}>
-          <Icon path={icons.refresh} />
-          <span className={text}>
-            {t('Reload data')}
-            {refreshResult && (
-              <small role="status" className="mt-1 block text-sm font-semibold leading-[1.43] text-dfxGreen-300">
-                {props.note}
-              </small>
-            )}
-          </span>
-          <Chevron />
-        </button>
-        <button className={row} aria-label={t('Check passkey status')} disabled={props.busy} onClick={props.onStatus}>
-          <Icon path={icons.status} />
-          <span className={text}>
-            {t('Check passkey status')}
-            {statusResult && (
-              <small role="status" className="mt-1 block text-sm font-semibold leading-[1.43] text-dfxGreen-300">
-                {props.note}
-              </small>
-            )}
-          </span>
-          <Chevron />
-        </button>
-        <button
-          className={row}
-          aria-label={t('Record a diagnostic')}
+      <h3 className={SECTION}>{t('Help')}</h3>
+      <div className={PASSKEY_CARD}>
+        <SettingsRow
+          icon={icons.refresh}
+          label={t('Reload data')}
+          ariaLabel={t('Reload data')}
+          disabled={props.busy}
+          onClick={props.onRefresh}
+        >
+          {refreshResult && (
+            <small role="status" className={RESULT}>
+              {props.note}
+            </small>
+          )}
+        </SettingsRow>
+        <SettingsRow
+          icon={icons.status}
+          label={t('Check passkey status')}
+          ariaLabel={t('Check passkey status')}
+          disabled={props.busy}
+          onClick={props.onStatus}
+        >
+          {statusResult && (
+            <small role="status" className={RESULT}>
+              {props.note}
+            </small>
+          )}
+        </SettingsRow>
+        <SettingsRow
+          icon={icons.diagnostic}
+          label={t('Record a diagnostic')}
+          ariaLabel={t('Record a diagnostic')}
           disabled={props.busy}
           onClick={props.onDiagnostics}
         >
-          <Icon path={icons.diagnostic} />
-          <span className={text}>
-            {t('Record a diagnostic')}
-            {diagnosticsResult && (
-              <small role="status" className="mt-1 block text-sm font-semibold leading-[1.43] text-dfxGreen-300">
-                {t('Diagnostic recorded.')}
-              </small>
-            )}
-          </span>
-          <Chevron />
-        </button>
-        <button
-          className={row}
-          aria-label={t('Use another passkey')}
+          {diagnosticsResult && (
+            <small role="status" className={RESULT}>
+              {t('Diagnostic recorded.')}
+            </small>
+          )}
+        </SettingsRow>
+        <SettingsRow
+          icon={icons.another}
+          label={t('Use another passkey')}
+          ariaLabel={t('Use another passkey')}
           disabled={props.busy}
           onClick={props.onAnotherPasskey}
         >
-          <Icon path={icons.another} />
-          <span className={text}>
-            {t('Use another passkey')}
-            <small className={sub}>{t('You will sign in again')}</small>
-          </span>
-          <Chevron />
-        </button>
+          <small className={PASSKEY_ROW_SUB}>{t('You will sign in again')}</small>
+        </SettingsRow>
       </div>
-      <h3 className={group}>{t('Danger zone')}</h3>
-      <div className={card}>
-        <button className={`${row} text-dfxRedBlue-400`} disabled={props.busy} onClick={props.onRevoke}>
-          <Icon path={icons.revoke} danger />
-          <span className={text}>{t('Block passkey')}</span>
-          <Chevron />
-        </button>
+      <h3 className={SECTION}>{t('Danger zone')}</h3>
+      <div className={PASSKEY_CARD}>
+        <SettingsRow
+          icon={icons.revoke}
+          label={t('Block passkey')}
+          danger
+          disabled={props.busy}
+          onClick={props.onRevoke}
+        />
       </div>
-      <button className={`${button} mt-5`} disabled={props.busy} onClick={props.onCancel}>
+      <button className={`${PASSKEY_SECONDARY_BUTTON} mt-6`} disabled={props.busy} onClick={props.onCancel}>
         {t('Close')}
       </button>
     </PasskeySheet>

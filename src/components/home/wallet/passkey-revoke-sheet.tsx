@@ -1,5 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
+import {
+  PASSKEY_CARD,
+  PASSKEY_DANGER_BUTTON,
+  PASSKEY_NOTE,
+  PASSKEY_SECONDARY_BUTTON,
+  PASSKEY_TINT,
+  PasskeyFlowNotice,
+  PasskeyIcon,
+} from './passkey-login-frame';
 import PasskeySheet from './passkey-sheet';
 
 interface PasskeyRevokeSheetProps {
@@ -19,55 +28,39 @@ export default function PasskeyRevokeSheet(props: PasskeyRevokeSheetProps): JSX.
     noteRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [props.note]);
   const t = (key: string) => translate('screens/home', key);
-  const button = 'min-h-[52px] rounded-[12px] px-4 text-base font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800';
 
   return (
     <PasskeySheet title={t('Block passkey')} onClose={props.onClose} busy={props.busy} returnFocus={props.returnFocus}>
       {props.note && (
         <div ref={noteRef} className="mb-3 scroll-mt-[84px]">
-          <div
-            role="alert"
-            className="grid grid-cols-[auto_1fr] items-start gap-3 rounded-[16px] bg-[#f7ecef] p-4 text-left text-sm leading-[1.43] text-dfxRedBlue-400"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-5 w-5 shrink-0"
-              aria-hidden="true"
-              focusable="false"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 3a9 9 0 110 18 9 9 0 010-18zM12 8v5M12 16h.01" />
-            </svg>
-            <p>{t(props.note)}</p>
-          </div>
+          <PasskeyFlowNotice tone="danger" body={t(props.note)} />
         </div>
       )}
-      <p className="text-sm leading-[1.43] text-dfxGray-800">
-        {t('This passkey will no longer open the wallet. This cannot be undone.')}
-      </p>
-      <p className="mt-5 text-sm leading-[1.43] text-dfxGray-800">{t('You confirm one last time with this passkey.')}</p>
-      <label className="mt-5 flex items-start gap-3 rounded-[16px] bg-dfxGray-300 px-4 py-3 text-base leading-[1.5]">
+      <div className="grid justify-items-center gap-3 pb-1 pt-2 text-center">
+        <span aria-hidden="true" className={`grid h-14 w-14 place-items-center rounded-full ${PASSKEY_TINT.danger}`}>
+          <PasskeyIcon path="M12 3a9 9 0 110 18 9 9 0 010-18zM5.6 5.6l12.8 12.8" className="h-6 w-6" />
+        </span>
+        <p className="text-base font-medium leading-normal text-dfxBlue-800">
+          {t('This passkey will no longer open the wallet. This cannot be undone.')}
+        </p>
+        <p className={PASSKEY_NOTE}>{t('You confirm one last time with this passkey.')}</p>
+      </div>
+      <label
+        className={`${PASSKEY_CARD} mt-5 flex min-h-[60px] items-start gap-3 px-4 py-3 text-base font-semibold leading-snug`}
+      >
         <input
           type="checkbox"
-          className="h-[22px] w-[22px] shrink-0 accent-dfxBlue-800"
+          className="mt-0.5 h-[22px] w-[22px] shrink-0 accent-dfxBlue-800"
           checked={props.acknowledged}
           onChange={(event) => props.onAcknowledged(event.target.checked)}
         />
         {t('I understand that this cannot be undone.')}
       </label>
-      <div className="mt-5 grid grid-cols-[1fr_1.4fr] gap-2">
-        <button className={`${button} border border-dfxGray-500 bg-white`} disabled={props.busy} onClick={props.onClose}>
+      <div className="mt-6 grid grid-cols-[1fr_1.4fr] gap-2">
+        <button className={PASSKEY_SECONDARY_BUTTON} disabled={props.busy} onClick={props.onClose}>
           {t('Cancel')}
         </button>
-        <button
-          disabled={!props.acknowledged || props.busy}
-          className={`${button} bg-dfxRedBlue-400 text-white disabled:border disabled:border-dfxGray-400 disabled:bg-dfxGray-400 disabled:text-dfxGray-800`}
-          onClick={props.onRevoke}
-        >
+        <button disabled={!props.acknowledged || props.busy} className={PASSKEY_DANGER_BUTTON} onClick={props.onRevoke}>
           {t('Block')}
         </button>
       </div>
