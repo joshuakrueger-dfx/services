@@ -377,6 +377,37 @@ describe('PasskeyWalletsSheet', () => {
     expect(screen.getByRole('heading', { name: 'Wallets' })).toBeInTheDocument();
   });
 
+  it('puts the watch-only badge beside the name and the kind, wrapping flush left, visible on a highlighted row', async () => {
+    const wallets = management();
+    wallets.list.mockResolvedValue([xpub]);
+    mockWalletAccount.mockResolvedValue({ balance: { total: 0 } });
+    renderSheet(wallets);
+    const row = await screen.findByRole('button', { name: /Extended public key/ });
+    const badge = within(row).getByText('Watch-only');
+    // No margin of its own: the gap of the title line places it, so a wrapped badge starts at the left edge.
+    expect(badge.className).not.toMatch(/\bm[lxr]?-/);
+    expect(badge.parentElement).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-2');
+    expect(badge).toHaveClass('group-hover/row:bg-white', 'group-active/row:bg-white');
+    expect(row).toHaveClass('group/row');
+    fireEvent.click(row);
+    const detailBadge = screen.getByText('Watch-only');
+    expect(detailBadge.className).not.toMatch(/\bm[lxr]?-/);
+    expect(detailBadge.parentElement).toHaveClass('flex', 'flex-wrap');
+  });
+
+  it('writes the addresses of a new wallet in the field style of every wallet field', async () => {
+    const wallets = management();
+    wallets.list.mockResolvedValue([passkey]);
+    renderSheet(wallets);
+    await screen.findByRole('list', { name: 'Wallets' });
+    click('Add wallet');
+    click(/Watch up to 50 Bitcoin addresses/);
+    const field = screen.getByLabelText('Addresses, one per line');
+    expect(field).toHaveClass('font-normal');
+    expect(field.className).not.toMatch(/font-mono/);
+    expect(screen.getByLabelText('Name')).toHaveClass('font-normal');
+  });
+
   it('shows the passkey wallet without a remove action and a wallet whose coins are only partly spendable', async () => {
     const wallets = management();
     wallets.list.mockResolvedValue([passkey, seed]);

@@ -13,7 +13,7 @@ import {
   type DeskRouteOptions,
 } from './helpers/passkey-wallet';
 import { installPortfolioRoutes } from './helpers/passkey-portfolio';
-import { expectSheetAtRest } from './helpers/passkey-spec';
+import { expectDiscsStandOut, expectSheetAtRest } from './helpers/passkey-spec';
 import { installDeskAuthenticator } from './passkey-desk-authenticator';
 
 // Baselines of the passkey wallet states that passkey-login.spec.ts, passkey-wallet.spec.ts and wallet-entry.spec.ts do
@@ -34,6 +34,7 @@ const MOBILE = { width: 390, height: 844 };
 type DeskWindow = { __deskGetMode?: 'hold' | 'fail' };
 
 async function shot(page: Page, name: string): Promise<void> {
+  await expectDiscsStandOut(page);
   await expect(page).toHaveScreenshot(name, { fullPage: true });
 }
 

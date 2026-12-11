@@ -385,6 +385,21 @@ export async function expectSheetAtRest(dialog: Locator): Promise<void> {
   }
 }
 
+// On a row that is highlighted (under the pointer, pressed), every disc and badge in it keeps a colour of its own:
+// none takes the row's highlight colour and vanishes in it.
+export async function expectDiscsStandOut(page: Page): Promise<void> {
+  const vanished = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>('.group\\/row')).flatMap((row) => {
+      const tint = getComputedStyle(row).backgroundColor;
+      if (tint === 'rgba(0, 0, 0, 0)') return [];
+      return Array.from(row.querySelectorAll<HTMLElement>('.rounded-full'))
+        .filter((part) => getComputedStyle(part).backgroundColor === tint)
+        .map((part) => `${(row.textContent ?? '').slice(0, 40)}: ${part.className.slice(0, 40)}`);
+    }),
+  );
+  expect(vanished).toEqual([]);
+}
+
 export async function openSettings(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Settings' }).click();
   await expectSheetAtRest(page.getByRole('dialog', { name: 'Settings' }));
@@ -659,6 +674,9 @@ export async function captureManualRecipient(page: Page, device: BankBaselineDev
   await expectSheetAtRest(dialog);
   await expect(input).toBeFocused();
   await expect(advance).toBeDisabled();
+  // One primary button style in the wallet: bold, here as everywhere; the address in the field's regular sans.
+  await expect(advance).toHaveCSS('font-weight', '700');
+  await expect(input).toHaveCSS('font-weight', '400');
   await expect(dialog.getByText('Starts with bcrt1.', { exact: true })).toBeVisible();
   await expect(dialog.getByText('This is not a Bitcoin address.')).toHaveCount(0);
   await dialog.getByRole('heading', { name: 'Enter address' }).click();

@@ -52,10 +52,6 @@ section:has(.passkey-camera-sheet)
   z-index: 0;
 }
 
-.passkey-camera-sheet .passkey-manual-submit {
-  font-weight: 400;
-}
-
 @media (min-width: 640px) and (min-height: 441px) {
   /* Paint the desktop camera and its dialog scrim together above the page background. */
   [data-standalone-layout] .dfx-layout-content:has(.passkey-camera-sheet) {
@@ -298,10 +294,6 @@ section:has(.passkey-amount-view[data-send-desk]) #passkey-wallet-page-title,
   -webkit-line-clamp: 2;
 }
 
-:is(.passkey-amount-view[data-send-desk], [data-standalone-layout] .passkey-amount-view) .passkey-amount-continue {
-  font-weight: 400;
-}
-
 @media (max-width: 639px) {
   [data-standalone-layout] .passkey-amount-view .passkey-amount-actions {
     background: none;
@@ -321,12 +313,6 @@ section:has(.passkey-amount-view[data-send-desk]) #passkey-wallet-page-title,
 
 :is(.passkey-send-done[data-send-desk], [data-standalone-layout] .passkey-send-done) .font-mono {
   font-family: 'Source Code Pro', ui-monospace, monospace;
-}
-
-:is(.passkey-send-done[data-send-desk], [data-standalone-layout] .passkey-send-done) button {
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 1.5;
 }
 
 :is(.passkey-send-done[data-send-desk], [data-standalone-layout] .passkey-send-done) .passkey-send-done-check {
@@ -374,8 +360,10 @@ section:has(.passkey-send-review[data-send-desk]) #passkey-wallet-page-title,
   display: none;
 }
 
+/* Only the fee speeds; the Back and Confirm buttons of the review keep the shared button style of the wallet. */
 :is(.passkey-send-review[data-send-desk], [data-standalone-layout] .passkey-send-review)
-  :is(button, .passkey-review-speeds button span) {
+  .passkey-review-speeds
+  :is(button, button span) {
   font-size: 16px;
   font-weight: 400;
   line-height: 1.5;

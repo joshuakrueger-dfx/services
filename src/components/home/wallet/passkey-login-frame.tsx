@@ -20,7 +20,10 @@ const BUTTON = `inline-flex min-h-[52px] w-full items-center justify-center gap-
 
 export const PASSKEY_PRIMARY_BUTTON = `${BUTTON} bg-primary-blue text-white hover:bg-dfxBlue-600`;
 export const PASSKEY_SECONDARY_BUTTON = `${BUTTON} bg-dfxGray-400 text-primary-blue hover:bg-dfxGray-500`;
-export const PASSKEY_DANGER_BUTTON = `${BUTTON} bg-dfxRedBlue-400 text-white hover:bg-dfxRedBlue-600`;
+// The one destructive colour of the wallet is dfxRedBlue-400 (white on it 5.5:1): the danger button keeps it on hover
+// and shows the hover with the app's shadow, so a button under the pointer is no second, darker red. The danger rows
+// and the danger tint use the same colour.
+export const PASSKEY_DANGER_BUTTON = `${BUTTON} bg-dfxRedBlue-400 text-white hover:shadow-dfx`;
 // The small button (Show more, Try again beside a message): StyledButton's SMALL size.
 export const PASSKEY_SMALL_BUTTON = `inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-dfxGray-400 px-4 text-sm font-semibold text-primary-blue hover:bg-dfxGray-500 ${FOCUS} disabled:cursor-not-allowed disabled:text-dfxGray-800`;
 // A quiet action written in navy, without a fill (Back, Change, Send everything).
@@ -33,7 +36,9 @@ export const PASSKEY_TILE = `grid min-h-[72px] min-w-0 shrink-0 content-start ju
 export const PASSKEY_AMOUNT_FIELD = 'rounded-lg border border-dfxGray-500 bg-white';
 
 // A text field: the passkey fields' 52px height and the app's grey frame; a text area the same box, three lines high.
-const FIELD_BOX = `w-full rounded-md border bg-white px-4 text-base leading-normal text-dfxBlue-800 ${FOCUS}`;
+// Every field writes in the app's sans at regular weight, also an address: a field inherits its font from its label,
+// so it sets the weight itself.
+const FIELD_BOX = `w-full rounded-md border bg-white px-4 text-base font-normal leading-normal text-dfxBlue-800 ${FOCUS}`;
 export const PASSKEY_FIELD = `h-[52px] ${FIELD_BOX}`;
 export const PASSKEY_TEXT_AREA = `min-h-[96px] py-3 ${FIELD_BOX}`;
 export const PASSKEY_FIELD_FRAME = 'border-dfxGray-500 focus-visible:border-dfxBlue-800';
@@ -64,9 +69,11 @@ export function passkeySegment(selected: boolean): string {
   }`;
 }
 // A row of a card: the disc at 16px from the edge, then the body, whose line runs under the texts from the
-// second row on. A button row tints on hover; the first row of a card has no line.
+// second row on. A button row tints on hover and while pressed; its disc then turns white (PasskeyDisc), because the
+// disc has the tint's grey and would vanish in it. The first row of a card has no line.
 export const PASSKEY_ROW = `flex w-full min-w-0 items-center gap-3 pl-4 text-left [&:first-child>span:last-child]:border-t-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dfxBlue-800`;
-export const PASSKEY_ROW_HOVER = 'hover:bg-dfxGray-300 disabled:cursor-not-allowed disabled:text-dfxGray-800';
+export const PASSKEY_ROW_HOVER =
+  'group/row hover:bg-dfxGray-300 active:bg-dfxGray-300 disabled:cursor-not-allowed disabled:text-dfxGray-800';
 export const PASSKEY_ROW_BODY =
   'flex min-h-[60px] min-w-0 flex-1 items-center gap-2 self-stretch border-t border-dfxGray-400 py-2 pr-3';
 export const PASSKEY_ROW_TITLE = 'block break-words text-base font-semibold leading-snug [hyphens:auto]';
@@ -81,6 +88,8 @@ export const PASSKEY_FACT_VALUE = 'min-w-0 text-right text-sm font-semibold';
 // A badge: a short label on a tint (the badges of a start screen, a state such as Unlocked).
 export const PASSKEY_BADGE =
   'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold leading-snug';
+// A title with a badge beside it: a badge that does not fit wraps under the title and starts flush left.
+export const PASSKEY_TITLE_LINE = 'flex flex-wrap items-center gap-2';
 // The tints of a state: pending (dfxYellow-700 on its tint 4.6:1), failed, done.
 export const PASSKEY_TINT = {
   neutral: 'bg-dfxGray-300 text-dfxBlue-800',
@@ -144,6 +153,12 @@ export function PasskeyBackButton({
   );
 }
 
+// In a row that tints on hover or press (PASSKEY_ROW_HOVER), whatever sits on a tint of its own inside the row (its
+// disc, a badge) turns white meanwhile, so it stays visible on the row's tint whatever its own tone. A named group:
+// other groups of the wallet (the Send stage) must not whiten anything.
+export const PASSKEY_ON_ROW_TINT = 'group-hover/row:bg-white group-active/row:bg-white';
+const DISC_ON_TINT = PASSKEY_ON_ROW_TINT;
+
 // The 40px disc that leads a row.
 export function PasskeyDisc({
   children,
@@ -155,7 +170,7 @@ export function PasskeyDisc({
   return (
     <span
       aria-hidden="true"
-      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${PASSKEY_TINT[tone]}`}
+      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${PASSKEY_TINT[tone]} ${DISC_ON_TINT}`}
     >
       {children}
     </span>

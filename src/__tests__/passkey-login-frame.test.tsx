@@ -3,11 +3,16 @@ import {
   PASSKEY_BADGES,
   PASSKEY_CASH_ICON,
   PASSKEY_COIN_ICON,
+  PASSKEY_DANGER_BUTTON,
   PASSKEY_FIELD,
   PASSKEY_KEY_ICON,
+  PASSKEY_ON_ROW_TINT,
+  PASSKEY_PRIMARY_BUTTON,
   PASSKEY_REMOVE_ICON,
+  PASSKEY_ROW_HOVER,
   PASSKEY_SEGMENTS,
   PASSKEY_TEXT_AREA,
+  PASSKEY_TINT,
   PasskeyActionRow,
   PasskeyBackButton,
   PasskeyBadges,
@@ -230,6 +235,41 @@ describe('passkey building blocks', () => {
     expect(removal.querySelector('span[aria-hidden="true"]')).toHaveClass('text-dfxRedBlue-400');
     // A text area is the same field, only higher.
     expect(PASSKEY_TEXT_AREA.replace('min-h-[96px] py-3', 'h-[52px]')).toBe(PASSKEY_FIELD);
+  });
+
+  it('keeps the disc of a highlighted row visible: the row tints, its disc turns white, in every tone', () => {
+    const classes = (value: string) => value.split(/\s+/);
+    expect(classes(PASSKEY_ROW_HOVER)).toEqual(
+      expect.arrayContaining(['group/row', 'hover:bg-dfxGray-300', 'active:bg-dfxGray-300']),
+    );
+    // The disc's own grey is the row's highlight; on the highlight the disc is white, so it never vanishes.
+    expect(PASSKEY_TINT.neutral).toContain('bg-dfxGray-300');
+    expect(classes(PASSKEY_ON_ROW_TINT)).toEqual(['group-hover/row:bg-white', 'group-active/row:bg-white']);
+    const { container } = render(
+      <>
+        {(['neutral', 'warning', 'danger', 'success'] as const).map((tone) => (
+          <PasskeyDisc key={tone} tone={tone}>
+            <span>{tone}</span>
+          </PasskeyDisc>
+        ))}
+      </>,
+    );
+    const discs = Array.from(container.querySelectorAll('span[aria-hidden="true"]'));
+    expect(discs).toHaveLength(4);
+    for (const disc of discs) expect(disc).toHaveClass('group-hover/row:bg-white', 'group-active/row:bg-white');
+  });
+
+  it('has one destructive colour, one primary weight and one field text style', () => {
+    // dfxRedBlue-400 in every state: no darker red under the pointer.
+    expect(PASSKEY_DANGER_BUTTON).toContain('bg-dfxRedBlue-400');
+    expect(PASSKEY_DANGER_BUTTON).not.toMatch(/hover:bg-|active:bg-/);
+    expect(PASSKEY_TINT.danger).toContain('text-dfxRedBlue-400');
+    expect(PASSKEY_PRIMARY_BUTTON).toContain('font-bold');
+    // A field sets its weight itself, so a semibold label around it does not make the address bold.
+    for (const field of [PASSKEY_FIELD, PASSKEY_TEXT_AREA]) {
+      expect(field).toContain('font-normal');
+      expect(field).not.toMatch(/font-mono/);
+    }
   });
 
   it('puts the footer of a start screen under its actions and leaves it out without one', () => {

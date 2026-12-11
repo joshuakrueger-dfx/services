@@ -26,6 +26,8 @@ import {
   PASSKEY_TEXT_AREA,
   PASSKEY_TILE,
   PASSKEY_TINT,
+  PASSKEY_TITLE_LINE,
+  PASSKEY_ON_ROW_TINT,
   PASSKEY_WORDS_ICON,
   PasskeyActionRow,
   PasskeyIcon,
@@ -365,7 +367,7 @@ export default function PasskeyWalletsSheet({
   const label = `grid gap-2 ${PASSKEY_SECTION_LABEL}`;
   const field = `${PASSKEY_FIELD} ${PASSKEY_FIELD_FRAME}`;
   const note = PASSKEY_NOTE;
-  const badge = `${PASSKEY_BADGE} ${PASSKEY_TINT.neutral} ml-2 align-middle`;
+  const badge = `${PASSKEY_BADGE} ${PASSKEY_TINT.neutral} ${PASSKEY_ON_ROW_TINT}`;
   const alert = error ? (
     <p role="alert" className={`my-3 break-words ${PASSKEY_FIELD_MESSAGE}`}>
       {t(error)}
@@ -455,7 +457,7 @@ export default function PasskeyWalletsSheet({
               />
             ) : (
               <textarea
-                className={`${PASSKEY_TEXT_AREA} ${PASSKEY_FIELD_FRAME} break-all font-mono`}
+                className={`${PASSKEY_TEXT_AREA} ${PASSKEY_FIELD_FRAME} break-all`}
                 value={value}
                 autoComplete="off"
                 spellCheck={false}
@@ -527,8 +529,8 @@ export default function PasskeyWalletsSheet({
       const addresses: ManagedWalletAddress[] = wallet.addresses.slice(0, 5);
       return (
         <>
-          <p className={note}>
-            {t(KIND_LABELS[wallet.kind])}
+          <p className={`${note} ${PASSKEY_TITLE_LINE}`}>
+            <span>{t(KIND_LABELS[wallet.kind])}</span>
             {wallet.watchOnly && <span className={badge}>{t('Watch-only')}</span>}
           </p>
           <p className="mt-2 text-2xl font-bold leading-tight">{balanceText(item)}</p>
@@ -590,10 +592,10 @@ export default function PasskeyWalletsSheet({
                 <PasskeyActionRow
                   icon={KIND_ICONS[item.wallet.kind]}
                   label={
-                    <>
-                      {walletName(item)}
+                    <span className={PASSKEY_TITLE_LINE}>
+                      <span>{walletName(item)}</span>
                       {item.wallet.watchOnly && <span className={badge}>{t('Watch-only')}</span>}
-                    </>
+                    </span>
                   }
                   onClick={() => show({ name: 'detail', item })}
                 >

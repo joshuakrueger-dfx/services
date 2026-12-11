@@ -10,6 +10,7 @@ import {
   PASSKEY_SECTION_LABEL,
   PASSKEY_TINT,
   PASSKEY_TITLE,
+  PASSKEY_TITLE_LINE,
 } from './passkey-login-frame';
 import { useSendPageStep } from './passkey-wallet-page';
 
@@ -159,7 +160,7 @@ export default function PasskeyUltra(): JSX.Element {
                 }`}
                 onClick={() => setStep({ name: 'setup', setup: option })}
               >
-                <span className="flex flex-wrap items-center gap-2">
+                <span className={PASSKEY_TITLE_LINE}>
                   <b className="font-semibold">{t(SETUP_TITLE[option])}</b>
                   {recommended && (
                     <span className={`${PASSKEY_BADGE} ${PASSKEY_TINT.success}`}>{t('Recommended')}</span>
