@@ -354,32 +354,35 @@ export async function registerUnlockedDesk(
   await expect(page.getByText('Received Bitcoin', { exact: true })).toBeVisible();
 }
 
-// A sheet stands still from the moment it shows: nothing moves its position while it opens. A sheet that rose into
-// place moved under the next click or focus, which then scrolled the page or the sheet by an amount that depended
-// on the moment (the address sheet and the diagnostic of the settings changed between runs).
+// A sheet is at rest from the moment it shows: neither it nor its backdrop has a transition, so nothing moves or fades
+// while it opens. A sheet that rose into place moved under the next click or focus, which then scrolled the page or
+// the sheet by an amount that depended on the moment (the address sheet and the diagnostic of the settings changed
+// between runs); a sheet that faded in was drawn on a layer of its own meanwhile, where its title, centred on a half
+// pixel, landed one pixel higher in some runs (the refused removal of a wallet).
 export async function expectSheetAtRest(dialog: Locator): Promise<void> {
   await expect(dialog).toBeVisible();
-  const motion = await dialog.evaluate((node) => {
-    const style = getComputedStyle(node);
-    const durations = style.transitionDuration.split(',').map((value) => parseFloat(value));
-    return {
-      // A property only moves when its transition lasts; the default `all 0s` moves nothing.
-      properties: style.transitionProperty
-        .split(',')
-        .map((property) => property.trim())
-        .filter((_, index) => durations[index % durations.length] > 0),
-      translate: style.translate,
-      transform: style.transform,
-      moving: node
-        .getAnimations()
-        .map((animation) => (animation as CSSTransition).transitionProperty)
-        .filter((property) => property === 'translate' || property === 'transform' || property === 'top'),
-    };
-  });
-  expect(motion.properties.filter((property) => /^(translate|transform|top|all)$/.test(property))).toEqual([]);
-  expect(motion.translate).toBe('none');
-  expect(motion.transform).toBe('none');
-  expect(motion.moving).toEqual([]);
+  const motion = await dialog.evaluate((node) =>
+    [node, node.parentElement as HTMLElement].map((part) => {
+      const style = getComputedStyle(part);
+      const durations = style.transitionDuration.split(',').map((value) => parseFloat(value));
+      return {
+        // A property only changes over time when its transition lasts; the default `all 0s` changes nothing.
+        transitions: style.transitionProperty
+          .split(',')
+          .map((property) => property.trim())
+          .filter((_, index) => durations[index % durations.length] > 0),
+        translate: style.translate,
+        transform: style.transform,
+        running: part.getAnimations().length,
+      };
+    }),
+  );
+  for (const part of motion) {
+    expect(part.transitions).toEqual([]);
+    expect(part.translate).toBe('none');
+    expect(part.transform).toBe('none');
+    expect(part.running).toBe(0);
+  }
 }
 
 export async function openSettings(page: Page): Promise<void> {

@@ -58,12 +58,14 @@ export default function PasskeySheet({
       if (previous?.isConnected) previous.focus();
     };
   }, []);
-  // A bottom sheet on a phone (rounded at the top), a dialog from 640px; both fade in where they stand. The sheet does
-  // not rise into place: a click or a focus in it while it still moved would scroll by an amount that depends on the
-  // moment. The title sits at the left, the close button at the right.
+  // A bottom sheet on a phone (rounded at the top), a dialog from 640px; both appear at once where they stand. The
+  // sheet neither rises nor fades into place: a click or a focus while it still moved scrolled by an amount that
+  // depended on the moment, and while a fade runs the browser draws the sheet on a layer of its own, where a text on a
+  // half pixel (the title, centred in the 44px header row) lands one pixel off. The title sits at the left, the close
+  // button at the right.
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-dfxBlue-800/50 transition-[background-color] duration-300 starting:bg-dfxBlue-800/0 sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-dfxBlue-800/50 sm:items-center sm:p-5"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -74,7 +76,7 @@ export default function PasskeySheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="passkey-sheet-title"
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-lg bg-white text-left text-dfxBlue-800 shadow-dfx [font-family:var(--passkey-font)] transition-opacity duration-300 ease-out starting:opacity-0 sm:max-h-[86vh] sm:w-[520px] sm:max-w-[calc(100%-40px)] sm:rounded-lg"
+        className="max-h-[92vh] w-full overflow-y-auto rounded-t-lg bg-white text-left text-dfxBlue-800 shadow-dfx [font-family:var(--passkey-font)] sm:max-h-[86vh] sm:w-[520px] sm:max-w-[calc(100%-40px)] sm:rounded-lg"
       >
         <div className="sticky top-0 z-10 bg-white px-5 pb-3 pt-4 sm:pt-5">
           <div className="flex items-center gap-3">

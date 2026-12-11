@@ -86,16 +86,21 @@ describe('PasskeySheet', () => {
     }
   });
 
-  it('opens in place: it fades in and never rises into place', () => {
+  it('opens in place and at once: it neither rises nor fades into place', () => {
     render(
       <PasskeySheet title="Settings" onClose={() => undefined}>
         <button>First</button>
       </PasskeySheet>,
     );
-    const classes = screen.getByRole('dialog', { name: 'Settings' }).className.split(/\s+/);
-    // A position that moves while the sheet opens makes the scroll of the next click or focus depend on the moment.
-    expect(classes.filter((name) => /translate|transform|transition-\[|transition-all/.test(name))).toEqual([]);
-    expect(classes).toContain('transition-opacity');
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    // A position that moves while the sheet opens makes the scroll of the next click or focus depend on the moment, and
+    // a fade draws the sheet on a layer of its own, where a text on a half pixel lands one pixel off for a while.
+    for (const node of [dialog, dialog.parentElement as HTMLElement]) {
+      const classes = node.className.split(/\s+/);
+      expect(classes.filter((name) => /translate|transform|transition|duration|starting:|animate-/.test(name))).toEqual(
+        [],
+      );
+    }
   });
 
   it('closes on backdrop and close button, but not on the dialog', () => {
