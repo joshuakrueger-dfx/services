@@ -369,7 +369,7 @@ const sendDestinationKeys = [
   'Amount',
   'Expires',
   'Amount ({{currency}})',
-  'Most you pay in total, fee included (sats)',
+  'This payment cannot be confirmed: its amount, fee or total is missing.',
   'The amount in sats and the fee are shown before you confirm.',
   'Fee',
   'Total',

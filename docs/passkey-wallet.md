@@ -298,14 +298,16 @@ Die Lightning-Zahlung zeigt zuerst **Payment** (Lightning invoice oder Spark add
 mit Betrag den Betrag in Sats und **Expires** mit dem Ablauf aus der Antwort von wallet-api. Eine Rechnung ohne
 Betrag und eine Spark-Adresse fragen nach dem Betrag: in Sats oder, solange wallet-api einen Preis der
 Anzeigewährung nennt (`GET /v1/wallet/prices`), in CHF, EUR oder USD. Einen Betrag in der Anzeigewährung schickt die
-App so, wie du ihn eingibst (`amountFiat`); wallet-api rechnet um, die App rundet und rechnet nichts. Zu einem Betrag
-in Sats, auch dem einer Rechnung, gehört **Most you pay in total, fee included (sats)**: Das Paket signiert nichts
-über dieser Grenze. **Continue** übergibt die Zahlung der Spark-Sitzung.
+App so, wie du ihn eingibst (`amountFiat`); wallet-api rechnet um, die App rundet und rechnet nichts. Eine Rechnung
+mit Betrag fragt nach nichts. Eine Obergrenze gibst du nicht ein: Gebühr und Gesamtbetrag stehen in der
+vorbereiteten Zahlung, bevor du bestätigst. **Continue** übergibt die Zahlung der Spark-Sitzung.
 
 Danach steht **Preparing the payment…**, dann die vorbereitete Zahlung: der Gesamtbetrag gross, darunter **Amount**,
 **Fee**, **Total**, bei einem Betrag in der Anzeigewährung **Amount you entered** und **Price of 1 BTC** mit dem
-Kurs und Zeitpunkt von wallet-api, **Expires** und **Offer valid until**. **Confirm and send** lässt das Gerät genau
-diese Sats signieren, **Refresh the offer** holt ein aktuelles Angebot, **Back** lehnt ab und führt zur Kamera
+Kurs und Zeitpunkt von wallet-api, **Expires** und **Offer valid until**. Nennt die vorbereitete Zahlung Betrag,
+Gebühr oder Gesamtbetrag nicht, bleibt **Confirm and send** deaktiviert, und es steht **This payment cannot be
+confirmed: its amount, fee or total is missing.** **Confirm and send** lässt das Gerät genau die gezeigten Sats
+signieren und nichts darüber, **Refresh the offer** holt ein aktuelles Angebot, **Back** lehnt ab und führt zur Kamera
 zurück. Ist ein Angebot abgelaufen, erneuert das Paket es selbst und fragt nur dann noch einmal, wenn sich Betrag
 oder Gebühr geändert haben; dann steht **The amount or the fee has changed. Please check the payment again.**
 Während das Gerät signiert und die Zahlung verfolgt wird, steht **Sending…**

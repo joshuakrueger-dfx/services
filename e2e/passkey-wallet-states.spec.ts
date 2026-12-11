@@ -1051,7 +1051,12 @@ interface SparkFixture {
     | 'retryable'
     | 'final'
     | 'open'
-    | { prepared: 'sats' | 'fiat' | 'renewed'; outcome?: string; passkey?: 'hold' | 'declined' };
+    | {
+        // 'incomplete': the prepared send names no fee and no total.
+        prepared: 'sats' | 'fiat' | 'renewed' | 'incomplete';
+        outcome?: string;
+        passkey?: 'hold' | 'declined';
+      };
   // A followed send reads as not signed yet ('open'); absent, following it never ends.
   follow?: 'open';
 }
@@ -1120,8 +1125,7 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
           clientRequestId,
           destination: { kind: 'bolt11', invoice: request.destination },
           amountSat,
-          feeSat,
-          totalSat: amountSat + feeSat,
+          ...(mode.prepared === 'incomplete' ? {} : { feeSat, totalSat: amountSat + feeSat }),
           amountFiat: fiat ? { amount: '10.50', currency: 'chf' } : null,
           rate: fiat ? { currency: 'chf', price: 72514.31, time: '2026-12-01T10:00:00.000Z' } : null,
           invoiceExpiresAt: '2026-12-01T11:00:00.000Z',
@@ -1378,10 +1382,9 @@ async function openLightning(
   return view;
 }
 
-// The invoice with its own amount, the most to pay, Continue: the send is handed to the Spark session.
+// The invoice with its own amount, Continue: the send is handed to the Spark session.
 async function startLightning(page: Page, fixture: SparkFixture): Promise<Locator> {
   const view = await openLightning(page, fixture, LN_FIXED);
-  await view.getByLabel('Most you pay in total, fee included (sats)').fill('21100');
   await view.getByRole('button', { name: 'Continue', exact: true }).click();
   return view;
 }
@@ -1462,10 +1465,11 @@ test.describe('Passkey send destination states', () => {
 });
 
 test.describe('Passkey Lightning payment states', () => {
-  test('shows an invoice with its amount and expiry and asks for the most to pay', async ({ page }) => {
+  test('shows an invoice with its amount and expiry and asks for nothing', async ({ page }) => {
     const view = await openLightning(page, SPARK_RUNNING, LN_FIXED);
     await expect(view.getByText('21000 sats', { exact: true })).toBeVisible();
-    await expect(view.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+    await expect(view.getByRole('textbox')).toHaveCount(0);
+    await expect(view.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
     await shot(page, 'passkey-lightning-invoice.png');
   });
 
@@ -1512,6 +1516,15 @@ test.describe('Passkey Lightning payment states', () => {
     await view.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(view.getByText('10.50 CHF', { exact: true })).toBeVisible();
     await shot(page, 'passkey-lightning-confirm-fiat.png');
+  });
+
+  test('cannot be confirmed while the prepared payment names no fee and no total', async ({ page }) => {
+    const view = await startLightning(page, { ...SPARK_RUNNING, send: { prepared: 'incomplete' } });
+    await expect(view.getByRole('button', { name: 'Confirm and send', exact: true })).toBeDisabled();
+    await expect(view.getByRole('alert')).toContainText(
+      'This payment cannot be confirmed: its amount, fee or total is missing.',
+    );
+    await shot(page, 'passkey-lightning-confirm-incomplete.png');
   });
 
   test('says that amount or fee changed after a renewal', async ({ page }) => {
@@ -1577,7 +1590,7 @@ test.describe('Passkey Lightning payment states', () => {
           'dfx.wallet.spark.send.v1',
           JSON.stringify({
             account,
-            request: { destination, maxTotalSats: 21100 },
+            request: { destination },
             clientRequestId: '3f2b0c9e-6d55-4c57-9a55-0d1f6f1f2a01',
             sendId: '8a1e4c0d-5b7f-4f43-b1de-6c2a9d7e0b22',
             signed: true,

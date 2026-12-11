@@ -8,7 +8,7 @@ import {
   type SparkSendRecord,
 } from '../components/home/wallet/passkey-spark-progress';
 
-const REQUEST = { destination: 'lnbcrt1invoice', maxTotalSats: 21100 };
+const REQUEST = { destination: 'lnbcrt1invoice', amountSats: 21000 };
 const ID = '3f2b0c9e-6d55-4c57-9a55-0d1f6f1f2a01';
 const RECORD: SparkSendRecord = { account: 'account-1', request: REQUEST, clientRequestId: ID, signed: false };
 
@@ -83,7 +83,7 @@ describe('the kept Lightning payment of this tab', () => {
     ['a record with a send id that is no text', JSON.stringify({ ...RECORD, sendId: 5 })],
     ['a record without a request', JSON.stringify({ ...RECORD, request: undefined })],
     ['a record with a request that is null', JSON.stringify({ ...RECORD, request: null })],
-    ['a record whose request names no destination', JSON.stringify({ ...RECORD, request: { maxTotalSats: 1 } })],
+    ['a record whose request names no destination', JSON.stringify({ ...RECORD, request: { amountSats: 1 } })],
   ])('ignores %s under its key', (_name, stored) => {
     if (stored !== null) window.sessionStorage.setItem(SPARK_SEND_KEY, stored);
 

@@ -1475,7 +1475,13 @@
       "id": "lightning-invoice",
       "source": "src/components/home/wallet/passkey-spark-send.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-invoice",
-      "description": "Lightning payment: an invoice with its amount and expiry, and the field for the most to pay"
+      "description": "Lightning payment: an invoice with its amount and expiry, nothing to enter, Continue"
+    },
+    {
+      "id": "lightning-confirm-incomplete",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-confirm-incomplete",
+      "description": "A prepared Lightning payment that names no amount, fee or total: Confirm and send disabled, with the reason"
     },
     {
       "id": "lightning-amount",

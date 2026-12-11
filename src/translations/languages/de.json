@@ -1134,7 +1134,7 @@
     "Payment": "Zahlung",
     "Expires": "Läuft ab",
     "Amount ({{currency}})": "Betrag ({{currency}})",
-    "Most you pay in total, fee included (sats)": "Höchstens zu zahlen, inklusive Gebühr (Sats)",
+    "This payment cannot be confirmed: its amount, fee or total is missing.": "Diese Zahlung kann nicht bestätigt werden: Betrag, Gebühr oder Gesamtbetrag fehlt.",
     "The amount in sats and the fee are shown before you confirm.": "Der Betrag in Sats und die Gebühr werden angezeigt, bevor du bestätigst.",
     "Fee": "Gebühr",
     "Total": "Gesamt",

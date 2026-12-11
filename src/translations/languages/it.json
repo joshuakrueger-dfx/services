@@ -1134,7 +1134,7 @@
     "Payment": "Pagamento",
     "Expires": "Scade",
     "Amount ({{currency}})": "Importo ({{currency}})",
-    "Most you pay in total, fee included (sats)": "Massimo da pagare, commissione inclusa (sats)",
+    "This payment cannot be confirmed: its amount, fee or total is missing.": "Questo pagamento non può essere confermato: manca l’importo, la commissione o il totale.",
     "The amount in sats and the fee are shown before you confirm.": "L’importo in sats e la commissione vengono mostrati prima della conferma.",
     "Fee": "Commissione",
     "Total": "Totale da pagare",

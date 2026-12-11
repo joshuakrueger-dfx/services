@@ -49,6 +49,8 @@ import {
 } from '../components/home/wallet/passkey-spark-progress';
 import PasskeySparkSend, {
   SPARK_SEND_FAILED,
+  SPARK_SEND_INCOMPLETE,
+  preparedShown,
   SPARK_SEND_RENEWED,
   SPARK_SEND_UNKNOWN,
   sparkSendRequest,
@@ -109,7 +111,7 @@ function prepared(patch: Record<string, unknown> = {}) {
 function confirming(patch: Record<string, unknown> = {}): Sending {
   return {
     stage: 'confirming',
-    request: { destination: INVOICE, maxTotalSats: 21100 },
+    request: { destination: INVOICE },
     clientRequestId: ID,
     sendId: 'send-1',
     prepared: prepared(patch),
@@ -120,7 +122,7 @@ function done(outcome: string, patch: Record<string, unknown> = {}): Sending {
   const final = ['published', 'failed', 'refused', 'expired'].includes(outcome);
   return {
     stage: 'done',
-    request: { destination: INVOICE, maxTotalSats: 21100 },
+    request: { destination: INVOICE },
     clientRequestId: ID,
     sendId: 'send-1',
     result: {
@@ -168,42 +170,28 @@ beforeEach(() => {
 });
 
 describe('sparkSendRequest', () => {
-  const entry = { fixed: false, unit: 'sats' as const, amount: '', maxTotal: '', currency: 'CHF' as const };
+  const entry = { fixed: false, unit: 'sats' as const, amount: '', currency: 'CHF' as const };
 
-  it('needs the most the user pays for an invoice with its own amount, and sends no amount', () => {
-    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true })).toBeUndefined();
-    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true, maxTotal: '1.5' })).toBeUndefined();
-    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true, maxTotal: '21100', amount: '5' })).toEqual({
-      destination: INVOICE,
-      maxTotalSats: 21100,
-    });
+  it('names only the destination for an invoice with its own amount: no amount and no upper bound', () => {
+    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true })).toEqual({ destination: INVOICE });
+    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true, amount: '5' })).toEqual({ destination: INVOICE });
     // The fiat unit does not apply to an amount the invoice fixes.
-    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true, unit: 'fiat', maxTotal: '21100' })).toEqual({
+    expect(sparkSendRequest(INVOICE, { ...entry, fixed: true, unit: 'fiat', amount: '7' })).toEqual({
       destination: INVOICE,
-      maxTotalSats: 21100,
     });
   });
 
-  it('sends whole sats and the most the user pays as typed', () => {
-    expect(sparkSendRequest(INVOICE, { ...entry, amount: '1000' })).toBeUndefined();
-    expect(sparkSendRequest(INVOICE, { ...entry, maxTotal: '1100' })).toBeUndefined();
-    expect(sparkSendRequest(INVOICE, { ...entry, amount: '10.5', maxTotal: '1100' })).toBeUndefined();
-    expect(sparkSendRequest(INVOICE, { ...entry, amount: ' 1000 ', maxTotal: '1100' })).toEqual({
-      destination: INVOICE,
-      amountSats: 1000,
-      maxTotalSats: 1100,
-    });
-    // A maximum below the amount is not judged here: the package and wallet-api decide.
-    expect(sparkSendRequest(INVOICE, { ...entry, amount: '1000', maxTotal: '5' })).toEqual({
-      destination: INVOICE,
-      amountSats: 1000,
-      maxTotalSats: 5,
-    });
+  it('sends whole sats as typed, and never an upper bound of its own', () => {
+    expect(sparkSendRequest(INVOICE, entry)).toBeUndefined();
+    expect(sparkSendRequest(INVOICE, { ...entry, amount: '10.5' })).toBeUndefined();
+    const request = sparkSendRequest(INVOICE, { ...entry, amount: ' 1000 ' });
+    expect(request).toEqual({ destination: INVOICE, amountSats: 1000 });
+    expect(request).not.toHaveProperty('maxTotalSats');
   });
 
   it('sends a fiat amount as typed, in the display currency, and converts nothing', () => {
     expect(sparkSendRequest(INVOICE, { ...entry, unit: 'fiat' })).toBeUndefined();
-    expect(sparkSendRequest(INVOICE, { ...entry, unit: 'fiat', amount: ' 10.50 ', maxTotal: '9' })).toEqual({
+    expect(sparkSendRequest(INVOICE, { ...entry, unit: 'fiat', amount: ' 10.50 ' })).toEqual({
       destination: INVOICE,
       amountFiat: { amount: '10.50', currency: 'chf' },
     });
@@ -211,6 +199,20 @@ describe('sparkSendRequest', () => {
       destination: INVOICE,
       amountFiat: { amount: '7', currency: 'usd' },
     });
+  });
+});
+
+describe('preparedShown', () => {
+  it('is true only when amount, fee and total are numbers of sats', () => {
+    expect(preparedShown({ amountSat: 21000, feeSat: 12, totalSat: 21012 })).toBe(true);
+    expect(preparedShown({ amountSat: 21000, feeSat: 0, totalSat: 21000 })).toBe(true);
+    expect(preparedShown({ amountSat: 21000, feeSat: 12 })).toBe(false);
+    expect(preparedShown({ amountSat: 21000, totalSat: 21012 })).toBe(false);
+    expect(preparedShown({ feeSat: 12, totalSat: 21012 })).toBe(false);
+    expect(preparedShown({ amountSat: '21000', feeSat: 12, totalSat: 21012 })).toBe(false);
+    expect(preparedShown({ amountSat: 21000, feeSat: null, totalSat: 21012 })).toBe(false);
+    expect(preparedShown({ amountSat: 21000, feeSat: 12, totalSat: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(preparedShown({})).toBe(false);
   });
 });
 
@@ -246,7 +248,7 @@ describe('PasskeySparkSend without a running Lightning session', () => {
 });
 
 describe('PasskeySparkSend: what is asked before the payment', () => {
-  it('shows an invoice with its amount and expiry, asks only for the most to pay, and reads no price', async () => {
+  it('shows an invoice with its amount and expiry, asks for nothing, and reads no price', async () => {
     await show(spark(), invoice);
 
     expect(actions.resetSend).toHaveBeenCalledTimes(1);
@@ -256,15 +258,14 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
     expect(row('Expires')).toHaveTextContent(when('2026-12-01T11:00:00.000Z'));
     expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
     expect(mockGetPrices).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText('Most you pay in total, fee included (sats)'), {
-      target: { value: '21100' },
-    });
+    // Nothing to enter: no amount and no upper bound. The fee and the total come with the prepared payment.
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Most you pay/)).not.toBeInTheDocument();
+    expect(screen.getByText('The amount in sats and the fee are shown before you confirm.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(actions.send).toHaveBeenCalledTimes(1);
-    expect(actions.send).toHaveBeenCalledWith({ destination: INVOICE, maxTotalSats: 21100 });
+    expect(actions.send).toHaveBeenCalledWith({ destination: INVOICE });
   });
 
   it('asks for the amount of an invoice without one, in sats', async () => {
@@ -272,14 +273,15 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
 
     expect(screen.queryByText('Expires', { selector: 'dt' })).not.toBeInTheDocument();
     expect(screen.queryByText('Amount', { selector: 'dt' })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '1000' } });
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Most you pay in total, fee included (sats)'), {
-      target: { value: '1100' },
-    });
+    fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '1.5' } });
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '1000' } });
+    // The amount is the only field.
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(actions.send).toHaveBeenCalledWith({ destination: INVOICE, amountSats: 1000, maxTotalSats: 1100 });
+    expect(actions.send).toHaveBeenCalledWith({ destination: INVOICE, amountSats: 1000 });
   });
 
   it('requires the amount for a Spark address and names it as such', async () => {
@@ -287,12 +289,10 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
 
     expect(row('Payment')).toHaveTextContent('Spark address');
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Most you pay in total, fee included (sats)'), { target: { value: '600' } });
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(actions.send).toHaveBeenCalledWith({ destination: SPARK_ADDRESS, amountSats: 500, maxTotalSats: 600 });
+    expect(actions.send).toHaveBeenCalledWith({ destination: SPARK_ADDRESS, amountSats: 500 });
   });
 
   it('shows a kind this app has no name for without one', async () => {
@@ -313,7 +313,6 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
     // The other unit starts empty: the app converts nothing.
     const field = screen.getByLabelText('Amount (CHF)');
     expect(field).toHaveValue('');
-    expect(screen.queryByLabelText('Most you pay in total, fee included (sats)')).not.toBeInTheDocument();
     expect(screen.getByText('The amount in sats and the fee are shown before you confirm.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
     fireEvent.change(field, { target: { value: '10.50' } });
@@ -441,6 +440,46 @@ describe('PasskeySparkSend: the stages of the payment', () => {
     expect(row('Fee')).toHaveTextContent('15 sats');
   });
 
+  it.each([
+    ['the amount', { amountSat: undefined }],
+    ['the fee', { feeSat: undefined }],
+    ['the total', { totalSat: undefined }],
+    ['the fee (null)', { feeSat: null }],
+    ['a total that is no number', { totalSat: '21012' }],
+    ['a fee that is no finite number', { feeSat: Number.NaN }],
+  ])('cannot be confirmed while the prepared send lacks %s', async (_name, patch) => {
+    await show(spark(confirming(patch)), invoice);
+
+    // The user confirms exactly the sats on the screen; without all three there is nothing to confirm.
+    const confirm = screen.getByRole('button', { name: 'Confirm and send' });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(actions.confirmSend).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(SPARK_SEND_INCOMPLETE);
+    // No partial figures are shown as if they were the payment.
+    expect(screen.queryByText('Amount', { selector: 'dt' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Fee', { selector: 'dt' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Total', { selector: 'dt' })).not.toBeInTheDocument();
+    // A current offer can still be asked for, and the payment declined.
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh the offer' }));
+    expect(actions.renewSend).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(actions.declineSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be confirmed once amount, fee and total are on the screen, also with a fee of zero', async () => {
+    await show(spark(confirming({ feeSat: 0, totalSat: 21000 })), invoice);
+
+    expect(row('Amount')).toHaveTextContent('21000 sats');
+    expect(row('Fee')).toHaveTextContent('0 sats');
+    expect(row('Total')).toHaveTextContent('21000 sats');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const confirm = screen.getByRole('button', { name: 'Confirm and send' });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    expect(actions.confirmSend).toHaveBeenCalledTimes(1);
+  });
+
   it("asks for a current offer through the hook's renewSend", async () => {
     await show(spark(confirming()), invoice);
 
@@ -530,7 +569,7 @@ describe('PasskeySparkSend: a failed payment', () => {
   const failed = (patch: Record<string, unknown> = {}): Sending =>
     ({
       stage: 'failed',
-      request: { destination: INVOICE, maxTotalSats: 21100 },
+      request: { destination: INVOICE },
       clientRequestId: ID,
       code: 'unknown',
       ...patch,
@@ -610,7 +649,7 @@ describe('PasskeySparkSend: a failed payment', () => {
 });
 
 describe('PasskeySparkSend: a payment that survives a remount or a reload', () => {
-  const request = { destination: INVOICE, maxTotalSats: 21100 };
+  const request = { destination: INVOICE };
   const kept = (patch: Partial<SparkSendRecord> = {}): SparkSendRecord => ({
     account: ACCOUNT,
     request,
