@@ -9,5 +9,6 @@
   "walletPortfolio": false,
   "walletExit": false,
   "walletEmergencyWords": false,
-  "walletSpark": false
+  "walletSpark": false,
+  "walletPaymentConfirmation": false
 }

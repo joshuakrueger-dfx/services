@@ -351,6 +351,21 @@ describe('Passkey wallet dialogs', () => {
     // With the switch walletExit off the desk passes no onExit: the row is not there at all.
     view.rerender(<PasskeySettingsSheet {...props} onExit={undefined} />);
     expect(screen.queryByRole('button', { name: /Open your wallet outside DFX/ })).not.toBeInTheDocument();
+
+    // "Passkey before every payment" has its own group, and only when the desk passes its row (the feature is on).
+    expect(screen.queryByRole('heading', { name: 'Payments' })).not.toBeInTheDocument();
+    view.rerender(<PasskeySettingsSheet {...props} paymentConfirmation={<div data-testid="payment-passkey-row" />} />);
+    const payments = screen.getByRole('heading', { name: 'Payments' });
+    expect(payments.nextElementSibling).toContainElement(screen.getByTestId('payment-passkey-row'));
+    // Between Security and Help.
+    expect(
+      screen.getByRole('heading', { name: 'Security' }).compareDocumentPosition(payments) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      payments.compareDocumentPosition(screen.getByRole('heading', { name: 'Help' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole('button', { name: /Export recovery phrase/ })).toBeEnabled();
 
     view.rerender(<PasskeySettingsSheet {...props} busy />);

@@ -398,6 +398,33 @@ it('translates the texts of the destination check and of Lightning payments in G
   }
 });
 
+// The texts of the account setting "Passkey before every payment" and of the passkey step of a payment.
+const paymentPasskeyKeys = [
+  'Payments',
+  'Passkey before every payment',
+  'Every payment needs your passkey.',
+  'Payments are confirmed with the button.',
+  'Loading…',
+  'Confirm with your passkey…',
+  'The passkey was not confirmed. The setting is unchanged.',
+  'The setting could not be loaded.',
+  'The passkey was not confirmed',
+  'The passkey was not confirmed. Nothing was sent.',
+  'The passkey was not confirmed. The payment was not sent yet.',
+];
+
+it('translates the texts of passkey before every payment in German, French and Italian', () => {
+  for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
+    const home = messages as Record<string, string>;
+    for (const key of paymentPasskeyKeys) {
+      expect(typeof home[key]).toBe('string');
+      expect(home[key].trim()).not.toBe('');
+      expect(home[key]).toBe(home[key].trim());
+      expect(home[key]).not.toBe(key);
+    }
+  }
+});
+
 // Network names and the fee unit read the same in every language.
 const sameEverywhere = ['Bitcoin Regtest', 'Bitcoin Testnet4', '{{rate}} sat/vB', 'sats'];
 

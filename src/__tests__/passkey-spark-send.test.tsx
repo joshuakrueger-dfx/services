@@ -375,7 +375,20 @@ describe('PasskeySparkSend: the stages of the payment', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it.each(['verifying', 'signing', 'following'])('says Sending… while %s, with nothing to press', async (stage) => {
+  it('asks to confirm with the passkey while the package verifies, with nothing to press', async () => {
+    await show(
+      spark({ stage: 'verifying', request: { destination: INVOICE }, clientRequestId: ID } as Sending),
+      invoice,
+    );
+
+    expect(screen.getByTestId('passkey-spark-send-verifying')).toHaveTextContent('Confirm with your passkey…');
+    expect(screen.queryByTestId('passkey-spark-send-sending')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    // Not signed yet: the kept payment is taken up, not only followed.
+    expect(readSparkSend(ACCOUNT)).toMatchObject({ clientRequestId: ID, signed: false });
+  });
+
+  it.each(['signing', 'following'])('says Sending… while %s, with nothing to press', async (stage) => {
     await show(spark({ stage, request: { destination: INVOICE }, clientRequestId: ID } as Sending), invoice);
 
     expect(screen.getByTestId('passkey-spark-send-sending')).toHaveTextContent('Sending…');
@@ -536,6 +549,20 @@ describe('PasskeySparkSend: a failed payment', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(actions.retrySend).toHaveBeenCalledTimes(1);
     expect(actions.send).not.toHaveBeenCalled();
+  });
+
+  it('says that the passkey was not confirmed and nothing was sent, and starts the same payment again on Try again', async () => {
+    await show(spark(failed({ code: 'passkey-declined', sendId: 'send-1' })), invoice);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('The passkey was not confirmed');
+    expect(alert).toHaveTextContent('The passkey was not confirmed. Nothing was sent.');
+    expect(alert).not.toHaveTextContent(SPARK_SEND_FAILED);
+    expect(alert).not.toHaveTextContent('passkey-declined');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(actions.retrySend).toHaveBeenCalledTimes(1);
+    // The payment intent is kept unsigned, with its request id.
+    expect(readSparkSend(ACCOUNT)).toMatchObject({ clientRequestId: ID, signed: false });
   });
 
   it('shows the general sentence for a failure without one', async () => {

@@ -5,10 +5,12 @@ import { useEffect, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { parseSats, shortMiddle } from './passkey-bitcoin';
 import { PASSKEY_GENERIC_ERROR } from './passkey-host';
+import { PASSKEY_NOT_CONFIRMED, PASSKEY_NOT_CONFIRMED_TITLE, PASSKEY_PROMPT } from './passkey-payment-prompt';
 import { fiatKey, type WalletCurrency } from './passkey-price';
 import { sparkStatusText, usePasskeySpark } from './passkey-spark';
 import { clearSparkSend, readSparkSend, sparkSendRecord, writeSparkSend } from './passkey-spark-progress';
 import { FIELD, LABEL, PILL_OFF, PILL_ON, PRIMARY, QUIET } from './passkey-spark-receive';
+import { PASSKEY_DECLINED } from './passkey-submit';
 import { DangerNotice, DESTINATION_UNSUPPORTED } from './passkey-transfer';
 
 // Paying over Lightning and Spark. wallet-api said what the scanned, pasted or typed text is (POST
@@ -383,9 +385,15 @@ function SparkSendFlow({
 
   if (sending.stage === 'failed') {
     const openSendId = sending.openSendId;
+    // "Passkey before every payment": the prompt gave no assertion, so the package signed nothing and closed the
+    // send; Try again starts the same payment intent again and asks the passkey after the new confirmation.
+    const declined = sending.code === PASSKEY_DECLINED;
     return (
       <div className="grid gap-3" data-testid="passkey-spark-send-failed">
-        <DangerNotice title={t(SPARK_SEND_FAILED)} hint={t(sending.userMessage ?? PASSKEY_GENERIC_ERROR)} />
+        <DangerNotice
+          title={t(declined ? PASSKEY_NOT_CONFIRMED_TITLE : SPARK_SEND_FAILED)}
+          hint={t(declined ? PASSKEY_NOT_CONFIRMED : (sending.userMessage ?? PASSKEY_GENERIC_ERROR))}
+        />
         {openSendId !== undefined ? (
           <button type="button" className={PRIMARY} onClick={() => void wallet.followSend(openSendId)}>
             {t('Show the payment that is on its way')}
@@ -400,7 +408,11 @@ function SparkSendFlow({
     );
   }
 
-  return sending.stage === 'checking' || sending.stage === 'preparing'
-    ? status('Preparing the payment…', 'passkey-spark-send-preparing')
+  if (sending.stage === 'checking' || sending.stage === 'preparing') {
+    return status('Preparing the payment…', 'passkey-spark-send-preparing');
+  }
+  // "Passkey before every payment": the package asks the passkey between the confirmation and the signature.
+  return sending.stage === 'verifying'
+    ? status(PASSKEY_PROMPT, 'passkey-spark-send-verifying')
     : status('Sending…', 'passkey-spark-send-sending');
 }

@@ -1044,7 +1044,14 @@ interface SparkFixture {
   // How a send goes: it stays in preparation ('hold'), wallet-api refuses it ('retryable', 'final'), the invoice
   // already has a send on its way ('open'), or it is prepared and waits for the confirmation; after that it ends
   // with `outcome` (or stays at the signature without one).
-  send?: 'hold' | 'retryable' | 'final' | 'open' | { prepared: 'sats' | 'fiat' | 'renewed'; outcome?: string };
+  // `passkey`: "passkey before every payment" is on, so after the confirmation the passkey is asked; the prompt
+  // stays open ('hold') or gives nothing ('declined').
+  send?:
+    | 'hold'
+    | 'retryable'
+    | 'final'
+    | 'open'
+    | { prepared: 'sats' | 'fiat' | 'renewed'; outcome?: string; passkey?: 'hold' | 'declined' };
   // A followed send reads as not signed yet ('open'); absent, following it never ends.
   follow?: 'open';
 }
@@ -1121,6 +1128,11 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
           expiresAt: '2026-12-01T10:05:00.000Z',
           renewals: mode.prepared === 'renewed' ? 1 : 0,
         });
+        if (mode.passkey) {
+          options.onProgress({ stage: 'verifying', clientRequestId, sendId });
+          if (mode.passkey === 'hold') return new Promise(() => undefined);
+          throw Object.assign(new Error('The passkey did not confirm'), { code: 'passkey-declined' });
+        }
         options.onProgress({ stage: 'signing', clientRequestId, sendId });
         const outcome = mode.outcome;
         if (outcome === undefined) return new Promise(() => undefined);
@@ -1578,5 +1590,131 @@ test.describe('Passkey Lightning payment states', () => {
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Continue this payment', exact: true })).toBeVisible();
     await shot(page, 'passkey-lightning-resume.png');
+  });
+});
+
+// "Passkey before every payment": switch walletPaymentConfirmation (on locally, so the images are made with it) and
+// wallet-api's feature paymentConfirmation, which the config fixture switches on here. The setting and the
+// challenges are fixtures of wallet-api's routes; the passkey prompt is the virtual authenticator's. These shots
+// prove neither an assertion wallet-api would accept nor a payment.
+const PASSKEY_FEATURE = {
+  families: { bitcoin: true, evm: false, spark: false },
+  features: { paymentConfirmation: true },
+};
+
+// The settings sheet of a wallet whose account has the setting at `options.value`.
+async function openPaymentSetting(
+  page: Page,
+  options: NonNullable<DeskRouteOptions['paymentConfirmation']>,
+): Promise<Locator> {
+  await openLoadedWallet(page, { config: PASSKEY_FEATURE, paymentConfirmation: options });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const row = page.getByTestId('passkey-payment-confirmation');
+  await row.scrollIntoViewIfNeeded();
+  return row;
+}
+
+test.describe('Passkey before every payment states', () => {
+  test('shows the setting off, as wallet-api holds it by default, and on after the passkey confirmed', async ({
+    page,
+  }) => {
+    const row = await openPaymentSetting(page, { value: false });
+    await expect(row).toHaveAttribute('data-status', 'ready');
+    await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+    await shot(page, 'passkey-settings-payment-passkey-off.png');
+    await row.getByRole('switch').click();
+    await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    await expect(row).toHaveAttribute('data-status', 'ready');
+    await shot(page, 'passkey-settings-payment-passkey-on.png');
+  });
+
+  test('says Loading… until wallet-api answered the setting', async ({ page }) => {
+    const row = await openPaymentSetting(page, { value: false, read: 'hold' });
+    await expect(row).toHaveAttribute('data-status', 'loading');
+    await shot(page, 'passkey-settings-payment-passkey-loading.png');
+  });
+
+  test('says that the setting could not be loaded', async ({ page }) => {
+    const row = await openPaymentSetting(page, { value: false, read: 'fail' });
+    await expect(row.getByRole('alert')).toHaveText('The setting could not be loaded.');
+    await shot(page, 'passkey-settings-payment-passkey-load-failed.png');
+  });
+
+  test('asks to confirm with the passkey while the setting changes', async ({ page }) => {
+    const row = await openPaymentSetting(page, { value: false, settingBegin: 'hold' });
+    await row.getByRole('switch').click();
+    await expect(row).toHaveAttribute('data-status', 'changing');
+    await shot(page, 'passkey-settings-payment-passkey-changing.png');
+  });
+
+  test('keeps the setting and says so when the passkey was not confirmed', async ({ page }) => {
+    const row = await openPaymentSetting(page, { value: true, settingBegin: 'other-passkey' });
+    await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    await row.getByRole('switch').click();
+    await expect(row.getByRole('alert')).toHaveText('The passkey was not confirmed. The setting is unchanged.');
+    await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    await shot(page, 'passkey-settings-payment-passkey-declined.png');
+  });
+
+  test('asks to confirm a Bitcoin payment with the passkey after Confirm and send', async ({ page }) => {
+    await openLoadedWallet(page, {
+      config: PASSKEY_FEATURE,
+      prepare: true,
+      submit: 'ok',
+      paymentConfirmation: { value: true, paymentBegin: 'hold' },
+    });
+    await preparePayment(page);
+    const review = page.getByTestId('passkey-send-review');
+    await review.getByRole('button', { name: 'Confirm and send' }).click();
+    await expect(review.getByRole('button', { name: 'Confirm with your passkey…' })).toBeDisabled();
+    await shot(page, 'passkey-send-passkey-prompt.png');
+  });
+
+  test('says that the passkey was not confirmed and nothing was sent, with Try again', async ({ page }) => {
+    await openLoadedWallet(page, {
+      config: PASSKEY_FEATURE,
+      prepare: true,
+      submit: 'ok',
+      paymentConfirmation: { value: true, paymentBegin: 'other-passkey' },
+    });
+    await preparePayment(page);
+    const review = page.getByTestId('passkey-send-review');
+    await review.getByRole('button', { name: 'Confirm and send' }).click();
+    await expect(page.getByTestId('passkey-send-review-error')).toContainText('The passkey was not confirmed');
+    await expect(review.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+    await shot(page, 'passkey-send-passkey-declined.png');
+  });
+
+  test('keeps the signed payment when the passkey was asked only at submit and not confirmed', async ({ page }) => {
+    await openLoadedWallet(page, {
+      config: PASSKEY_FEATURE,
+      prepare: true,
+      submitNeedsPasskey: true,
+      paymentConfirmation: { value: false, paymentBegin: 'other-passkey' },
+    });
+    await preparePayment(page);
+    const review = page.getByTestId('passkey-send-review');
+    await review.getByRole('button', { name: 'Confirm and send' }).click();
+    await expect(page.getByTestId('passkey-send-confirmed-error')).toContainText(
+      'The passkey was not confirmed. The payment was not sent yet.',
+    );
+    await expect(review.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+    await shot(page, 'passkey-send-passkey-declined-kept.png');
+  });
+
+  test('asks to confirm a Lightning payment with the passkey after Confirm and send', async ({ page }) => {
+    const view = await startLightning(page, { ...SPARK_RUNNING, send: { prepared: 'sats', passkey: 'hold' } });
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-send-verifying')).toHaveText('Confirm with your passkey…');
+    await shot(page, 'passkey-lightning-passkey-prompt.png');
+  });
+
+  test('says that the passkey was not confirmed for a Lightning payment, with Try again', async ({ page }) => {
+    const view = await startLightning(page, { ...SPARK_RUNNING, send: { prepared: 'sats', passkey: 'declined' } });
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-send-failed')).toContainText(
+      'The passkey was not confirmed. Nothing was sent.',
+    );
+    await shot(page, 'passkey-lightning-passkey-declined.png');
   });
 });

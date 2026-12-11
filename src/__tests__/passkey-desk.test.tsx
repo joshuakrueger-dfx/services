@@ -29,6 +29,7 @@ const mockClient = {
   deviceUnlockUntil: jest.fn(),
   forgetOnDevice: jest.fn(),
   passwordWords: jest.fn(),
+  paymentConfirmation: jest.fn(),
 };
 const mockCheckPasskeyPlatform = jest.fn();
 const mockSendPanel = jest.fn();
@@ -524,6 +525,89 @@ describe('PasskeyDesk', () => {
       next = open(ring(), { token: 'other-token' });
     });
     expect(mockSparkScope).toHaveBeenLastCalledWith({ open: next, config: undefined });
+  });
+
+  describe('passkey before every payment', () => {
+    const FEATURE_ON = {
+      families: { bitcoin: true, evm: false, spark: false },
+      features: { paymentConfirmation: true },
+    };
+    const switchDefault = FeatureFlags.walletPaymentConfirmation;
+    const confirmation = () => ({
+      setting: jest.fn().mockResolvedValue(false),
+      change: jest.fn().mockResolvedValue(true),
+    });
+
+    beforeEach(() => {
+      FeatureFlags.walletPaymentConfirmation = true;
+      mockClient.paymentConfirmation.mockReset();
+    });
+    afterAll(() => {
+      FeatureFlags.walletPaymentConfirmation = switchDefault;
+    });
+
+    it.each([
+      ['wallet-api reports no features', true, { families: { bitcoin: true, evm: false, spark: false } }],
+      [
+        'wallet-api has the feature off',
+        true,
+        { families: { bitcoin: true, evm: false, spark: false }, features: { paymentConfirmation: false } },
+      ],
+      ['the switch walletPaymentConfirmation is off', false, FEATURE_ON],
+    ])('builds none, reads no setting and shows no group while %s', async (_name, on, config) => {
+      FeatureFlags.walletPaymentConfirmation = on;
+      mockGetConfig.mockResolvedValue(config);
+      open();
+      await renderDesk();
+
+      expect(mockClient.paymentConfirmation).not.toHaveBeenCalled();
+      expect(getOpenPasskey()?.paymentConfirmation).toBeUndefined();
+      await click('Settings');
+      expect(screen.queryByRole('heading', { name: 'Payments' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    });
+
+    it('builds one for the unlocked wallet once the config reports the feature, and keeps that one', async () => {
+      const built = confirmation();
+      mockClient.paymentConfirmation.mockReturnValue(built);
+      mockGetConfig.mockResolvedValue(FEATURE_ON);
+      const session = open();
+      await renderDesk();
+
+      expect(mockClient.paymentConfirmation).toHaveBeenCalledTimes(1);
+      expect(mockClient.paymentConfirmation).toHaveBeenCalledWith(session);
+      expect(getOpenPasskey()?.paymentConfirmation).toBe(built);
+      // Nothing of the setting is read before the settings open.
+      expect(built.setting).not.toHaveBeenCalled();
+
+      // A reload reads the config again: the object of the unlocked wallet stays the same one.
+      await click('Settings');
+      await click('Reload data');
+      await waitFor(() => expect(mockGetConfig.mock.calls.length).toBeGreaterThan(1));
+      expect(mockClient.paymentConfirmation).toHaveBeenCalledTimes(1);
+      expect(getOpenPasskey()?.paymentConfirmation).toBe(built);
+    });
+
+    it('shows the setting in the settings, also for a wallet with Bitcoin only, and changes it through the session object', async () => {
+      const built = confirmation();
+      mockClient.paymentConfirmation.mockReturnValue(built);
+      mockGetConfig.mockResolvedValue(FEATURE_ON);
+      open();
+      await renderDesk();
+      await click('Settings');
+
+      expect(screen.getByRole('heading', { name: 'Payments' })).toBeInTheDocument();
+      const toggle = await screen.findByRole('switch', { name: 'Passkey before every payment' });
+      await waitFor(() => expect(toggle).toBeEnabled());
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(built.setting).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        fireEvent.click(toggle);
+      });
+      expect(built.change).toHaveBeenCalledWith(true);
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+    });
   });
 
   describe('destination check of the send page', () => {

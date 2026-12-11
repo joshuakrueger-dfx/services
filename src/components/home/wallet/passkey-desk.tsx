@@ -36,6 +36,7 @@ import { passkeyExitGuideUrl } from './passkey-help-links';
 import { PASSKEY_GENERIC_ERROR, passkeyMessage, walletEnvForHost } from './passkey-host';
 import { walletAnswerText } from './passkey-submit';
 import { PASSKEY_LOCKED, passkeyResubmit, passkeySend } from './passkey-payment';
+import PasskeyPaymentConfirmation from './passkey-payment-confirmation';
 import {
   FEATURE_DISABLED,
   assetRows,
@@ -519,6 +520,15 @@ export default function PasskeyDesk({
     const enabled = enabledFamilies(config);
     setFamilies(enabled);
     setWalletConfig(config);
+    // "Passkey before every payment": one object per unlocked wallet, built once the config reports the feature
+    // and only with the app's switch. Off, none exists: nothing is read, shown or asked, and payments are as before.
+    if (
+      FeatureFlags.walletPaymentConfirmation &&
+      config.features?.paymentConfirmation === true &&
+      getOpenPasskey()?.paymentConfirmation === undefined
+    ) {
+      updateOpenPasskey(session, { paymentConfirmation: createWalletClient().paymentConfirmation(session) });
+    }
     if (!enabled.includes('bitcoin') || !canUseKeys(session)) return;
     const blockchain = bitcoinBlockchain(session.bitcoinNetwork);
     const answer = await createWalletClient().bitcoinSend(session, session.keys).receiveAccount();
@@ -1350,6 +1360,9 @@ export default function PasskeyDesk({
             if (busyRef.current || getDeskSend()?.operation) return;
             openSheet('revoke');
           }}
+          paymentConfirmation={
+            open.paymentConfirmation ? <PasskeyPaymentConfirmation control={open.paymentConfirmation} /> : undefined
+          }
           // The bottom Close of the sheet closes the sheet, like its header button; it does not leave the wallet.
           onCancel={requestCloseSheet}
           onClose={requestCloseSheet}

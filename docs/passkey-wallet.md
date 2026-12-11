@@ -487,6 +487,40 @@ angezeigte Guthaben und die Sprache der App. Die dunkel hinterlegte Schaltfläch
 
 ![Einstellungen mit Anzeige in CHF und ausgewählter Sprache Englisch](../screenshots/baseline/passkey-wallet.spec.ts-passkey-wallet-settings-display-chromium-darwin.png)
 
+### Passkey vor jeder Zahlung
+
+Unter **Payments** steht der Schalter **Passkey before every payment**. Es gibt ihn nur, wenn der Schalter
+`walletPaymentConfirmation` der App an ist (an in Develop und lokal, aus in Staging und Production) und wallet-api
+in seiner Konfiguration `features.paymentConfirmation` meldet (heute nur in Develop). Sonst zeigt die Wallet die
+Gruppe nicht, schickt keine Anfrage an `/v1/wallet/payment-confirmation`, und beide Sendewege laufen wie bisher.
+
+Die Einstellung gehört zum Wallet-Konto und liegt bei wallet-api, nicht auf dem Gerät; ohne Änderung ist sie aus.
+Beim Öffnen der Einstellungen liest die Wallet den Wert (**Loading…**); schlägt das fehl, steht **The setting could
+not be loaded.** mit **Try again**. Aus heisst **Payments are confirmed with the button.**, an **Every payment needs
+your passkey.** Ein Klick auf den Schalter fragt den Passkey, in beide Richtungen: Währenddessen steht **Confirm with
+your passkey…**, und der Schalter zeigt weiter den Wert von wallet-api. Erst mit der Antwort von wallet-api wechselt
+er. Gibt die Passkey-Abfrage nichts her (abgebrochen, abgelaufen, vom Browser abgelehnt), bleibt der Wert, und es
+steht **The passkey was not confirmed. The setting is unchanged.**; lehnt wallet-api ab, steht sein Satz.
+
+Solange die Einstellung an ist, fragt das Paket vor jeder Zahlung den Passkey, bevor der Schlüssel signiert: für
+Bitcoin und für Lightning. Die App verdrahtet das nur; die Prüfung läuft im Paket, und wallet-api nimmt eine Zahlung
+ohne frische Passkey-Bestätigung nicht an. Der Ablauf bleibt: **Confirm and send**, danach die Passkey-Abfrage des
+Browsers, danach die Signatur.
+
+- **Bitcoin:** Nach **Confirm and send** steht auf der Schaltfläche **Confirm with your passkey…**, solange die
+  Abfrage offen ist, danach **Sending…** Gibt die Abfrage nichts her, ist nichts signiert, und das Paket gibt die
+  vorbereitete Zahlung wieder frei (ihre Coins sind sofort wieder verfügbar). Die Seite zeigt dann **The passkey was
+  not confirmed** mit **Nothing was sent. Try again.**; **Try again** bereitet dieselbe Zahlung neu vor und zeigt sie
+  wieder zur Bestätigung, **Back** führt zum Betrag zurück. Hat jemand die Einstellung erst eingeschaltet, nachdem
+  die Zahlung sie gelesen hat, verlangt wallet-api den Passkey beim Einreichen: Das Paket fragt dann einmal und
+  reicht dieselbe signierte Zahlung noch einmal ein. Gibt diese Abfrage nichts her, bleibt die signierte Zahlung
+  erhalten; die Seite zeigt **The passkey was not confirmed. The payment was not sent yet.**, und **Try again**
+  reicht dieselbe Zahlung erneut ein und fragt den Passkey wieder.
+- **Lightning:** Nach **Confirm and send** steht **Confirm with your passkey…** (Stufe `verifying` des Pakets),
+  danach **Sending…** Gibt die Abfrage nichts her, ist nichts signiert, und das Paket schliesst die Zahlung bei
+  wallet-api; die Seite zeigt **The passkey was not confirmed** mit **The passkey was not confirmed. Nothing was
+  sent.**, und **Try again** beginnt dieselbe Zahlung mit derselben Anfragekennung neu.
+
 Unter **Help** lädt **Reload data** Guthaben und Verlauf neu. Mit **Check passkey status** siehst du, wie viele
 Passkeys zum Konto gehören. Über **Use another passkey** kommst du zurück zur Passkey-Anmeldung.
 

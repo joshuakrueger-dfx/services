@@ -1364,6 +1364,72 @@
       "description": "Receive before wallet-api named a receive index: no address"
     },
     {
+      "id": "settings-payment-passkey-off",
+      "source": "src/components/home/wallet/passkey-payment-confirmation.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-payment-passkey-off",
+      "description": "Settings, group Payments: Passkey before every payment off, the default of the account (switch walletPaymentConfirmation, wallet-api feature paymentConfirmation)"
+    },
+    {
+      "id": "settings-payment-passkey-on",
+      "source": "src/components/home/wallet/passkey-payment-confirmation.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-payment-passkey-on",
+      "description": "Passkey before every payment on, after the passkey confirmed the change"
+    },
+    {
+      "id": "settings-payment-passkey-loading",
+      "source": "src/components/home/wallet/passkey-payment-confirmation.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-payment-passkey-loading",
+      "description": "Passkey before every payment while wallet-api's value is read: Loading…, switch disabled"
+    },
+    {
+      "id": "settings-payment-passkey-load-failed",
+      "source": "src/components/home/wallet/passkey-payment-confirmation.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-payment-passkey-load-failed",
+      "description": "The setting could not be loaded: Try again, switch disabled"
+    },
+    {
+      "id": "settings-payment-passkey-changing",
+      "source": "src/components/home/wallet/passkey-payment-confirmation.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-payment-passkey-changing",
+      "description": "Passkey before every payment while the change asks the passkey: Confirm with your passkey…"
+    },
+    {
+      "id": "settings-payment-passkey-declined",
+      "source": "src/components/home/wallet/passkey-payment-confirmation.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-payment-passkey-declined",
+      "description": "The passkey was not confirmed: the setting is unchanged (also the place of wallet-api's sentence for a refused change)"
+    },
+    {
+      "id": "send-passkey-prompt",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-passkey-prompt",
+      "description": "Bitcoin review after Confirm and send while the passkey is asked: Confirm with your passkey…"
+    },
+    {
+      "id": "send-passkey-declined",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-passkey-declined",
+      "description": "Bitcoin payment whose passkey prompt gave nothing before the signature: nothing was sent, Try again prepares it again"
+    },
+    {
+      "id": "send-passkey-declined-kept",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-passkey-declined-kept",
+      "description": "Bitcoin payment whose passkey was asked only at submit and not confirmed: the signed payment is kept, Try again submits it again"
+    },
+    {
+      "id": "lightning-passkey-prompt",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-passkey-prompt",
+      "description": "Lightning payment after Confirm and send while the passkey is asked (stage verifying)"
+    },
+    {
+      "id": "lightning-passkey-declined",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-passkey-declined",
+      "description": "Lightning payment whose passkey prompt gave nothing: nothing was sent, Try again"
+    },
+    {
       "id": "send-destination-checking",
       "source": "src/components/home/wallet/passkey-transfer.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-send-destination-checking",

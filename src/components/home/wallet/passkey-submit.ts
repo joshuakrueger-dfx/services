@@ -1,5 +1,6 @@
 import type { ApiException, WalletApiRefusal } from '@dfx.swiss/core';
 import { PASSKEY_GENERIC_ERROR, passkeyMessage } from './passkey-host';
+import { PASSKEY_NOT_CONFIRMED, PASSKEY_NOT_CONFIRMED_KEPT } from './passkey-payment-prompt';
 import type { BitcoinSubmitFailure } from './wallet-client';
 
 // BitcoinSend reports a failure after signing as a BitcoinSubmitError with the code `submit-unknown` (it may have
@@ -8,6 +9,23 @@ import type { BitcoinSubmitFailure } from './wallet-client';
 export const PAYMENT_MAY_HAVE_BEEN_SENT = 'The payment may have been sent.';
 export const PAYMENT_RESUBMIT_HINT = 'Try again submits this same payment again.';
 export const PAYMENT_REFUSED = 'The payment was refused.';
+
+// "Passkey before every payment": the passkey prompt gave no assertion (the package's PasskeyDeclinedError, code
+// `passkey-declined`). Nothing was signed with it. The sentences are in passkey-payment-prompt.ts.
+export const PASSKEY_DECLINED = 'passkey-declined';
+
+function codeOf(value: unknown): unknown {
+  return typeof value === 'object' && value !== null ? (value as { code?: unknown }).code : undefined;
+}
+
+// The error itself, or the cause the package names for a kept signed payment (BitcoinSubmitError.cause).
+export function passkeyDeclined(error: unknown): boolean {
+  return (
+    codeOf(error) === PASSKEY_DECLINED ||
+    codeOf(typeof error === 'object' && error !== null ? (error as { cause?: unknown }).cause : undefined) ===
+      PASSKEY_DECLINED
+  );
+}
 
 export type SubmitFailureCode = BitcoinSubmitFailure['code'];
 // wallet-api's refusal as the package reads it: the sentence for the user and whether the same request can succeed.
@@ -67,6 +85,13 @@ export function walletAnswerText(error: unknown): string {
 export function paymentFailure(error: unknown): PaymentFailure {
   const code = submitFailureCode(error);
   const refusal = paymentRefusal(error);
+  // A declined passkey prompt: with a kept signed payment the same payment is submitted again (the package's
+  // protocol); without one nothing exists to submit, and the caller prepares the payment anew.
+  if (passkeyDeclined(error)) {
+    return code === undefined
+      ? { text: PASSKEY_NOT_CONFIRMED, retry: false }
+      : { text: PASSKEY_NOT_CONFIRMED_KEPT, retry: true };
+  }
   if (code === 'submit-unknown') return { text: refusal?.userMessage ?? PAYMENT_MAY_HAVE_BEEN_SENT, retry: true };
   if (refusal) return { text: refusal.userMessage, retry: code === 'submit-refused' && refusal.retryable };
   if (code === 'submit-refused') return { text: PAYMENT_REFUSED, retry: false };

@@ -189,6 +189,9 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
       // the Spark network wallet-api's config names; it is pure and sends nothing.
       'SparkDeviceSession',
       'sparkNetworkOf',
+      // "Passkey before every payment" of the account on the same WalletApi (switch walletPaymentConfirmation): it
+      // reads and changes the setting below /v1/wallet/payment-confirmation and asks the passkey of this page.
+      'PaymentConfirmation',
     ]),
   },
   // The state of the Spark wallet screen: it reads only the session it is given (built in wallet-client.ts) and
@@ -1432,6 +1435,12 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
       "import { useSparkWallet } from '@dfx.swiss/react';",
       "passkey-desk.tsx:1: uses useSparkWallet of '@dfx.swiss/react', not wallet-api",
     ],
+    // The payment confirmation is built in wallet-client.ts only; the screens get the session's object.
+    [
+      'passkey-payment-confirmation.tsx',
+      "import { PaymentConfirmation } from '@dfx.swiss/wallet';",
+      "passkey-payment-confirmation.tsx:1: uses PaymentConfirmation of '@dfx.swiss/wallet', not wallet-api",
+    ],
     [
       'passkey-spark.tsx',
       "import { SparkWalletStore } from '@dfx.swiss/react';",
@@ -1470,6 +1479,8 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
     ['a.ts', "import { RP_IDS, type KeyRing } from '@dfx.swiss/wallet';"],
     ['wallet-client.ts', "import { BitcoinSend, WalletApiAuth } from '@dfx.swiss/wallet';"],
     ['wallet-client.ts', "import { SparkDeviceSession, sparkNetworkOf } from '@dfx.swiss/wallet';"],
+    ['wallet-client.ts', "import { PaymentConfirmation } from '@dfx.swiss/wallet';"],
+    ['passkey-session.ts', "import type { PaymentConfirmation } from '@dfx.swiss/wallet';"],
     ['passkey-spark.tsx', "import { useSparkWallet } from '@dfx.swiss/react';"],
     ['a.ts', "import { x } from './passkey-net';"],
     ['a.ts', "import { x } from './passkey-net/index';"],

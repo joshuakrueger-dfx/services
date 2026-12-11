@@ -86,7 +86,9 @@ function SparkLink({
 }): null {
   const [session, setSession] = useState<SparkWalletSession>();
   const [unavailable, setUnavailable] = useState(false);
-  const { token, accountId, keys } = open;
+  // "Passkey before every payment" of the session: the device session asks it before a send is signed, and the
+  // hook reads the setting with the same object.
+  const { token, accountId, keys, paymentConfirmation } = open;
 
   useEffect(() => {
     const shown = handbookSession();
@@ -113,9 +115,12 @@ function SparkLink({
       setUnavailable(false);
       device.disconnect().catch(() => undefined);
     };
-  }, [token, accountId, keys, sparkNetwork]);
+  }, [token, accountId, keys, sparkNetwork, paymentConfirmation]);
 
-  const wallet = useSparkWallet(session, { sessionToken: token });
+  const wallet = useSparkWallet(session, {
+    sessionToken: token,
+    ...(paymentConfirmation ? { paymentConfirmation } : {}),
+  });
 
   useEffect(() => {
     onChange(unavailable ? { status: 'unavailable' } : { status: 'open', wallet });

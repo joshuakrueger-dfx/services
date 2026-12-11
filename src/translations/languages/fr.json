@@ -1147,7 +1147,17 @@
     "Continue this payment": "Poursuivre ce paiement",
     "Check again": "Vérifier à nouveau",
     "Show the payment that is on its way": "Afficher le paiement en cours",
-    "Preparing the payment…": "Préparation du paiement…"
+    "Preparing the payment…": "Préparation du paiement…",
+    "Payments": "Paiements",
+    "Passkey before every payment": "Passkey avant chaque paiement",
+    "Every payment needs your passkey.": "Chaque paiement nécessite votre passkey.",
+    "Payments are confirmed with the button.": "Les paiements sont confirmés avec le bouton.",
+    "Confirm with your passkey…": "Confirmez avec votre passkey…",
+    "The passkey was not confirmed. The setting is unchanged.": "La passkey n’a pas été confirmée. Le réglage est inchangé.",
+    "The setting could not be loaded.": "Le réglage n’a pas pu être chargé.",
+    "The passkey was not confirmed": "La passkey n’a pas été confirmée",
+    "The passkey was not confirmed. Nothing was sent.": "La passkey n’a pas été confirmée. Rien n’a été envoyé.",
+    "The passkey was not confirmed. The payment was not sent yet.": "La passkey n’a pas été confirmée. Le paiement n’a pas encore été envoyé."
   },
   "screens/buy": {
     "You spend": "Vous dépensez",

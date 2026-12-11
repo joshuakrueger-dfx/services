@@ -32,6 +32,7 @@ const mockAuthCreated = jest.fn((_deps: unknown) => undefined);
 const mockCeremoniesCreated = jest.fn((_env: unknown) => undefined);
 const mockSendCreated = jest.fn((_deps: unknown) => undefined);
 const mockSparkCreated = jest.fn((_options: unknown) => undefined);
+const mockConfirmationCreated = jest.fn((_options: unknown) => undefined);
 const mockSparkNetworkOf = jest.fn((_config: unknown, _gate: unknown): unknown => 'regtest');
 const mockNetwork = jest.fn((_env: unknown) => 'regtest');
 const mockWalletEnvForHost = jest.fn((_hostname: unknown) => 'stg');
@@ -74,6 +75,10 @@ jest.mock('@dfx.swiss/wallet', () => ({
     return { spark: true };
   },
   sparkNetworkOf: (config: unknown, gate: unknown) => mockSparkNetworkOf(config, gate),
+  PaymentConfirmation: function PaymentConfirmation(options: unknown) {
+    mockConfirmationCreated(options);
+    return { confirmation: true };
+  },
 }));
 
 jest.mock('@dfx.swiss/core', () => ({
@@ -95,6 +100,7 @@ jest.mock('../components/home/wallet/passkey-host', () => ({
 }));
 
 import { credentialBytes } from '../components/home/wallet/passkey-bytes';
+import { paymentPromptOpen, setPaymentPrompt } from '../components/home/wallet/passkey-payment-prompt';
 import type { OpenPasskey } from '../components/home/wallet/passkey-session';
 import { createWalletApi, createWalletClient } from '../components/home/wallet/wallet-client';
 import { Api } from '../config/api';
@@ -641,6 +647,90 @@ describe('createWalletClient', () => {
       api: mockWalletApiCreated.mock.calls[0][1],
       keys,
       token: 'wallet-token',
+    });
+  });
+
+  describe('passkey before every payment', () => {
+    const passkey = { required: jest.fn(), confirm: jest.fn() };
+    const withPasskey = { ...session, paymentConfirmation: passkey } as unknown as OpenPasskey;
+    type Watched = { required: () => Promise<boolean>; confirm: (kind: string, id: string) => Promise<unknown> };
+    const built = () => (mockSendCreated.mock.calls[0][0] as { paymentConfirmation?: Watched }).paymentConfirmation;
+
+    afterEach(() => setPaymentPrompt(false));
+
+    it('builds the confirmation of the session on the same wallet api, with its token and the page ceremonies', () => {
+      const client = createWalletClient();
+
+      expect(client.paymentConfirmation(session)).toEqual({ confirmation: true });
+      expect(mockConfirmationCreated).toHaveBeenCalledTimes(1);
+      expect(mockConfirmationCreated).toHaveBeenCalledWith({
+        api: mockWalletApiCreated.mock.calls[0][1],
+        token: 'wallet-token',
+        ceremonies: { ceremonies: true },
+        enabled: true,
+      });
+    });
+
+    it('gives a Bitcoin payment no confirmation while the session has none: the payment is built as before', () => {
+      createWalletClient().bitcoinSend(session, keys);
+
+      expect(mockSendCreated.mock.calls[0][0]).toEqual({
+        api: mockWalletApiCreated.mock.calls[0][1],
+        keys,
+        token: 'wallet-token',
+      });
+      expect(mockSendCreated.mock.calls[0][0]).not.toHaveProperty('paymentConfirmation');
+    });
+
+    it("gives a Bitcoin payment the session's confirmation: the package reads the setting and asks through it", async () => {
+      passkey.required.mockResolvedValue(true);
+      passkey.confirm.mockResolvedValue({ challengeId: 'c1', response: {} });
+      createWalletClient().bitcoinSend(withPasskey, keys);
+      const watched = built() as Watched;
+
+      await expect(watched.required()).resolves.toBe(true);
+      expect(passkey.required).toHaveBeenCalledTimes(1);
+      await expect(watched.confirm('bitcoin', 'prepare-1')).resolves.toEqual({ challengeId: 'c1', response: {} });
+      expect(passkey.confirm).toHaveBeenCalledWith('bitcoin', 'prepare-1');
+    });
+
+    it('tells the send page while the passkey prompt of the payment is open, and when it ended', async () => {
+      let answer: (value: unknown) => void = () => undefined;
+      passkey.confirm.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      createWalletClient().bitcoinSend(withPasskey, keys);
+
+      expect(paymentPromptOpen()).toBe(false);
+      const asked = (built() as Watched).confirm('bitcoin', 'prepare-1');
+      expect(paymentPromptOpen()).toBe(true);
+      answer({ challengeId: 'c1' });
+      await asked;
+      expect(paymentPromptOpen()).toBe(false);
+    });
+
+    it('closes the notice also when the prompt gave nothing, and passes the refusal on unchanged', async () => {
+      const declined = Object.assign(new Error('The passkey did not confirm'), { code: 'passkey-declined' });
+      passkey.confirm.mockRejectedValue(declined);
+      createWalletClient().bitcoinSend(withPasskey, keys);
+
+      await expect((built() as Watched).confirm('bitcoin', 'prepare-1')).rejects.toBe(declined);
+      expect(paymentPromptOpen()).toBe(false);
+    });
+
+    it("gives the Spark session the session's confirmation, and none while the session has none", () => {
+      const client = createWalletClient();
+      const config = { families: { spark: true }, sparkNetwork: 'regtest' };
+
+      client.sparkSession({ ...withPasskey, accountId: 'account-1' }, config);
+      client.sparkSession({ ...session, accountId: 'account-1' }, config);
+
+      expect((mockSparkCreated.mock.calls[0][0] as { paymentConfirmation?: unknown }).paymentConfirmation).toBe(
+        passkey,
+      );
+      expect(mockSparkCreated.mock.calls[1][0]).not.toHaveProperty('paymentConfirmation');
     });
   });
 

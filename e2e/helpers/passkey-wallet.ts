@@ -358,6 +358,29 @@ export interface DeskRouteOptions {
   destination?: Record<string, unknown> | 'hold';
   // GET /v1/wallet/prices names a price of every display currency, so a Lightning amount can be entered in fiat.
   prices?: boolean;
+  // "Passkey before every payment" (wallet-api's routes below /v1/wallet/payment-confirmation): the stored value, and
+  // how the routes answer. `read`: the setting cannot be read ('fail') or its answer never comes ('hold').
+  // `settingBegin` and `paymentBegin`: the challenge for a change of the setting and for a payment; 'hold' never
+  // answers (the page stays at the passkey step), 'other-passkey' names a passkey this device does not hold, so the
+  // browser's prompt gives nothing. Absent, the routes are not mocked (404).
+  paymentConfirmation?: {
+    value: boolean;
+    read?: 'fail' | 'hold';
+    settingBegin?: 'hold' | 'other-passkey';
+    paymentBegin?: 'hold' | 'other-passkey';
+  };
+  // Submit answers 403 PaymentConfirmationRequired: the account's setting was switched on after the payment read it.
+  submitNeedsPasskey?: boolean;
+}
+
+// A challenge for a passkey this device does not hold: the browser's prompt finds no passkey and gives no assertion.
+function otherPasskeyChallenge(): Record<string, unknown> {
+  return {
+    ...DESK_CHALLENGE,
+    allowCredentials: [
+      { type: 'public-key', id: deskBase64Url(Array.from({ length: 16 }, (_, index) => 200 + index)) },
+    ],
+  };
 }
 
 // The wallet account of a session with a slot key (DeskRouteOptions.slotKey).
@@ -374,6 +397,45 @@ export async function installDeskRoutes(page: Page, options: DeskRouteOptions = 
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    const passkeySetting = options.paymentConfirmation;
+    if (passkeySetting && path.endsWith('/wallet/payment-confirmation') && method === 'GET') {
+      if (passkeySetting.read === 'hold') return;
+      if (passkeySetting.read === 'fail') {
+        return fulfillJson(route, { statusCode: 503, code: 'ServiceUnavailable', message: 'ServiceUnavailable' }, 503);
+      }
+      return fulfillJson(route, { passkeyBeforePayment: passkeySetting.value });
+    }
+    if (passkeySetting && path.endsWith('/wallet/payment-confirmation/setting/begin') && method === 'POST') {
+      if (passkeySetting.settingBegin === 'hold') return;
+      return fulfillJson(
+        route,
+        passkeySetting.settingBegin === 'other-passkey' ? otherPasskeyChallenge() : DESK_CHALLENGE,
+      );
+    }
+    if (passkeySetting && path.endsWith('/wallet/payment-confirmation/setting') && method === 'PUT') {
+      const asked = JSON.parse(request.postData() ?? '{}') as { passkeyBeforePayment?: boolean };
+      return fulfillJson(route, { passkeyBeforePayment: asked.passkeyBeforePayment === true });
+    }
+    if (passkeySetting && path.endsWith('/wallet/payment-confirmation/begin') && method === 'POST') {
+      if (passkeySetting.paymentBegin === 'hold') return;
+      return fulfillJson(
+        route,
+        passkeySetting.paymentBegin === 'other-passkey' ? otherPasskeyChallenge() : DESK_CHALLENGE,
+      );
+    }
+    if (method === 'POST' && path.endsWith('/bitcoin/BitcoinRegtest/submit') && options.submitNeedsPasskey) {
+      return fulfillJson(
+        route,
+        {
+          statusCode: 403,
+          code: 'PaymentConfirmationRequired',
+          message: 'PaymentConfirmationRequired',
+          userMessage: 'Confirm this payment with your passkey.',
+          retryable: true,
+        },
+        403,
+      );
+    }
     if (method === 'POST' && path.endsWith('/wallet/destination') && options.destination) {
       if (options.destination === 'hold') return;
       const status = Number(options.destination.statusCode ?? 200);
