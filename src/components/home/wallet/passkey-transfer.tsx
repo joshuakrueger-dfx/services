@@ -1727,7 +1727,7 @@ export function PasskeySendPanel({
               <label className={`grid gap-2 ${PASSKEY_SECTION_LABEL}`}>
                 {t('Bitcoin address')}
                 <input
-                  autoFocus
+                  data-autofocus
                   value={entry}
                   aria-label={t('Bitcoin address')}
                   aria-describedby="passkey-send-address-hint"
