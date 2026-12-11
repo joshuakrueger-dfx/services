@@ -1083,7 +1083,7 @@ describe('send stage scrollport frame', () => {
       expect(stage).not.toHaveAttribute('data-send-desk');
       expect(stage.style.minHeight).toBe('792px');
       expect(stage.style.maxHeight).toBe('');
-      expect(screen.getByRole('button', { name: 'Continue' }).className).toContain('border-[transparent]');
+      expect(screen.getByRole('button', { name: 'Continue' }).className).toContain('bg-primary-blue');
       expect(within(stage).queryByRole('heading')).not.toBeInTheDocument();
     } finally {
       unmount?.();
@@ -1384,7 +1384,7 @@ describe('PasskeySendPanel', () => {
     expect(note).toHaveClass('w-full');
     const box = note.closest('.passkey-amount-field');
     expect(box).not.toBe(note);
-    expect(box).toHaveClass('w-full', 'rounded-[16px]', 'border-dfxGray-500', 'bg-white');
+    expect(box).toHaveClass('w-full', 'rounded-lg', 'border-dfxGray-500', 'bg-white');
     expect(screen.getByRole('button', { name: 'Send everything' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Send everything' }));
     expect(screen.getByRole('button', { name: 'Send everything' })).toHaveAttribute('aria-pressed', 'false');
@@ -2184,8 +2184,8 @@ describe('PasskeySendPanel', () => {
     const copy = screen.getByRole('button', { name: 'Copy transaction ID' });
     expect(copy.textContent ?? '').not.toMatch(/\S/);
     expect(copy.querySelector('svg')).not.toBeNull();
-    expect(copy).toHaveClass('h-9', 'w-9');
-    expect(copy.closest('dl')).toHaveClass('overflow-hidden', 'rounded-[16px]', 'bg-dfxGray-300');
+    expect(copy).toHaveClass('h-11', 'w-11');
+    expect(copy.closest('dl')).toHaveClass('overflow-hidden', 'rounded-lg', 'bg-white', 'shadow-dfx');
     expect(copy.closest('dl')?.parentElement).toHaveClass('passkey-send-done-content', 'grid-cols-1');
     const statusSaysCopied = (status: HTMLElement): boolean => status.textContent === 'Copied';
     expect(screen.queryAllByRole('status').filter(statusSaysCopied)).toHaveLength(0);

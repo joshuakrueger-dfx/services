@@ -53,6 +53,19 @@ import {
   type WalletCurrency,
 } from './passkey-price';
 import { sendReview } from './passkey-send-review';
+import {
+  PASSKEY_CARD,
+  PASSKEY_COIN_ICON,
+  PASSKEY_ICON_BUTTON,
+  PASSKEY_ROW,
+  PASSKEY_ROW_BODY,
+  PASSKEY_ROW_TITLE,
+  PASSKEY_SECTION_LABEL,
+  PASSKEY_TITLE,
+  PasskeyDisc,
+  PasskeyHoldingRow,
+  PasskeyIcon,
+} from './passkey-login-frame';
 import PasskeyRevokeSheet from './passkey-revoke-sheet';
 import {
   clearDeskSendProgress,
@@ -119,6 +132,7 @@ type DfxPath = '/buy' | '/sell';
 type DfxMode = 'push' | 'replace';
 
 const TOAST_DURATION_MS = 4000;
+const ADDRESS_ICON = 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3';
 const SEND_IN_FLIGHT = 'Sending…';
 export const ADDRESS_REUSE_HINT =
   'All Bitcoin addresses of this wallet are used. This address is shown again; payments to a reused address are easier to link to you.';
@@ -931,14 +945,14 @@ export default function PasskeyDesk({
   // the app could neither see in the balance nor spend.
   const reuseHint = (testId: string) =>
     open.addressLimitReached === true && bitcoinEnabled ? (
-      <p data-testid={testId} className="px-4 pb-3 text-sm text-dfxGray-800">
+      <p data-testid={testId} className="px-4 pb-3 pt-1 text-sm font-medium leading-snug text-dfxGray-800">
         {t(ADDRESS_REUSE_HINT)}
       </p>
     ) : null;
   const toastView = toast && (
     <div
       role="status"
-      className="fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-md bg-dfxBlue-800 px-4 py-3 text-white"
+      className="fixed bottom-5 left-1/2 z-[60] max-w-[calc(100%-40px)] -translate-x-1/2 break-words rounded-lg bg-dfxBlue-800 px-4 py-3 text-sm font-semibold leading-snug text-white shadow-dfx"
       onClick={dismissToast}
     >
       {toast}
@@ -1084,71 +1098,57 @@ export default function PasskeyDesk({
         />
       )}
       {expanded && (
-        <section id="passkey-wallet-details" className="mt-6">
-          <h2 className="mb-2 text-[20px] font-bold leading-[1.3]">{t('Your wallet')}</h2>
-          <div className="overflow-hidden rounded-[16px] bg-dfxGray-300">
+        <section id="passkey-wallet-details" className="mt-8">
+          <h2 className={`${PASSKEY_TITLE} mb-2.5 px-1`}>{t('Your wallet')}</h2>
+          <div className={PASSKEY_CARD}>
             {(assetListShown ? undefined : shownAssets)?.map((asset, index) => {
               const fiat = asset[fiatKey(currentSymbol)];
               return (
-                <div
+                <PasskeyHoldingRow
                   key={`${asset.name}:${index}`}
-                  className="flex min-h-[60px] items-center justify-between gap-2 border-b border-dfxGray-400 px-4 py-3"
-                >
-                  <div>
-                    <b className="font-semibold">{asset.name}</b>
-                    {asset.network && <p className="text-sm leading-[1.43] text-dfxBlue-400">{asset.network}</p>}
-                  </div>
-                  <div className="text-right">
-                    <div>{asset.amount}</div>
-                    {fiat !== undefined && (
-                      <div className="text-sm leading-[1.43] text-dfxBlue-400">
-                        {currentSymbol} {formatWalletAmount(fiat, locale)}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                  icon={PASSKEY_COIN_ICON}
+                  title={asset.name}
+                  subtitle={asset.network}
+                  balance={asset.amount}
+                  value={fiat === undefined ? undefined : `${currentSymbol} ${formatWalletAmount(fiat, locale)}`}
+                />
               );
             })}
-            <h3 className="px-4 pt-4 text-sm font-semibold leading-[1.43] text-dfxGray-800">{t('Addresses')}</h3>
+          </div>
+          <h3 className={`${PASSKEY_SECTION_LABEL} mb-2 mt-6`}>{t('Addresses')}</h3>
+          <div className={PASSKEY_CARD}>
             <ul>
               {receiveRows.map((row) => (
-                <li
-                  key={`${row.family}:${'address' in row ? row.address : row.error}`}
-                  className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-2"
-                >
-                  <div className="min-w-0">
-                    <b className="font-medium">{row.label}</b>
-                    {'address' in row ? (
-                      <p
-                        className="truncate font-mono text-sm leading-[1.43] text-dfxBlue-400 [font-feature-settings:'calt'_0]"
-                        title={row.address}
+                <li key={`${row.family}:${'address' in row ? row.address : row.error}`} className={PASSKEY_ROW}>
+                  <PasskeyDisc tone={'address' in row ? 'neutral' : 'danger'}>
+                    <PasskeyIcon path={ADDRESS_ICON} />
+                  </PasskeyDisc>
+                  <span className={PASSKEY_ROW_BODY}>
+                    <span className="min-w-0 flex-1">
+                      <b className={PASSKEY_ROW_TITLE}>{row.label}</b>
+                      {'address' in row ? (
+                        <span
+                          className="mt-0.5 block truncate font-mono text-sm leading-snug text-dfxGray-800 [font-feature-settings:'calt'_0]"
+                          title={row.address}
+                        >
+                          {row.address.slice(0, 10)}…{row.address.slice(-8)}
+                        </span>
+                      ) : (
+                        <span className="mt-0.5 block text-sm font-semibold leading-snug text-dfxRedBlue-400">
+                          {row.error}
+                        </span>
+                      )}
+                    </span>
+                    {'address' in row && (
+                      <button
+                        className={PASSKEY_ICON_BUTTON}
+                        aria-label={`${t('Copy address')} ${row.label}`}
+                        onClick={() => void copyAddress(row.address)}
                       >
-                        {row.address.slice(0, 10)}…{row.address.slice(-8)}
-                      </p>
-                    ) : (
-                      <p className="text-sm leading-[1.43] text-dfxRedBlue-400">{row.error}</p>
+                        <PasskeyIcon path="M9 9h10v10H9zM5 15V5h10" className="h-5 w-5" />
+                      </button>
                     )}
-                  </div>
-                  {'address' in row && (
-                    <button
-                      className="grid h-11 w-11 shrink-0 place-items-center rounded-[12px] bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                      aria-label={`${t('Copy address')} ${row.label}`}
-                      onClick={() => void copyAddress(row.address)}
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-5 w-5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M9 9h10v10H9zM5 15V5h10" />
-                      </svg>
-                    </button>
-                  )}
+                  </span>
                 </li>
               ))}
             </ul>
