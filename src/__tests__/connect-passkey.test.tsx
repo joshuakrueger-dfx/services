@@ -222,7 +222,7 @@ describe('ConnectPasskey', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Preparing your login…');
     expect(screen.getByTestId('passkey-dfx-spinner')).toBeInTheDocument();
     expect(screen.getByTestId('passkey-flow')).toHaveAttribute('data-variant', 'preparing');
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('border-dfxGray-500');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('bg-dfxGray-400');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(mockOnCancel).toHaveBeenCalledTimes(1);
     expect(mockCheckPasskeyPlatform).toHaveBeenCalledWith('loc');
@@ -803,7 +803,7 @@ describe('ConnectPasskey', () => {
     await click('Log in');
     const notice = screen.getByTestId('passkey-login-notice');
     expect(notice).toHaveTextContent('This passkey is not an account');
-    expect(notice).toHaveClass('bg-[#eef2f8]');
+    expect(notice).toHaveClass('bg-dfxGray-300');
     expect(notice.querySelector('svg')).not.toBeNull();
     expect(screen.getByText('This passkey is not an account')).toBeInTheDocument();
     mockLogin.mockRejectedValueOnce(namedError('NotAllowedError'));

@@ -7,7 +7,26 @@ import { useSettingsContext } from '../../../contexts/settings.context';
 import { ConnectProps } from '../connect-shared';
 import { useNavigation } from '../../../hooks/navigation.hook';
 import PasskeyDesk from './passkey-desk';
-import { PasskeyFlowButton, PasskeyFlowFrame, PasskeyFlowNotice, PasskeyMiniCard } from './passkey-login-frame';
+import {
+  PASSKEY_CARD,
+  PASSKEY_HEADLINE,
+  PASSKEY_LEAD,
+  PASSKEY_PRIMARY_BUTTON,
+  PASSKEY_ROW,
+  PASSKEY_ROW_BODY,
+  PASSKEY_ROW_HOVER,
+  PASSKEY_ROW_SUB,
+  PASSKEY_ROW_TITLE,
+  PasskeyBadges,
+  PasskeyChevron,
+  PasskeyDisc,
+  PasskeyFlowButton,
+  PasskeyFlowFrame,
+  PasskeyFlowNotice,
+  PasskeyGlyph,
+  PasskeyIcon,
+  PasskeyMiniCard,
+} from './passkey-login-frame';
 import PasskeyPassword, {
   PASSKEY_PASSWORD_RATE_LIMITED,
   PASSKEY_PASSWORD_ALREADY_SET,
@@ -22,7 +41,7 @@ import {
   PASSKEY_WALLET_NAME_REJECTED,
   passkeyWalletNameRejected,
 } from './passkey-wallet-name';
-import PasskeyWelcome, { PasskeyCreating } from './passkey-welcome';
+import PasskeyWelcome, { PASSKEY_WELCOME_SECURE, PASSKEY_WELCOME_WHAT, PasskeyCreating } from './passkey-welcome';
 import type { PasskeyHistory } from './passkey-wallet-history';
 import {
   passkeyDismissed,
@@ -109,8 +128,10 @@ async function copyPageUrl(invite?: string): Promise<boolean> {
   }
 }
 
-const FLOW_TITLE = 'text-center text-lg font-bold leading-[1.3] text-dfxBlue-800';
-const FLOW_COPY = 'text-center text-base leading-[1.5] text-dfxGray-800';
+const FLOW_TITLE = PASSKEY_HEADLINE;
+const FLOW_COPY = PASSKEY_LEAD;
+export const PASSKEY_EXISTING_HINT = 'With the passkey of your wallet';
+const USER_PLUS = 'M15 19a6 6 0 00-12 0M9 11a4 4 0 100-8 4 4 0 000 8zM19 8v6M16 11h6';
 
 // Register and log in on the page host, then keep the account in this tab so the rest of the
 // merged passkey routes can be tried. /wallet opens this screen without a flag. The tile on /login
@@ -634,22 +655,41 @@ export default function ConnectPasskey(props: ConnectProps & { invitation?: bool
     );
   }
 
+  // One filled button for whoever starts (a new wallet), then what one may already have as a row of a card.
   if (view === 'choice') {
     return (
       <PasskeyFlowFrame
         variant="start"
         actions={
           <>
-            <PasskeyFlowButton
-              tone="primary"
-              label={translate('screens/home', PASSKEY_EXISTING)}
-              onClick={() => startAuthenticate()}
-            />
-            <PasskeyFlowButton
-              tone="secondary"
-              label={translate('screens/home', PASSKEY_CREATE)}
-              onClick={() => openWelcome('choice')}
-            />
+            <button type="button" className={PASSKEY_PRIMARY_BUTTON} onClick={() => openWelcome('choice')}>
+              <PasskeyIcon path={USER_PLUS} className="h-5 w-5" />
+              {translate('screens/home', PASSKEY_CREATE)}
+            </button>
+            <div className={`${PASSKEY_CARD} mt-4`}>
+              <button
+                type="button"
+                className={`${PASSKEY_ROW} ${PASSKEY_ROW_HOVER}`}
+                aria-labelledby="passkey-existing-title"
+                aria-describedby="passkey-existing-hint"
+                onClick={() => startAuthenticate()}
+              >
+                <PasskeyDisc>
+                  <PasskeyGlyph className="h-5 w-5" strokeWidth={1.75} />
+                </PasskeyDisc>
+                <span className={PASSKEY_ROW_BODY}>
+                  <span className="min-w-0 flex-1">
+                    <span id="passkey-existing-title" className={PASSKEY_ROW_TITLE}>
+                      {translate('screens/home', PASSKEY_EXISTING)}
+                    </span>
+                    <span id="passkey-existing-hint" className={PASSKEY_ROW_SUB}>
+                      {translate('screens/home', PASSKEY_EXISTING_HINT)}
+                    </span>
+                  </span>
+                  <PasskeyChevron />
+                </span>
+              </button>
+            </div>
           </>
         }
       >
@@ -660,6 +700,7 @@ export default function ConnectPasskey(props: ConnectProps & { invitation?: bool
           name=""
         />
         <p className={FLOW_TITLE}>{translate('screens/home', PASSKEY_CHOICE_HEADING)}</p>
+        <PasskeyBadges />
       </PasskeyFlowFrame>
     );
   }
@@ -729,6 +770,8 @@ export default function ConnectPasskey(props: ConnectProps & { invitation?: bool
     );
   }
 
+  // The start: the mark, the title, what a passkey is and the badges; the one big button; where the passkey is
+  // kept as a quiet line under it.
   return (
     <PasskeyFlowFrame
       variant="start"
@@ -740,6 +783,7 @@ export default function ConnectPasskey(props: ConnectProps & { invitation?: bool
           onClick={() => startLogin()}
         />
       }
+      footer={<p>{translate('screens/home', PASSKEY_WELCOME_SECURE)}</p>}
     >
       <PasskeyMiniCard
         testId="passkey-login-card"
@@ -749,6 +793,8 @@ export default function ConnectPasskey(props: ConnectProps & { invitation?: bool
       />
       {sheetError ? <PasskeyFlowNotice tone="danger" body={translate('screens/home', sheetError)} /> : null}
       <h2 className={FLOW_TITLE}>{translate('screens/home', PASSKEY_LOGIN_HEADING)}</h2>
+      <p className={FLOW_COPY}>{translate('screens/home', PASSKEY_WELCOME_WHAT)}</p>
+      <PasskeyBadges />
       {notice ? <p className={FLOW_COPY}>{translate('screens/home', notice)}</p> : null}
     </PasskeyFlowFrame>
   );

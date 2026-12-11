@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
-import { PasskeyFlowButton, PasskeyFlowFrame, PasskeyMiniCard } from './passkey-login-frame';
+import {
+  PASSKEY_FIELD,
+  PASSKEY_FIELD_ERROR,
+  PASSKEY_FIELD_FRAME,
+  PASSKEY_FIELD_HINT,
+  PASSKEY_FIELD_MESSAGE,
+  PASSKEY_HEADLINE as HEADLINE,
+  PASSKEY_LEAD,
+  PASSKEY_NOTE,
+  PASSKEY_SECTION_LABEL,
+  PasskeyBadges,
+  PasskeyFlowButton,
+  PasskeyFlowFrame,
+  PasskeyMiniCard,
+} from './passkey-login-frame';
 import { normalizePasskeyWalletName, PASSKEY_WALLET_NAME_MAX, passkeyWalletNameError } from './passkey-wallet-name';
 
 export const PASSKEY_WELCOME_HEADING = 'Welcome to your DFX wallet';
@@ -71,21 +85,17 @@ export default function PasskeyWelcome({
     >
       <PasskeyMiniCard testId="passkey-welcome-card" idPrefix="dfxwelcome" walletLabel={t('Wallet')} name={preview} />
 
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-center text-lg font-bold leading-[1.3] text-dfxBlue-800 focus-visible:outline focus-visible:outline-2"
-      >
+      <h2 ref={headingRef} tabIndex={-1} className={`${HEADLINE} focus-visible:outline focus-visible:outline-2`}>
         {t(PASSKEY_WELCOME_HEADING)}
       </h2>
-      <p className="text-left text-base font-normal leading-[1.5]">
-        <span className="text-dfxGray-800">{t(PASSKEY_WELCOME_INTRO)}</span>{' '}
-        <span className="text-dfxGray-800">{t(PASSKEY_WELCOME_WHAT)}</span>{' '}
-        <span className="text-dfxGray-800">{t(PASSKEY_WELCOME_SECURE)}</span>
+      <p className={PASSKEY_LEAD}>
+        <span>{t(PASSKEY_WELCOME_INTRO)}</span> <span>{t(PASSKEY_WELCOME_WHAT)}</span>{' '}
+        <span>{t(PASSKEY_WELCOME_SECURE)}</span>
       </p>
+      <PasskeyBadges />
 
-      <div className="grid gap-2 text-left">
-        <label htmlFor="passkey-wallet-name" className="text-sm font-semibold leading-[1.43] text-dfxBlue-800">
+      <div className="mt-3 grid gap-2 text-left">
+        <label htmlFor="passkey-wallet-name" className={PASSKEY_SECTION_LABEL}>
           {t(PASSKEY_WALLET_NAME_LABEL)}
         </label>
         <input
@@ -107,15 +117,13 @@ export default function PasskeyWelcome({
               submit();
             }
           }}
-          className={`h-[52px] rounded-[12px] border bg-white px-4 text-base leading-[1.5] text-dfxBlue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800 ${
-            showError ? 'border-dfxRedBlue-400' : 'border-dfxGray-500 focus-visible:border-dfxBlue-800'
-          }`}
+          className={`${PASSKEY_FIELD} ${showError ? PASSKEY_FIELD_ERROR : PASSKEY_FIELD_FRAME}`}
         />
-        <p id="passkey-wallet-name-hint" className="text-sm leading-[1.43] text-dfxGray-800">
+        <p id="passkey-wallet-name-hint" className={PASSKEY_FIELD_HINT}>
           {t(PASSKEY_WALLET_NAME_HINT, { max })}
         </p>
         {shownError !== undefined ? (
-          <p id="passkey-wallet-name-error" role="alert" className="text-sm leading-[1.43] text-dfxRedBlue-400">
+          <p id="passkey-wallet-name-error" role="alert" className={PASSKEY_FIELD_MESSAGE}>
             {t(shownError, { max })}
           </p>
         ) : null}
@@ -144,19 +152,15 @@ export function PasskeyCreating({ name, onCancel }: { name: string; onCancel: ()
         walletLabel={translate('screens/home', 'Wallet')}
         name={name}
       />
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-center text-lg font-bold leading-[1.3] text-dfxBlue-800 focus-visible:outline focus-visible:outline-2"
-      >
+      <h2 ref={headingRef} tabIndex={-1} className={`${HEADLINE} focus-visible:outline focus-visible:outline-2`}>
         {translate('screens/home', PASSKEY_CREATING_HEADING)}
       </h2>
-      <div className="grid w-full justify-items-center gap-4 text-center">
+      <div className="grid w-full justify-items-center gap-5 pt-4 text-center">
         <picture className="block h-14 w-14" data-testid="passkey-dfx-spinner">
           <source media="(prefers-reduced-motion: reduce)" srcSet="/images/passkey-loader-still.svg" />
           <img className="h-14 w-14" src="/images/passkey-loader.svg" alt="" />
         </picture>
-        <p role="status" className="text-center text-base leading-[1.5] text-dfxGray-800">
+        <p role="status" className={`${PASSKEY_NOTE} text-center`}>
           {translate('screens/home', PASSKEY_CREATING_STATUS)}
         </p>
       </div>

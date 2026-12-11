@@ -50,12 +50,12 @@ describe('PasskeyWelcome', () => {
     expect(field()).toHaveAttribute('aria-invalid', 'false');
     expect(field()).toHaveAttribute('aria-describedby', 'passkey-wallet-name-hint');
     expect(screen.getByText('1 to 64 characters.')).toHaveClass('text-dfxGray-800');
-    expect(screen.getByText('We are now creating your new DFX wallet, secured with a passkey.')).toHaveClass(
-      'text-dfxGray-800',
-    );
-    expect(screen.getByRole('button', { name: 'Create wallet' })).toHaveClass('bg-dfxBlue-800');
+    expect(
+      screen.getByText('We are now creating your new DFX wallet, secured with a passkey.').parentElement,
+    ).toHaveClass('text-dfxGray-800');
+    expect(screen.getByRole('button', { name: 'Create wallet' })).toHaveClass('bg-primary-blue');
     expect(screen.getByRole('button', { name: 'Create wallet' }).querySelector('svg')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('border-dfxGray-500', 'bg-white');
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('bg-dfxGray-400', 'text-primary-blue');
     expect(screen.getByRole('button', { name: 'Back' }).querySelector('svg')).toBeNull();
     expect(screen.getByTestId('passkey-flow')).toHaveAttribute('data-variant', 'signup');
     expect(screen.getByTestId('passkey-flow')).toHaveClass('max-w-[560px]');
@@ -167,7 +167,7 @@ describe('PasskeyCreating', () => {
     );
     expect(status).toHaveClass('text-center');
     const cancel = screen.getByRole('button', { name: 'Cancel' });
-    expect(cancel).toHaveClass('border-dfxGray-500', 'bg-white');
+    expect(cancel).toHaveClass('bg-dfxGray-400', 'text-primary-blue');
     fireEvent.click(cancel);
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
