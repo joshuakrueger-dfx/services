@@ -1,7 +1,16 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { QrBasic } from '../../payment/qr-code';
 import { EVM_EXIT_PATH, type ExitDetails } from './passkey-exit';
+import {
+  PASSKEY_CARD,
+  PASSKEY_FACT_LABEL,
+  PASSKEY_NOTE,
+  PASSKEY_SECONDARY_BUTTON,
+  PASSKEY_SECTION_LABEL,
+  PASSKEY_SMALL_BUTTON,
+  PASSKEY_TINT,
+} from './passkey-login-frame';
 import PasskeySheet from './passkey-sheet';
 
 interface PasskeyExitSheetProps {
@@ -50,13 +59,15 @@ export default function PasskeyExitSheet({
     const target = figure.current as HTMLElement;
     if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'nearest' });
   }
-  const group = 'mt-6 px-1 pb-2 text-sm font-semibold text-dfxGray-800';
-  const card = 'overflow-hidden rounded-[16px] bg-dfxGray-300';
-  const row = 'border-b border-dfxGray-400 px-4 py-3 last:border-b-0';
-  const name = 'block text-sm text-dfxGray-800';
-  const value = "block break-all font-mono text-[15px] [font-feature-settings:'calt'_0]";
-  const small =
-    'min-h-[44px] rounded-md border border-dfxGray-500 bg-white px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2';
+  // The shared parts of the wallet (passkey-login-frame): section labels, cards with a line between their rows, the
+  // fact label, the small button and the notes. A value is long (a descriptor, a key), so it sits under its label.
+  const group = `${PASSKEY_SECTION_LABEL} mb-2 mt-6`;
+  const card = PASSKEY_CARD;
+  const row = 'border-t border-dfxGray-400 px-4 py-3 first:border-t-0';
+  const name = `block ${PASSKEY_FACT_LABEL}`;
+  const value = "block break-all font-mono text-sm leading-snug [font-feature-settings:'calt'_0]";
+  const small = PASSKEY_SMALL_BUTTON;
+  const note = `px-1 pb-3 ${PASSKEY_NOTE}`;
 
   const restoreRows: { label: string; shown: string; mono?: boolean }[] = [
     { label: 'Wallet type', shown: t('Native SegWit (BIP84)') },
@@ -66,7 +77,7 @@ export default function PasskeyExitSheet({
 
   return (
     <PasskeySheet title={t('Open your wallet outside DFX')} onClose={onClose} returnFocus={returnFocus}>
-      <p className="my-3 text-sm leading-5 text-dfxGray-800">
+      <p className={`mb-3 ${PASSKEY_NOTE}`}>
         {t(
           'Your wallet follows open standards. With your 12 recovery words you can open it in another Bitcoin wallet such as Sparrow, BlueWallet, Electrum or Blockstream App, also without DFX.',
         )}
@@ -76,11 +87,11 @@ export default function PasskeyExitSheet({
         href={guideUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex min-h-[44px] items-center font-semibold text-dfxBlue-800 underline focus-visible:outline focus-visible:outline-2"
+        className="inline-flex min-h-11 items-center rounded-md px-1 text-base font-semibold text-dfxBlue-800 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800"
       >
         {t('Read the step-by-step guide')}
       </a>
-      <div role="note" className="mt-3 rounded-[16px] bg-[#EEF2F8] p-4 text-sm leading-5">
+      <div role="note" className={`mt-3 rounded-lg p-4 text-sm leading-snug ${PASSKEY_TINT.neutral}`}>
         {t('Never type your 12 words into a website. DFX will never ask for them.')}
       </div>
 
@@ -89,7 +100,7 @@ export default function PasskeyExitSheet({
         {restoreRows.map((entry) => (
           <div key={entry.label} className={row}>
             <dt className={name}>{t(entry.label)}</dt>
-            <dd className={entry.mono ? value : 'block text-[15px]'}>{entry.shown}</dd>
+            <dd className={entry.mono ? value : 'block text-base leading-snug'}>{entry.shown}</dd>
           </div>
         ))}
         <div className={row}>
@@ -98,7 +109,7 @@ export default function PasskeyExitSheet({
             <span data-testid="passkey-exit-address" className={value}>
               {details.firstAddress}
             </span>
-            <span className="mt-1 block text-sm leading-5 text-dfxGray-800">
+            <span className={`mt-1 block ${PASSKEY_NOTE}`}>
               {t(
                 "The first address in the other wallet's address list must be the same as this one. Its receive screen may show a later address.",
               )}
@@ -121,10 +132,8 @@ export default function PasskeyExitSheet({
       </dl>
 
       <h3 className={group}>{t('Watch-only wallet')}</h3>
-      <p className="px-1 pb-3 text-sm leading-5 text-dfxGray-800">
-        {t('With this, another app sees your balance but cannot spend anything.')}
-      </p>
-      <p data-testid="passkey-exit-watch-hint" className="px-1 pb-3 text-sm leading-5 text-dfxGray-800">
+      <p className={note}>{t('With this, another app sees your balance but cannot spend anything.')}</p>
+      <p data-testid="passkey-exit-watch-hint" className={note}>
         {/* <0;1> is passed as a value: i18next splits a key at ">" (nsSeparator), so it must not be in the key. */}
         {t(
           'If an app does not accept {{multipath}}, use the two single descriptors. Electrum and BlueWallet need the SegWit account public key; with the plain account public key they show other addresses.',
@@ -168,15 +177,10 @@ export default function PasskeyExitSheet({
         <div data-testid="passkey-exit-qr" data-value={details[qr]}>
           <QrBasic data={details[qr]} />
         </div>
-        <figcaption className="text-sm text-dfxGray-800">
-          {t('QR code: {{label}}', { label: t(WATCH_LABELS[qr]) })}
-        </figcaption>
+        <figcaption className={PASSKEY_NOTE}>{t('QR code: {{label}}', { label: t(WATCH_LABELS[qr]) })}</figcaption>
       </figure>
 
-      <button
-        className="mt-5 min-h-[44px] rounded-md border border-dfxGray-500 bg-white px-4 font-semibold focus-visible:outline focus-visible:outline-2"
-        onClick={onClose}
-      >
+      <button className={`${PASSKEY_SECONDARY_BUTTON} mt-5`} onClick={onClose}>
         {t('Close')}
       </button>
     </PasskeySheet>

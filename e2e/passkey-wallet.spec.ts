@@ -20,8 +20,10 @@ import {
   expectNoPageErrors,
   expectReceiveCanvas,
   expectReceiveTile,
+  expectDiscsStandOut,
   expectRevealedRecoveryWords,
   expectSendTileRow,
+  expectSheetAtRest,
   fulfillJson,
   installHandbookSend,
   installPasskeySpecHooks,
@@ -905,6 +907,8 @@ test.describe('Passkey wallet design', () => {
     await expect(page).toHaveScreenshot('passkey-wallet-expanded.png');
     await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Settings' }));
+    await expectDiscsStandOut(page);
     await expect(page).toHaveScreenshot('passkey-wallet-settings.png');
   });
 
@@ -928,6 +932,8 @@ test.describe('Passkey wallet design', () => {
     const blockPasskey = dialog.getByRole('button', { name: 'Block passkey' });
     await blockPasskey.scrollIntoViewIfNeeded();
     await expect(blockPasskey).toBeInViewport();
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Settings' }));
+    await expectDiscsStandOut(page);
     await expect(page).toHaveScreenshot('passkey-wallet-settings-danger.png');
   });
 
@@ -941,6 +947,8 @@ test.describe('Passkey wallet design', () => {
     await expect(dialog.getByRole('button', { name: 'CHF', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog.getByRole('button', { name: 'English', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog.getByRole('button', { name: 'Deutsch', exact: true })).toBeVisible();
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Settings' }));
+    await expectDiscsStandOut(page);
     await expect(page).toHaveScreenshot('passkey-wallet-settings-display.png');
   });
 
@@ -1203,6 +1211,7 @@ test.describe('Passkey wallet design', () => {
     const dialog = page.getByRole('dialog', { name: 'Open your wallet outside DFX' });
     await expect(dialog.getByRole('link', { name: 'Read the step-by-step guide' })).toBeVisible();
     await expect(dialog.getByTestId('passkey-exit-multipath')).toContainText('/<0;1>/*)#');
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Open your wallet outside DFX' }));
     await expect(page).toHaveScreenshot('passkey-wallet-exit.png');
     // The heading goes to the top, then back down by the height of the sticky sheet title so it stays visible.
     const watch = dialog.getByRole('heading', { name: 'Watch-only wallet' });
@@ -1212,19 +1221,23 @@ test.describe('Passkey wallet design', () => {
     });
     await expect(watch).toBeInViewport();
     await expect(dialog.getByTestId('passkey-exit-multipath')).toBeInViewport();
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Open your wallet outside DFX' }));
     await expect(page).toHaveScreenshot('passkey-wallet-exit-watch.png');
     const qr = dialog.getByTestId('passkey-exit-qr');
     await qr.scrollIntoViewIfNeeded();
     await expect(qr).toBeInViewport();
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Open your wallet outside DFX' }));
     await expect(page).toHaveScreenshot('passkey-wallet-exit-qr.png');
     // The change descriptor and the SegWit account key, then the QR code after choosing that key.
     const segwit = dialog.getByTestId('passkey-exit-zpub');
     await segwit.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     await expect(segwit).toBeInViewport({ ratio: 1 });
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Open your wallet outside DFX' }));
     await expect(page).toHaveScreenshot('passkey-wallet-exit-segwit.png');
     const segwitLabel = 'SegWit account public key (Electrum, BlueWallet)';
     await dialog.getByRole('button', { name: `Show QR code: ${segwitLabel}` }).click();
     await expect(dialog.getByText(`QR code: ${segwitLabel}`)).toBeInViewport();
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Open your wallet outside DFX' }));
     await expect(page).toHaveScreenshot('passkey-wallet-exit-qr-segwit.png');
   });
 
@@ -1236,6 +1249,7 @@ test.describe('Passkey wallet design', () => {
     const dialog = page.getByRole('dialog', { name: 'Open your wallet outside DFX' });
     await expect(dialog.getByRole('link', { name: 'Read the step-by-step guide' })).toBeVisible();
     await expect(dialog.getByTestId('passkey-exit-address')).toBeVisible();
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Open your wallet outside DFX' }));
     await expect(page).toHaveScreenshot('passkey-wallet-exit-desktop.png');
   });
 
@@ -1248,6 +1262,7 @@ test.describe('Passkey wallet design', () => {
     const dialog = page.getByRole('dialog', { name: 'Open your wallet outside DFX' });
     await dialog.getByRole('button', { name: 'Copy: First receive address' }).click();
     await expect(page.getByRole('status')).toHaveText('Copied');
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Open your wallet outside DFX' }));
     await expect(page).toHaveScreenshot('passkey-wallet-exit-copied.png');
   });
 
@@ -1265,6 +1280,7 @@ test.describe('Passkey wallet design', () => {
     const evm = dialog.getByText('Ethereum & EVM (MetaMask)');
     await evm.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     await expect(dialog.getByText("m/44'/60'/0'/0/i")).toBeInViewport({ ratio: 1 });
+    await expectSheetAtRest(page.getByRole('dialog', { name: 'Open your wallet outside DFX' }));
     await expect(page).toHaveScreenshot('passkey-wallet-exit-evm.png');
   });
 });
