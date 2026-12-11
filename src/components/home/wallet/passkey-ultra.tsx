@@ -4,6 +4,7 @@ import {
   PASSKEY_BADGE,
   PASSKEY_CARD,
   PASSKEY_NOTE,
+  PASSKEY_NOTE_ON_TINT,
   PASSKEY_PRIMARY_BUTTON,
   PASSKEY_SECONDARY_BUTTON,
   PASSKEY_SECTION_LABEL,
@@ -114,7 +115,7 @@ export default function PasskeyUltra(): JSX.Element {
             <KeyChip label={t('Your key 2')} />
             <KeyChip label={t('DFX key')} />
           </ul>
-          <p className={`mt-3 ${PASSKEY_NOTE}`}>
+          <p className={`mt-3 ${PASSKEY_NOTE_ON_TINT}`}>
             {t(
               'Three keys protect your Ultra wallet. Any two of them are needed to move funds. No single key can move them, not even the DFX key.',
             )}
@@ -164,7 +165,7 @@ export default function PasskeyUltra(): JSX.Element {
                     <span className={`${PASSKEY_BADGE} ${PASSKEY_TINT.success}`}>{t('Recommended')}</span>
                   )}
                 </span>
-                <span className={`mt-1 block ${PASSKEY_NOTE}`}>{t(SETUP_TEXT[option])}</span>
+                <span className={`mt-1 block ${PASSKEY_NOTE_ON_TINT}`}>{t(SETUP_TEXT[option])}</span>
                 {!recommended && (
                   <span className="mt-2 block text-sm font-semibold leading-snug text-dfxRedBlue-400">
                     {t(BELOW_STANDARD)}

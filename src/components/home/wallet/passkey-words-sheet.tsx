@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import {
   PASSKEY_CARD,
@@ -129,7 +129,7 @@ export default function PasskeyWordsSheet({
                 key={index}
                 className="grid grid-cols-[20px_1fr] items-baseline gap-2 rounded-lg border border-dfxGray-400 bg-dfxGray-300 px-3 py-3 font-mono text-base leading-snug"
               >
-                <span className="text-right text-xs font-semibold leading-tight text-dfxGray-800 [font-family:var(--passkey-font)]">
+                <span className="text-right text-xs font-semibold leading-tight text-dfxBlue-400 [font-family:var(--passkey-font)]">
                   {index + 1}
                 </span>{' '}
                 {word}

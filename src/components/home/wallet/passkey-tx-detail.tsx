@@ -1,5 +1,5 @@
 import { useWalletApi } from '@dfx.swiss/react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import {
   bitcoinBlockchain,
@@ -13,10 +13,13 @@ import {
 } from './passkey-bitcoin';
 import {
   PASSKEY_CARD,
+  PASSKEY_FACT,
+  PASSKEY_FACT_LABEL,
+  PASSKEY_FACT_VALUE,
   PASSKEY_ICON_BUTTON,
   PASSKEY_SECONDARY_BUTTON,
   PASSKEY_SMALL_BUTTON,
-  PASSKEY_TEXT_BUTTON,
+  PasskeyBackButton,
   PasskeyIcon,
 } from './passkey-login-frame';
 import { getOpenPasskey, subscribeOpenPasskey } from './passkey-session';
@@ -112,10 +115,7 @@ export default function PasskeyTxDetail({ txid, onBack }: { txid: string; onBack
   return (
     <main className="mx-auto w-full max-w-[520px] pb-10 text-left text-dfxBlue-800 [font-family:var(--passkey-font)]">
       <div className="flex min-h-[52px] items-center gap-1 pt-1">
-        <button type="button" className={`${PASSKEY_TEXT_BUTTON} -ml-3`} onClick={onBack}>
-          <PasskeyIcon path="M15 6l-6 6 6 6" className="h-5 w-5" />
-          {t('Back')}
-        </button>
+        <PasskeyBackButton label={t('Back')} onClick={onBack} />
       </div>
       <h1
         ref={heading}
@@ -224,20 +224,17 @@ function TxFacts({
       </p>
       <dl className={`${PASSKEY_CARD} mt-7`}>
         {facts.map((fact) => (
-          <div
-            key={fact.label}
-            className="mx-4 flex min-h-[52px] items-center justify-between gap-3 border-t border-dfxGray-400 py-3 first:border-t-0"
-          >
-            <dt className="text-sm font-medium text-dfxGray-800">{fact.label}</dt>
+          <div key={fact.label} className={PASSKEY_FACT}>
+            <dt className={PASSKEY_FACT_LABEL}>{fact.label}</dt>
             <dd
-              className={`text-right text-sm font-semibold [font-variant-numeric:tabular-nums] ${fact.pending ? 'text-dfxYellow-700' : ''}`}
+              className={`${PASSKEY_FACT_VALUE} [font-variant-numeric:tabular-nums] ${fact.pending ? 'text-dfxYellow-700' : 'text-dfxBlue-800'}`}
             >
               {fact.value}
             </dd>
           </div>
         ))}
         <div className="mx-4 border-t border-dfxGray-400 py-3">
-          <dt className="text-sm font-medium text-dfxGray-800">{t('Transaction ID')}</dt>
+          <dt className={PASSKEY_FACT_LABEL}>{t('Transaction ID')}</dt>
           <dd className="mt-1 flex items-start justify-between gap-2">
             <span className="min-w-0 break-all pt-2.5 font-mono text-sm leading-snug [font-feature-settings:'calt'_0]">
               {row.txid}

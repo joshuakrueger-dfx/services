@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import {
   PASSKEY_CARD,
@@ -137,7 +137,7 @@ export default function PasskeyWalletHistory({
                         >
                           {tx.amount}
                         </span>
-                        <span className="mt-0.5 block whitespace-nowrap text-sm font-semibold leading-snug text-dfxGray-800">
+                        <span className="mt-0.5 block whitespace-nowrap text-sm font-semibold leading-snug text-dfxBlue-400">
                           {tx.fiatValue}
                         </span>
                       </span>

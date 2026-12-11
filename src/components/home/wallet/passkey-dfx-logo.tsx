@@ -1,14 +1,6 @@
-// The DFX mark of the passkey wallet: its letters in white on the navy surfaces, in navy on the light ones. The
-// gradient and clip ids carry a prefix so two logos on one page do not share the same ids.
-export default function PasskeyDfxLogo({
-  className,
-  idPrefix,
-  tone = 'light',
-}: {
-  className: string;
-  idPrefix: string;
-  tone?: 'light' | 'dark';
-}): JSX.Element {
+// The white DFX mark of the passkey wallet card. The gradient and clip ids carry a prefix so two logos on
+// one page do not share the same ids.
+export default function PasskeyDfxLogo({ className, idPrefix }: { className: string; idPrefix: string }): JSX.Element {
   const clip = `${idPrefix}_clip`;
   const p0 = `${idPrefix}_p0`;
   const p1 = `${idPrefix}_p1`;
@@ -26,7 +18,7 @@ export default function PasskeyDfxLogo({
           fillRule="evenodd"
           clipRule="evenodd"
           d="M61.5031 0H124.245C170.646 0 208.267 36.5427 208.267 84.0393C208.267 131.536 169.766 170.018 122.288 170.018H61.5031V135.504H114.046C141.825 135.504 164.541 112.789 164.541 85.009C164.541 57.2293 141.825 34.5136 114.046 34.5136H61.5031V0ZM266.25 31.5686V76.4973H338.294V108.066H266.25V170H226.906V0H355.389V31.5686H266.25ZM495.76 170L454.71 110.975L414.396 170H369.216L432.12 83.5365L372.395 0H417.072L456.182 55.1283L494.557 0H537.061L477.803 82.082L541.191 170H495.778H495.76Z"
-          fill={tone === 'dark' ? '#072440' : 'white'}
+          fill="white"
         />
         <path
           d="M86.1582 126.274C109.821 126.274 129.004 107.092 129.004 83.4287C129.004 59.7657 109.821 40.583 86.1582 40.583C62.4952 40.583 43.3126 59.7657 43.3126 83.4287C43.3126 107.092 62.4952 126.274 86.1582 126.274Z"

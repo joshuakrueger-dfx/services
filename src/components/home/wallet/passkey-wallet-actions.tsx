@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { PASSKEY_PRIMARY_BUTTON, PASSKEY_SECONDARY_BUTTON, PasskeyIcon } from './passkey-login-frame';
 

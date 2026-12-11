@@ -33,6 +33,15 @@ interface PasskeyWalletCardProps {
 
 const GEAR =
   'M12 9a3 3 0 110 6 3 3 0 010-6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z';
+// The whole part of the total gets smaller as it gets longer, so that a large balance keeps every digit on a
+// 320px phone; what still does not fit wraps the cents and the currency under it instead of being cut.
+export function totalSize(wholeLength: number): string {
+  if (wholeLength <= 6) return 'text-5xl';
+  if (wholeLength <= 9) return 'text-4xl';
+  if (wholeLength <= 12) return 'text-3xl';
+  return 'text-2xl';
+}
+
 const FOCUS_ON_CARD =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
@@ -102,9 +111,14 @@ export default function PasskeyWalletCard({
           {formatted === undefined ? (
             <span className="block py-3 text-lg font-semibold text-white/80">{t('Not available yet')}</span>
           ) : (
-            <span className="flex items-baseline justify-center gap-1 whitespace-nowrap [font-variant-numeric:tabular-nums]">
-              <span className="text-5xl font-bold leading-tight">{formatted.slice(0, lastSeparator)}</span>
-              <span className="text-xl font-semibold leading-normal">
+            <span
+              data-testid="passkey-total"
+              className="flex flex-wrap items-baseline gap-x-1 [font-variant-numeric:tabular-nums] [justify-content:safe_center]"
+            >
+              <span className={`${totalSize(lastSeparator)} whitespace-nowrap font-bold leading-tight`}>
+                {formatted.slice(0, lastSeparator)}
+              </span>
+              <span className="whitespace-nowrap text-xl font-semibold leading-normal">
                 <span>{formatted.slice(lastSeparator)}</span> <span>{currencySymbol(currency)}</span>
               </span>
             </span>

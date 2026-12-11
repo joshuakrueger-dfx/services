@@ -1,5 +1,5 @@
 import { checkNewPassword, PASSWORD_MIN_LENGTH } from '@dfx.swiss/wallet';
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type JSX, type Ref } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import {
   PASSKEY_FIELD,

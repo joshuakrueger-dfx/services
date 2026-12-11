@@ -11,11 +11,11 @@ import {
   PASSKEY_CARD,
   PASSKEY_HEADLINE,
   PASSKEY_LEAD,
+  PASSKEY_NOTE,
   PASSKEY_PRIMARY_BUTTON,
   PASSKEY_ROW,
   PASSKEY_ROW_BODY,
   PASSKEY_ROW_HOVER,
-  PASSKEY_ROW_SUB,
   PASSKEY_ROW_TITLE,
   PasskeyBadges,
   PasskeyChevron,
@@ -41,7 +41,7 @@ import {
   PASSKEY_WALLET_NAME_REJECTED,
   passkeyWalletNameRejected,
 } from './passkey-wallet-name';
-import PasskeyWelcome, { PASSKEY_WELCOME_SECURE, PASSKEY_WELCOME_WHAT, PasskeyCreating } from './passkey-welcome';
+import PasskeyWelcome, { PASSKEY_WELCOME_WHAT, PasskeyCreating } from './passkey-welcome';
 import type { PasskeyHistory } from './passkey-wallet-history';
 import {
   passkeyDismissed,
@@ -131,6 +131,8 @@ async function copyPageUrl(invite?: string): Promise<boolean> {
 const FLOW_TITLE = PASSKEY_HEADLINE;
 const FLOW_COPY = PASSKEY_LEAD;
 export const PASSKEY_EXISTING_HINT = 'With the passkey of your wallet';
+// Under the login: true for a passkey account and for a password account alike.
+export const PASSKEY_LOGIN_FOOTER = 'Only you can open your wallet. DFX never sees your keys.';
 const USER_PLUS = 'M15 19a6 6 0 00-12 0M9 11a4 4 0 100-8 4 4 0 000 8zM19 8v6M16 11h6';
 
 // Register and log in on the page host, then keep the account in this tab so the rest of the
@@ -655,36 +657,38 @@ export default function ConnectPasskey(props: ConnectProps & { invitation?: bool
     );
   }
 
-  // One filled button for whoever starts (a new wallet), then what one may already have as a row of a card.
+  // The screen shows after a login was given up: logging in with the existing account comes first, as the filled
+  // button the focus reaches first; opening a new account follows as the row of a card.
   if (view === 'choice') {
     return (
       <PasskeyFlowFrame
         variant="start"
         actions={
           <>
-            <button type="button" className={PASSKEY_PRIMARY_BUTTON} onClick={() => openWelcome('choice')}>
-              <PasskeyIcon path={USER_PLUS} className="h-5 w-5" />
-              {translate('screens/home', PASSKEY_CREATE)}
+            <button
+              type="button"
+              className={PASSKEY_PRIMARY_BUTTON}
+              aria-describedby="passkey-existing-hint"
+              onClick={() => startAuthenticate()}
+            >
+              <PasskeyGlyph className="h-5 w-5" strokeWidth={1.75} />
+              {translate('screens/home', PASSKEY_EXISTING)}
             </button>
-            <div className={`${PASSKEY_CARD} mt-4`}>
+            <p id="passkey-existing-hint" className={`${PASSKEY_NOTE} text-center`}>
+              {translate('screens/home', PASSKEY_EXISTING_HINT)}
+            </p>
+            <div className={`${PASSKEY_CARD} mt-2`}>
               <button
                 type="button"
                 className={`${PASSKEY_ROW} ${PASSKEY_ROW_HOVER}`}
-                aria-labelledby="passkey-existing-title"
-                aria-describedby="passkey-existing-hint"
-                onClick={() => startAuthenticate()}
+                onClick={() => openWelcome('choice')}
               >
                 <PasskeyDisc>
-                  <PasskeyGlyph className="h-5 w-5" strokeWidth={1.75} />
+                  <PasskeyIcon path={USER_PLUS} />
                 </PasskeyDisc>
                 <span className={PASSKEY_ROW_BODY}>
-                  <span className="min-w-0 flex-1">
-                    <span id="passkey-existing-title" className={PASSKEY_ROW_TITLE}>
-                      {translate('screens/home', PASSKEY_EXISTING)}
-                    </span>
-                    <span id="passkey-existing-hint" className={PASSKEY_ROW_SUB}>
-                      {translate('screens/home', PASSKEY_EXISTING_HINT)}
-                    </span>
+                  <span className={`${PASSKEY_ROW_TITLE} min-w-0 flex-1`}>
+                    {translate('screens/home', PASSKEY_CREATE)}
                   </span>
                   <PasskeyChevron />
                 </span>
@@ -783,7 +787,7 @@ export default function ConnectPasskey(props: ConnectProps & { invitation?: bool
           onClick={() => startLogin()}
         />
       }
-      footer={<p>{translate('screens/home', PASSKEY_WELCOME_SECURE)}</p>}
+      footer={<p data-testid="passkey-login-footer">{translate('screens/home', PASSKEY_LOGIN_FOOTER)}</p>}
     >
       <PasskeyMiniCard
         testId="passkey-login-card"

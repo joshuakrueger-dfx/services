@@ -1,15 +1,18 @@
-import type { ReactNode } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import PasskeyDfxLogo from './passkey-dfx-logo';
 
-// The one set of building blocks of every passkey wallet screen; no screen styles its own buttons, cards, rows,
-// fields or sheets. Everything comes from the app's Tailwind theme (tailwind.config.js): its colours, its type
+// The one set of building blocks of every passkey wallet screen; no screen styles its own buttons, back button,
+// cards, rows, facts, fields, tiles or segments, and every sheet is PasskeySheet. Only the camera view and the
+// QR page of Send and Receive keep their own layout (wallet-transfer.css), because no other screen has one.
+// Everything comes from the app's Tailwind theme (tailwind.config.js): its colours, its type
 // scale (xs 12, sm 14, base 16, lg 20, xl 24, 2xl 28, 5xl 40), its radii (rounded 10px, md 12px, lg 15px, full),
 // its shadow `shadow-dfx` and the spacing scale. The buttons take the shape and colours of the app's StyledButton
 // (@dfx.swiss/react-components): rounded 10px, bold 16px, primary-blue with dfxBlue-600 on hover, the light
 // button on dfxGray-400 with dfxGray-500 on hover. They stay buttons of their own because StyledButton removes
 // the focus ring (focus:outline-none) and its default red fill keeps white text below 4.5:1; here every button
-// shows a focus outline and every label keeps 4.5:1 (navy on white 15.6:1, dfxGray-800 on white 4.8:1).
+// shows a focus outline and every enabled label keeps 4.5:1: navy on white 15.6:1, dfxGray-800 only on white
+// (4.8:1), dfxBlue-400 on the grey tints and hovers (dfxGray-300 9.4:1, dfxGray-400 8.6:1).
 
 const FOCUS =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800';
@@ -22,8 +25,12 @@ export const PASSKEY_DANGER_BUTTON = `${BUTTON} bg-dfxRedBlue-400 text-white hov
 export const PASSKEY_SMALL_BUTTON = `inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-dfxGray-400 px-4 text-sm font-semibold text-primary-blue hover:bg-dfxGray-500 ${FOCUS} disabled:cursor-not-allowed disabled:text-dfxGray-800`;
 // A quiet action written in navy, without a fill (Back, Change, Send everything).
 export const PASSKEY_TEXT_BUTTON = `inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold text-dfxBlue-800 hover:bg-dfxGray-300 ${FOCUS}`;
-// A round 44px icon button (settings, close, copy).
+// A round 44px icon button (close, copy).
 export const PASSKEY_ICON_BUTTON = `grid h-11 w-11 shrink-0 place-items-center rounded-full text-dfxBlue-800 hover:bg-dfxGray-300 ${FOCUS} disabled:cursor-not-allowed disabled:text-dfxGray-700`;
+// An action tile: an icon over a short label (Copy, Share, Bank purchase; Paste, Enter, Scan, To bank).
+export const PASSKEY_TILE = `grid min-h-[72px] min-w-0 shrink-0 content-start justify-items-center gap-1 rounded-lg border border-dfxGray-500 bg-white px-1 pb-2 pt-[14px] text-center text-sm font-semibold leading-tight text-dfxBlue-800 break-words [hyphens:auto] ${FOCUS} disabled:cursor-not-allowed disabled:opacity-50`;
+// The frame of the large amount field of Send and of the note that replaces it.
+export const PASSKEY_AMOUNT_FIELD = 'rounded-lg border border-dfxGray-500 bg-white';
 
 // A text field: the passkey fields' 52px height and the app's grey frame.
 export const PASSKEY_FIELD = `h-[52px] w-full rounded-md border bg-white px-4 text-base leading-normal text-dfxBlue-800 ${FOCUS}`;
@@ -42,14 +49,16 @@ export const PASSKEY_TITLE = 'text-lg font-bold leading-tight text-dfxBlue-800';
 export const PASSKEY_HEADLINE = 'text-center text-2xl font-bold leading-tight text-dfxBlue-800';
 // The text under a headline.
 export const PASSKEY_LEAD = 'text-center text-base leading-normal text-dfxGray-800';
-// A small line of text (a status, a hint under a step).
+// A small line of text (a status, a hint under a step) on white.
 export const PASSKEY_NOTE = 'text-sm leading-snug text-dfxGray-800';
+// The same line on a grey tint, where dfxGray-800 would stay below 4.5:1.
+export const PASSKEY_NOTE_ON_TINT = 'text-sm leading-snug text-dfxBlue-400';
 // A segmented control: a grey track, the chosen option on a white thumb with the app's shadow.
 export const PASSKEY_SEGMENTS_TRACK = 'gap-1 rounded-lg bg-dfxGray-300 p-1';
 export const PASSKEY_SEGMENTS = `flex flex-wrap ${PASSKEY_SEGMENTS_TRACK}`;
 export function passkeySegment(selected: boolean): string {
   return `min-h-11 min-w-0 flex-1 rounded-md px-2 text-sm font-semibold leading-snug focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800 ${
-    selected ? 'bg-white text-dfxBlue-800 shadow-dfx' : 'text-dfxGray-800 hover:bg-dfxGray-400'
+    selected ? 'bg-white text-dfxBlue-800 shadow-dfx' : 'text-dfxBlue-400 hover:bg-dfxGray-400'
   }`;
 }
 // A row of a card: the disc at 16px from the edge, then the body, whose line runs under the texts from the
@@ -57,14 +66,16 @@ export function passkeySegment(selected: boolean): string {
 export const PASSKEY_ROW = `flex w-full min-w-0 items-center gap-3 pl-4 text-left [&:first-child>span:last-child]:border-t-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dfxBlue-800`;
 export const PASSKEY_ROW_HOVER = 'hover:bg-dfxGray-300 disabled:cursor-not-allowed disabled:text-dfxGray-800';
 export const PASSKEY_ROW_BODY =
-  'flex min-h-[60px] min-w-0 flex-1 items-center gap-3 self-stretch border-t border-dfxGray-400 py-2 pr-4';
+  'flex min-h-[60px] min-w-0 flex-1 items-center gap-2 self-stretch border-t border-dfxGray-400 py-2 pr-3';
 export const PASSKEY_ROW_TITLE = 'block break-words text-base font-semibold leading-snug [hyphens:auto]';
-export const PASSKEY_ROW_SUB = 'mt-0.5 block text-sm leading-snug text-dfxGray-800';
+// The line under a row's title; a row tints on hover, so it takes the tint's text colour.
+export const PASSKEY_ROW_SUB = 'mt-0.5 block text-sm leading-snug text-dfxBlue-400';
 // The rows of a list of facts (label left, value right) inside a card.
 export const PASSKEY_FACT =
   'mx-4 flex min-h-11 items-center justify-between gap-3 border-t border-dfxGray-400 py-2 first:border-t-0';
 export const PASSKEY_FACT_LABEL = 'text-sm text-dfxGray-800';
-export const PASSKEY_FACT_VALUE = 'min-w-0 text-right text-sm font-semibold text-dfxBlue-800';
+// The value's colour is the caller's: navy, or the tint of a state.
+export const PASSKEY_FACT_VALUE = 'min-w-0 text-right text-sm font-semibold';
 // A badge: a short label on a tint (the badges of a start screen, a state such as Unlocked).
 export const PASSKEY_BADGE =
   'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold leading-snug';
@@ -95,7 +106,30 @@ export function PasskeyIcon({ path, className = 'h-5 w-5' }: { path: string; cla
   );
 }
 
-// The 36px disc that leads a row.
+// Back on every passkey page: a round 44px button on the grey tint, a chevron to the left, named by `label`.
+export function PasskeyBackButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-dfxGray-300 text-dfxBlue-800 hover:bg-dfxGray-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800 disabled:cursor-not-allowed disabled:text-dfxGray-700"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <PasskeyIcon path="M15 6l-6 6 6 6" />
+    </button>
+  );
+}
+
+// The 40px disc that leads a row.
 export function PasskeyDisc({
   children,
   tone = 'neutral',
