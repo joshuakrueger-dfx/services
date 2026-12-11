@@ -1072,6 +1072,11 @@ interface SparkFixture {
       };
   // A followed send reads as not signed yet ('open'); absent, following it never ends.
   follow?: 'open';
+  // The sends wallet-api lists as not final (GET /v1/wallet/spark/sends), as it answers them.
+  openSends?: Record<string, unknown>[];
+  // How a decline of a listed send answers: wallet-api closes it ('closes': the list is empty afterwards) or
+  // refuses ('refused', 409 SparkRequestClosed).
+  decline?: 'closes' | 'refused';
 }
 
 const SPARK_FAMILIES = { families: { bitcoin: true, evm: false, spark: true }, sparkNetwork: 'regtest' };
@@ -1091,6 +1096,8 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
           : 'This amount cannot be received.',
         retryable,
       });
+    // A listed send was declined: wallet-api closed it, so it lists none any more.
+    let declined = false;
     const session = {
       sessionState: { status: spark.status, attempt: 0, ...(spark.stopReason ? { error: spark.stopReason } : {}) },
       on: () => () => undefined,
@@ -1107,6 +1114,16 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
               },
             }),
       payments: () => Promise.resolve({ payments: [] }),
+      sends: () => Promise.resolve({ sends: declined ? [] : (spark.openSends ?? []) }),
+      declineSend: (id: string) => {
+        if (spark.decline === 'refused') {
+          return Promise.reject(
+            Object.assign(new Error('SparkRequestClosed'), { statusCode: 409, code: 'SparkRequestClosed' }),
+          );
+        }
+        declined = true;
+        return Promise.resolve({ id, status: 'refused' });
+      },
       followSend: (id: string) =>
         spark.follow === 'open'
           ? Promise.resolve({
@@ -1595,27 +1612,95 @@ test.describe('Passkey Lightning payment states', () => {
     );
     await shot(page, 'passkey-lightning-off.png');
   });
+});
 
-  test('opens the send page on a payment this tab kept and offers to continue it', async ({ page }) => {
-    await page.addInitScript(
-      ([account, destination]) => {
-        window.sessionStorage.setItem(
-          'dfx.wallet.spark.send.v1',
-          JSON.stringify({
-            account,
-            request: { destination },
-            clientRequestId: '3f2b0c9e-6d55-4c57-9a55-0d1f6f1f2a01',
-            sendId: '8a1e4c0d-5b7f-4f43-b1de-6c2a9d7e0b22',
-            signed: true,
-          }),
-        );
-      },
-      [DESK_ACCOUNT_ID, LN_INVOICE],
-    );
-    await openSparkWallet(page, { ...SPARK_RUNNING, follow: 'open' }, { config: SPARK_CHECK_ON });
+// The unfinished Lightning payments are what wallet-api lists (GET /v1/wallet/spark/sends, here the list of the
+// handbook's fixed Spark session); nothing about a payment is read from the browser.
+test.describe('Passkey unfinished Lightning payment states', () => {
+  const openSend = (patch: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id: '8a1e4c0d-5b7f-4f43-b1de-6c2a9d7e0b22',
+    destination: LN_INVOICE,
+    kind: 'bolt11',
+    invoiceExpiresAt: '2026-12-01T11:00:00.000Z',
+    amountSats: 21000,
+    amountFiat: null,
+    rate: null,
+    clientRequestId: '3f2b0c9e-6d55-4c57-9a55-0d1f6f1f2a01',
+    status: 'prepared',
+    package: null,
+    amountSat: 21000,
+    feeSat: 12,
+    target: null,
+    paymentId: null,
+    errorCode: null,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    preparedAt: '2026-12-01T10:00:02.000Z',
+    signedAt: null,
+    publishedAt: null,
+    expiresAt: '2026-12-01T10:05:00.000Z',
+    updatedAt: '2026-12-01T10:00:02.000Z',
+    ...patch,
+  });
+  // One of each: a signed send (only checked), a prepared one with its request id (continue or decline) and a
+  // prepared one without a request id (decline only).
+  const THREE = [
+    openSend({
+      id: 'a1e4c0d5-5b7f-4f43-b1de-6c2a9d7e0b01',
+      status: 'publishing',
+      signedAt: '2026-12-01T10:00:05.000Z',
+    }),
+    openSend({ amountSats: 14481, amountFiat: { amount: '10.50', currency: 'chf' } }),
+    openSend({ id: 'c1e4c0d5-5b7f-4f43-b1de-6c2a9d7e0b03', clientRequestId: null, amountSats: null }),
+  ];
+
+  async function openList(page: Page, fixture: SparkFixture): Promise<Locator> {
+    await openSparkWallet(page, fixture, { config: SPARK_CHECK_ON });
+    await page.getByTestId('passkey-spark-open-hint').getByRole('button', { name: 'Show', exact: true }).click();
+    const list = page.getByTestId('passkey-spark-open-sends');
+    await expect(list).toBeVisible();
+    return list;
+  }
+
+  test('says on the wallet home that a Lightning payment is unfinished', async ({ page }) => {
+    await openSparkWallet(page, { ...SPARK_RUNNING, openSends: [openSend()] }, { config: SPARK_CHECK_ON });
+    await expect(page.getByTestId('passkey-spark-open-hint')).toContainText('A Lightning payment is unfinished');
+    await shot(page, 'passkey-spark-home-unfinished.png');
+  });
+
+  test('says the same on the camera page of Send', async ({ page }) => {
+    await openSparkWallet(page, { ...SPARK_RUNNING, openSends: [openSend()] }, { config: SPARK_CHECK_ON });
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Continue this payment', exact: true })).toBeVisible();
-    await shot(page, 'passkey-lightning-resume.png');
+    await expect(page.getByTestId('passkey-send-scan-notice').getByTestId('passkey-spark-open-hint')).toContainText(
+      'A Lightning payment is unfinished',
+    );
+    await shot(page, 'passkey-lightning-open-hint.png');
+  });
+
+  test('lists the unfinished payments with what can be done with each', async ({ page }) => {
+    const list = await openList(page, { ...SPARK_RUNNING, openSends: THREE });
+    await expect(list.getByTestId('passkey-spark-open-send')).toHaveCount(3);
+    await expect(list.getByRole('button', { name: 'Check this payment', exact: true })).toHaveCount(1);
+    await expect(list.getByRole('button', { name: 'Continue this payment', exact: true })).toHaveCount(1);
+    await expect(list.getByRole('button', { name: 'Decline this payment', exact: true })).toHaveCount(2);
+    await shot(page, 'passkey-lightning-open-list.png');
+  });
+
+  test('shows the empty list after the last unfinished payment was declined', async ({ page }) => {
+    const list = await openList(page, {
+      ...SPARK_RUNNING,
+      openSends: [openSend({ clientRequestId: null })],
+      decline: 'closes',
+    });
+    await list.getByRole('button', { name: 'Decline this payment', exact: true }).click();
+    await expect(list.getByRole('status')).toHaveText('No Lightning payment is unfinished.');
+    await shot(page, 'passkey-lightning-open-none.png');
+  });
+
+  test('says that the list could not be updated when wallet-api refuses the decline', async ({ page }) => {
+    const list = await openList(page, { ...SPARK_RUNNING, openSends: [openSend()], decline: 'refused' });
+    await list.getByRole('button', { name: 'Decline this payment', exact: true }).click();
+    await expect(list.getByRole('alert')).toContainText('The unfinished payments could not be updated.');
+    await shot(page, 'passkey-lightning-open-failed.png');
   });
 });
 

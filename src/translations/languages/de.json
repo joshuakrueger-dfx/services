@@ -1158,7 +1158,17 @@
     "The passkey was not confirmed": "Der Passkey wurde nicht bestätigt",
     "The passkey was not confirmed. Nothing was sent.": "Der Passkey wurde nicht bestätigt. Es wurde nichts gesendet.",
     "The passkey was not confirmed. The payment was not sent yet.": "Der Passkey wurde nicht bestätigt. Die Zahlung wurde noch nicht gesendet.",
-    "The wallet service runs on a network this app does not accept. The wallet was not opened.": "Der Wallet-Dienst läuft in einem Netz, das diese App nicht annimmt. Die Wallet wurde nicht geöffnet."
+    "The wallet service runs on a network this app does not accept. The wallet was not opened.": "Der Wallet-Dienst läuft in einem Netz, das diese App nicht annimmt. Die Wallet wurde nicht geöffnet.",
+    "A Lightning payment is unfinished": "Eine Lightning-Zahlung ist nicht abgeschlossen",
+    "Show": "Anzeigen",
+    "Unfinished Lightning payments": "Nicht abgeschlossene Lightning-Zahlungen",
+    "No Lightning payment is unfinished.": "Keine Lightning-Zahlung ist offen.",
+    "Loading the unfinished payments…": "Die offenen Zahlungen werden geladen…",
+    "The unfinished payments could not be updated.": "Die offenen Zahlungen konnten nicht aktualisiert werden.",
+    "This payment is on its way. It is only checked, never paid again.": "Diese Zahlung ist unterwegs. Sie wird nur geprüft und nie ein zweites Mal bezahlt.",
+    "This payment cannot be continued here. It can only be declined or left to expire.": "Diese Zahlung lässt sich hier nicht fortsetzen. Du kannst sie nur ablehnen oder ablaufen lassen.",
+    "Check this payment": "Diese Zahlung prüfen",
+    "Decline this payment": "Diese Zahlung ablehnen"
   },
   "screens/buy": {
     "You spend": "Du zahlst",

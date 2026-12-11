@@ -326,14 +326,26 @@ Zahlung an. Scheitert die Anfrage selbst, steht **The payment could not be compl
 endgültig nennt. Ist zu einer Rechnung schon eine Zahlung unterwegs, führt **Show the payment that is on its way**
 zu ihr, statt noch einmal zu bezahlen.
 
-Eine Lightning-Zahlung, die noch nicht zu Ende ist, merkt sich dieser Tab: die Zahlungsanfrage (Ziel und Betrag), die
-Anfragekennung und die Kennung der Zahlung bei wallet-api, im Sitzungsspeicher des Tabs (`sessionStorage`) für das
-Wallet-Konto, das sie begonnen hat. Der Eintrag übersteht ein Neuladen und endet mit dem Tab; er wird entfernt,
-sobald die Zahlung endgültig bezahlt oder nicht bezahlt ist, wallet-api sie endgültig ablehnt oder du sie vor der
-Signatur ablehnst. Öffnest du **Send** mit einem solchen Eintrag, zeigt die Seite diese Zahlung statt der Kamera:
-Eine Zahlung, die schon signiert sein kann, wird nur verfolgt; eine noch nicht signierte zeigt **This payment was
-started but not confirmed yet.** mit **Continue this payment** und wird mit derselben Anfragekennung wieder
-aufgenommen, sodass wallet-api dieselbe Zahlung beantwortet und nie eine zweite anlegt.
+Welche Lightning-Zahlungen noch nicht zu Ende sind, sagt allein wallet-api (Entscheid vom 11.12.2026): Die Wallet
+liest die Liste der offenen Zahlungen des Kontos (`GET /v1/wallet/spark/sends`) beim Start der Spark-Sitzung und mit
+jeder Aktualisierung. Im Browser hält die App dazu nichts fest, weder im `sessionStorage` noch im `localStorage`; nach
+einem Neuladen, in einem anderen Tab und auf einem anderen Gerät steht dasselbe. Nennt die Liste eine offene Zahlung,
+steht auf der Startseite unter der Zeile **Lightning (Spark)** und auf der Kameraseite von **Send** der Hinweis
+**A Lightning payment is unfinished** mit **Show**. **Show** öffnet **Unfinished Lightning payments** mit einer Karte
+je Zahlung (Ziel, Betrag wie eingegeben, Beginn) und genau dem, was das Wallet-Paket für diese Zeile vorsieht:
+
+- Eine signierte Zahlung: **This payment is on its way. It is only checked, never paid again.** mit **Check this
+  payment**. Sie wird nur gelesen, nie erneut signiert, erneuert, abgelehnt oder bezahlt.
+- Eine noch nicht signierte Zahlung mit Anfragekennung: **This payment was started but not confirmed yet.** mit
+  **Continue this payment**. Sie wird mit derselben Anfragekennung wieder aufgenommen, sodass wallet-api dieselbe
+  Zahlung beantwortet und nie eine zweite anlegt, und du bestätigst Betrag, Gebühr und Gesamtbetrag erneut.
+- Eine noch nicht signierte Zahlung ohne Anfragekennung: **This payment cannot be continued here. It can only be
+  declined or left to expire.**
+
+**Decline this payment** steht nur bei einer vorbereiteten, nicht signierten Zahlung: wallet-api lehnt nur eine
+vorbereitete ab, eine erst angefragte nicht. Lehnt wallet-api das Ablehnen ab oder lässt sich die Liste nicht lesen,
+steht **The unfinished payments could not be updated.** über den zuletzt gelesenen Zeilen. Ist keine Zahlung mehr
+offen, steht **No Lightning payment is unfinished.**
 
 ### Betrag
 

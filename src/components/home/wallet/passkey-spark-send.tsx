@@ -8,7 +8,7 @@ import { PASSKEY_GENERIC_ERROR } from './passkey-host';
 import { PASSKEY_NOT_CONFIRMED, PASSKEY_NOT_CONFIRMED_TITLE, PASSKEY_PROMPT } from './passkey-payment-prompt';
 import { fiatKey, type WalletCurrency } from './passkey-price';
 import { sparkStatusText, usePasskeySpark } from './passkey-spark';
-import { clearSparkSend, readSparkSend, sparkSendRecord, writeSparkSend } from './passkey-spark-progress';
+import { PasskeySparkOpenSends, sparkSendCanBeTakenUp } from './passkey-spark-open';
 import { FIELD, LABEL, PILL_OFF, PILL_ON, PRIMARY, QUIET } from './passkey-spark-receive';
 import { PASSKEY_DECLINED } from './passkey-submit';
 import { DangerNotice, DESTINATION_UNSUPPORTED } from './passkey-transfer';
@@ -18,7 +18,9 @@ import { DangerNotice, DESTINATION_UNSUPPORTED } from './passkey-transfer';
 // the Spark session of the package (`send` of useSparkWallet) and shows its stages: the prepared amount, fee and
 // total the user confirms, then the signature and the final status. It decodes no invoice, converts no amount and
 // decides nothing about a payment: an amount in fiat goes to wallet-api as typed (`amountFiat`), which converts it,
-// and only `mayPayAgain` of the package's result allows a new payment.
+// and only `mayPayAgain` of the package's result allows a new payment. Without a destination the view shows the
+// unfinished payments wallet-api lists (passkey-spark-open.tsx) and goes on with one of them; nothing about a payment
+// is kept in the browser.
 
 export const SPARK_SEND_FAILED = 'The payment could not be completed';
 export const SPARK_SEND_UNKNOWN = 'The result of this payment is not known yet. Do not pay it again.';
@@ -68,10 +70,8 @@ export function preparedShown(prepared: { amountSat?: unknown; feeSat?: unknown;
 }
 
 interface SparkSendProps {
-  // What wallet-api answered for the text; undefined when the page continues a payment of before.
+  // What wallet-api answered for the text; undefined when the page shows the unfinished payments wallet-api lists.
   destination?: WalletDestination;
-  // The wallet account of the open session: an unfinished payment is kept for it (passkey-spark-progress.ts).
-  account?: string;
   currency: WalletCurrency;
   onBack: () => void;
   onDone: () => void;
@@ -116,7 +116,6 @@ function Rows({ rows }: { rows: [string, string][] }): JSX.Element {
 
 function SparkSendFlow({
   destination,
-  account,
   currency,
   onBack,
   onDone,
@@ -133,26 +132,11 @@ function SparkSendFlow({
   // An amount in fiat is offered only while wallet-api names a price of the display currency; it converts.
   const [fiatOffered, setFiatOffered] = useState(false);
 
-  // A new destination starts with a clean send; without one the page continues the payment this tab kept: a send
-  // that may be signed is only followed, an unsigned one is taken up with its own request id.
-  // Once, when the view opens.
+  // A new destination starts with a clean send. Without one the view starts nothing by itself: it shows what
+  // wallet-api lists as unfinished, or the send the wallet is still on. Once, when the view opens.
   useEffect(() => {
-    if (destination) {
-      wallet.resetSend();
-      return;
-    }
-    const kept = readSparkSend(account);
-    if (!kept || sending.stage !== 'idle') return;
-    if (kept.signed && kept.sendId !== undefined) void wallet.followSend(kept.sendId);
-    else void wallet.send({ ...kept.request, clientRequestId: kept.clientRequestId });
+    if (destination) wallet.resetSend();
   }, []);
-
-  useEffect(() => {
-    if (account === undefined) return;
-    const next = sparkSendRecord(account, sending, readSparkSend(account));
-    if (next === null) clearSparkSend();
-    else if (next !== undefined) writeSparkSend(next);
-  }, [sending, account]);
 
   useEffect(() => {
     if (!destination || fixed) return undefined;
@@ -168,7 +152,6 @@ function SparkSendFlow({
     };
   }, [destination, fixed, currency]);
 
-  const kept = readSparkSend(account);
   const leave = (): void => {
     wallet.resetSend();
     onBack();
@@ -185,14 +168,8 @@ function SparkSendFlow({
   );
 
   if (sending.stage === 'idle') {
-    if (!destination) {
-      // Nothing was kept, or it has ended meanwhile.
-      return (
-        <div className="grid gap-3" data-testid="passkey-spark-send-empty">
-          {back}
-        </div>
-      );
-    }
+    // No destination to pay: the unfinished payments of the account, as wallet-api lists them.
+    if (!destination) return <PasskeySparkOpenSends wallet={wallet} onBack={leave} />;
     const usedUnit: Unit = fiatOffered ? unit : 'sats';
     const request = sparkSendRequest(destination.normalized, {
       fixed,
@@ -307,9 +284,8 @@ function SparkSendFlow({
           type="button"
           className={QUIET}
           onClick={() => {
-            // Declined before the signature: the package closes the send unsigned, and nothing is kept.
+            // Declined before the signature: the package closes the send unsigned.
             wallet.declineSend();
-            clearSparkSend();
             onBack();
           }}
         >
@@ -356,20 +332,17 @@ function SparkSendFlow({
         </div>
       );
     }
-    // `open`: the send is not signed yet, so the payment kept by this tab can be taken up with its own request id.
+    // `open`: the send is not signed yet. It can be taken up again when wallet-api lists it and the package says so
+    // for its row (`takeUp`: it carries its request id); the package then asks wallet-api for the same send.
     // `unknown`, `pending` and anything the package adds later: not known yet, read again, never paid again.
-    const open = result.outcome === 'open' && kept !== undefined;
+    const open = result.outcome === 'open' && sparkSendCanBeTakenUp(wallet.sends.open, sending.sendId);
     return (
       <div className="grid gap-3" data-testid="passkey-spark-send-done" data-outcome={result.outcome}>
         <p role="status" className="rounded-[16px] bg-[#fcf6e1] p-3 text-sm text-dfxBlue-800">
           {t(open ? 'This payment was started but not confirmed yet.' : SPARK_SEND_UNKNOWN)}
         </p>
         {open ? (
-          <button
-            type="button"
-            className={PRIMARY}
-            onClick={() => void wallet.send({ ...kept.request, clientRequestId: kept.clientRequestId })}
-          >
+          <button type="button" className={PRIMARY} onClick={() => void wallet.resumeSend(sending.sendId)}>
             {t('Continue this payment')}
           </button>
         ) : (

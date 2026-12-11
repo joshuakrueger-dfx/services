@@ -77,7 +77,7 @@ import {
 import { PasskeyPasswordSheet, passkeyPasswordError } from './passkey-password';
 import PasskeySettingsSheet from './passkey-settings-sheet';
 import { PasskeySparkBalance, PasskeySparkScope, sparkOn } from './passkey-spark';
-import { readSparkSend } from './passkey-spark-progress';
+import { PasskeySparkOpenHint } from './passkey-spark-open';
 import PasskeySparkReceive from './passkey-spark-receive';
 import PasskeySparkSend from './passkey-spark-send';
 import {
@@ -346,6 +346,12 @@ export default function PasskeyDesk({
   const [families, setFamilies] = useState<ReceiveFamily[]>();
   // wallet-api's config of the open session: the Spark scope reads its spark family and its Spark network.
   const [walletConfig, setWalletConfig] = useState<WalletConfig>();
+  // The hint of the wallet home ("a Lightning payment is unfinished") was followed: the send page opens on the list
+  // of wallet-api's unfinished payments. Only this page's memory; it ends when the wallet is back on its home.
+  const [openSendsAsked, setOpenSendsAsked] = useState(false);
+  useEffect(() => {
+    if (page === 'home') setOpenSendsAsked(false);
+  }, [page]);
   const [account, setAccount] = useState<BitcoinAccount>();
   const busyRef = useRef(false);
   const mounted = useRef(false);
@@ -792,7 +798,6 @@ export default function PasskeyDesk({
 
   const t = (key: string) => translate('screens/home', key);
   const network = open.bitcoinNetwork;
-  const accountId = open.accountId;
   const receiveIndex = open.receiveIndex;
   const shownFamilies = families ?? [];
   const openSheet = (next: typeof sheet) => {
@@ -1101,7 +1106,6 @@ export default function PasskeyDesk({
               ? (target, back) => (
                   <PasskeySparkSend
                     destination={target}
-                    account={accountId}
                     currency={currentSymbol}
                     onBack={back}
                     onDone={() => navigate(WALLET_PATHS.home)}
@@ -1109,7 +1113,10 @@ export default function PasskeyDesk({
                 )
               : undefined
           }
-          lightningResume={sparkOn(walletConfig) && readSparkSend(accountId) !== undefined}
+          // An unfinished Lightning payment is what wallet-api lists (the hint reads the list of the Spark session);
+          // the page opens on that list when the hint of the wallet home led here.
+          lightningResume={sparkOn(walletConfig) && openSendsAsked}
+          lightningOpen={(show) => <PasskeySparkOpenHint onShow={show} />}
           dfxUnreachable={noteKind === 'dfx'}
           onDone={() => {
             clearDeskSendProgress(getOpenPasskey());
@@ -1201,6 +1208,12 @@ export default function PasskeyDesk({
         />
       )}
       <PasskeySparkBalance />
+      <PasskeySparkOpenHint
+        onShow={() => {
+          setOpenSendsAsked(true);
+          navigate(WALLET_PATHS.send);
+        }}
+      />
       {expanded && (
         <section id="passkey-wallet-details" className="mt-6">
           <h2 className="mb-2 text-[20px] font-bold leading-[1.3]">{t('Your wallet')}</h2>

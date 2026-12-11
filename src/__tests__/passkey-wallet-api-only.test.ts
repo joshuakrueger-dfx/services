@@ -199,6 +199,11 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
   'passkey-spark.tsx': {
     '@dfx.swiss/react': new Set(['useSparkWallet']),
   },
+  // What can be done with an unfinished Lightning payment of wallet-api's list is the package's answer for its row
+  // (`sparkSendResume`: follow, take up, decline only); the function is pure and sends nothing.
+  'passkey-spark-open.tsx': {
+    '@dfx.swiss/core': new Set(['sparkSendResume']),
+  },
   'passkey-dfx-account.ts': {
     '@dfx.swiss/react': new Set(['useAuthContext', 'useSessionContext']),
     'contexts/wallet.context': new Set(['WalletType', 'useWalletContext']),
@@ -1446,6 +1451,12 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
       "import { SparkWalletStore } from '@dfx.swiss/react';",
       "passkey-spark.tsx:1: uses SparkWalletStore of '@dfx.swiss/react', not wallet-api",
     ],
+    // The package's answer for a row of the open sends is read in passkey-spark-open.tsx only.
+    [
+      'passkey-spark-send.tsx',
+      "import { sparkSendResume } from '@dfx.swiss/core';",
+      "passkey-spark-send.tsx:1: uses sparkSendResume of '@dfx.swiss/core', not wallet-api",
+    ],
     // A nested wallet file resolves its relative imports from its own folder.
     [
       'passkey-net/index.ts',
@@ -1482,6 +1493,7 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
     ['wallet-client.ts', "import { PaymentConfirmation } from '@dfx.swiss/wallet';"],
     ['passkey-session.ts', "import type { PaymentConfirmation } from '@dfx.swiss/wallet';"],
     ['passkey-spark.tsx', "import { useSparkWallet } from '@dfx.swiss/react';"],
+    ['passkey-spark-open.tsx', "import { sparkSendResume } from '@dfx.swiss/core';"],
     ['a.ts', "import { x } from './passkey-net';"],
     ['a.ts', "import { x } from './passkey-net/index';"],
     ['passkey-net/index.ts', "import { x } from '../passkey-desk';"],

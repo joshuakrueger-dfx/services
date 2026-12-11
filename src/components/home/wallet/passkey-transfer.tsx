@@ -797,15 +797,19 @@ export function PasskeySendPanel({
   checkDestination,
   lightning,
   lightningResume = false,
+  lightningOpen,
 }: {
   // With wallet-api's destination check on: asks wallet-api what the text is. Absent, the text is taken as the
   // Bitcoin destination unchanged and no request is made, as before.
   checkDestination?: (input: string) => Promise<WalletDestination>;
-  // The view that pays a destination of the Spark family (Lightning invoice, Spark address), or continues such a
-  // payment of before (no destination). Absent, a Spark answer is shown as unsupported.
+  // The view that pays a destination of the Spark family (Lightning invoice, Spark address), or shows the unfinished
+  // Lightning payments wallet-api lists (no destination). Absent, a Spark answer is shown as unsupported.
   lightning?: (destination: WalletDestination | undefined, back: () => void) => ReactNode;
-  // The page opens on a Lightning payment this tab kept, not on the camera.
+  // The page opens on the unfinished Lightning payments, not on the camera (the hint of the wallet home led here).
   lightningResume?: boolean;
+  // The hint on the camera page that a Lightning payment is unfinished; `show` opens the view above without a
+  // destination. Whether there is one is the hint's own reading of wallet-api's list.
+  lightningOpen?: (show: () => void) => ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
   loadFees: () => Promise<SendFees>;
   send: SendPayment;
@@ -1153,6 +1157,18 @@ export function PasskeySendPanel({
       setDestinationError(DESTINATION_UNSUPPORTED);
       void onScan();
     }
+  }
+
+  // From the hint of the camera page: the Lightning view without a destination. A check that is still on its way
+  // no longer changes the page.
+  function showLightning(): void {
+    destinationGenRef.current += 1;
+    setChecking(false);
+    setDestinationError(undefined);
+    stopScan();
+    setManualOpen(false);
+    setHandover(undefined);
+    setStage('lightning');
   }
 
   function selectDestination(value: string): void {
@@ -1743,6 +1759,7 @@ export function PasskeySendPanel({
         ) : null}
       </div>
       <div className="passkey-send-notices grid shrink-0 gap-2 px-4" data-testid="passkey-send-scan-notice">
+        {lightning && lightningOpen ? lightningOpen(showLightning) : null}
         {dfxUnreachable ? (
           <DangerNotice
             testId="passkey-send-dfx"

@@ -105,6 +105,14 @@ jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
   __esModule: true,
   default: () => <div data-testid="spark-receive" />,
 }));
+// The hint reads wallet-api's list through the Spark session (passkey-spark-open.test.tsx); here it only is there.
+jest.mock('../components/home/wallet/passkey-spark-open', () => ({
+  PasskeySparkOpenHint: (props: { onShow: () => void }) => (
+    <button type="button" data-testid="spark-open-hint" onClick={props.onShow}>
+      Unfinished Lightning payment
+    </button>
+  ),
+}));
 const mockSparkSend = jest.fn();
 jest.mock('../components/home/wallet/passkey-spark-send', () => ({
   __esModule: true,
@@ -615,6 +623,8 @@ describe('PasskeyDesk', () => {
       checkDestination?: (input: string) => Promise<unknown>;
       lightning?: (destination: unknown, back: () => void) => React.ReactElement;
       lightningResume?: boolean;
+      lightningOpen?: (show: () => void) => React.ReactElement;
+      onDone?: () => void;
     };
     const sendProps = () => mockSendPanel.mock.calls.at(-1)?.[0] as SendProps;
     const mockCheckDestination = jest.fn();
@@ -684,16 +694,16 @@ describe('PasskeyDesk', () => {
       const back = jest.fn();
       render(sendProps().lightning?.(destination, back) as React.ReactElement);
 
-      expect(mockSparkSend).toHaveBeenLastCalledWith(
-        expect.objectContaining({ destination, account: 'account-1', currency: 'CHF' }),
-      );
+      expect(mockSparkSend).toHaveBeenLastCalledWith(expect.objectContaining({ destination, currency: 'CHF' }));
+      // Nothing of the wallet account goes to the view: no payment is kept for it in the browser.
+      expect(mockSparkSend.mock.calls.at(-1)?.[0]).not.toHaveProperty('account');
       fireEvent.click(screen.getByRole('button', { name: 'Lightning back' }));
       expect(back).toHaveBeenCalledTimes(1);
       await click('Lightning done');
       expect(pathname()).toBe('/wallet');
     });
 
-    it('opens the send page on a Lightning payment this tab kept for the account', async () => {
+    it('opens the send page on the camera, whatever a browser storage holds: no payment is read from it', async () => {
       mockGetConfig.mockResolvedValue({ families: { bitcoin: true, evm: false, spark: true } });
       const kept = {
         account: 'account-1',
@@ -702,21 +712,47 @@ describe('PasskeyDesk', () => {
         sendId: 'send-1',
         signed: true,
       };
+      // What the earlier version of this page kept in the tab: it is no source of truth any more.
       sessionStorage.setItem('dfx.wallet.spark.send.v1', JSON.stringify(kept));
-      open(ring(), { accountId: 'account-1' });
-      const own = await renderDesk({}, '/wallet/send');
-      expect(sendProps().lightningResume).toBe(true);
-      own.unmount();
-
-      // Another account does not continue it, and neither does a wallet without Lightning.
-      open(ring(), { accountId: 'account-2', token: 'other-token' });
-      const other = await renderDesk({}, '/wallet/send');
-      expect(sendProps().lightningResume).toBe(false);
-      other.unmount();
-
-      FeatureFlags.walletSpark = false;
+      localStorage.setItem('dfx.wallet.spark.send.v1', JSON.stringify(kept));
       open(ring(), { accountId: 'account-1' });
       await renderDesk({}, '/wallet/send');
+
+      expect(sendProps().lightningResume).toBe(false);
+      localStorage.removeItem('dfx.wallet.spark.send.v1');
+    });
+
+    it('opens the send page on the unfinished payments after the hint of the wallet home, until the wallet is home again', async () => {
+      mockGetConfig.mockResolvedValue({ families: { bitcoin: true, evm: false, spark: true } });
+      open(ring(), { accountId: 'account-1' });
+      await renderDesk();
+
+      await click('Unfinished Lightning payment');
+      expect(pathname()).toBe('/wallet/send');
+      expect(sendProps().lightningResume).toBe(true);
+
+      // The send page shows the same hint on its camera page; its click opens the view inside the page.
+      const show = jest.fn();
+      const hint = render(sendProps().lightningOpen?.(show) as React.ReactElement);
+      fireEvent.click(within(hint.container).getByTestId('spark-open-hint'));
+      expect(show).toHaveBeenCalledTimes(1);
+      hint.unmount();
+
+      await act(async () => sendProps().onDone?.());
+      await waitFor(() => expect(pathname()).toBe('/wallet'));
+      await click('Send');
+      expect(pathname()).toBe('/wallet/send');
+      expect(sendProps().lightningResume).toBe(false);
+    });
+
+    it('never opens the send page on unfinished Lightning payments while Lightning is off', async () => {
+      mockGetConfig.mockResolvedValue({ families: { bitcoin: true, evm: false, spark: true } });
+      FeatureFlags.walletSpark = false;
+      open(ring(), { accountId: 'account-1' });
+      await renderDesk();
+
+      await click('Unfinished Lightning payment');
+      expect(pathname()).toBe('/wallet/send');
       expect(sendProps().lightningResume).toBe(false);
     });
   });

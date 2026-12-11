@@ -446,4 +446,53 @@ describe('send page that continues a Lightning payment', () => {
     expect(screen.queryByTestId('passkey-send-lightning')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enter' })).toBeEnabled();
   });
+
+  const openHint = (show: () => void): ReactNode => (
+    <button type="button" onClick={show}>
+      Unfinished payment
+    </button>
+  );
+
+  it('shows the hint of an unfinished Lightning payment on the camera page and opens the Lightning view without a destination from it', async () => {
+    const camera = withCamera([]);
+    try {
+      const lightning = jest.fn((destination: WalletDestination | undefined, back: () => void): ReactNode =>
+        lightningView(destination, back),
+      );
+      await renderPanel({ checkDestination: jest.fn(), lightning, lightningOpen: openHint });
+      await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId('lightning-view')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Unfinished payment' }));
+
+      expect(screen.getByTestId('lightning-view')).toHaveAttribute('data-destination', 'kept');
+      expect(lightning).toHaveBeenLastCalledWith(undefined, expect.any(Function));
+      // The camera page is gone with its hint.
+      expect(screen.queryByRole('button', { name: 'Unfinished payment' })).not.toBeInTheDocument();
+    } finally {
+      camera.restore();
+    }
+  });
+
+  it('lets a destination check that is still on its way change nothing once the hint was followed', async () => {
+    const answer = deferred<WalletDestination>();
+    const lightning = jest.fn((destination: WalletDestination | undefined, back: () => void): ReactNode =>
+      lightningView(destination, back),
+    );
+    await renderPanel({ checkDestination: () => answer.promise, lightning, lightningOpen: openHint });
+    typeDestination(ADDR, 'Address or invoice');
+    expect(screen.getByTestId('passkey-send-checking')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unfinished payment' }));
+    await act(async () => answer.resolve(bitcoin()));
+
+    expect(screen.getByTestId('lightning-view')).toHaveAttribute('data-destination', 'kept');
+    expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
+  });
+
+  it('shows no such hint in a wallet without a Lightning view', async () => {
+    await renderPanel({ lightningOpen: openHint });
+
+    expect(screen.queryByRole('button', { name: 'Unfinished payment' })).not.toBeInTheDocument();
+  });
 });

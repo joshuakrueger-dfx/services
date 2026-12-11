@@ -1592,10 +1592,34 @@
       "description": "A Lightning destination while the Spark session does not run: unsupported, with the reason"
     },
     {
-      "id": "lightning-resume",
-      "source": "src/components/home/wallet/passkey-spark-send.tsx",
-      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-resume",
-      "description": "Send opens on a Lightning payment this tab kept that is not signed yet: Continue this payment"
+      "id": "spark-home-unfinished",
+      "source": "src/components/home/wallet/passkey-spark-open.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-unfinished",
+      "description": "Wallet home with the hint that a Lightning payment is unfinished (wallet-api lists an open send)"
+    },
+    {
+      "id": "lightning-open-hint",
+      "source": "src/components/home/wallet/passkey-spark-open.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-open-hint",
+      "description": "Camera page of Send with the hint that a Lightning payment is unfinished"
+    },
+    {
+      "id": "lightning-open-list",
+      "source": "src/components/home/wallet/passkey-spark-open.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-open-list",
+      "description": "The unfinished Lightning payments of wallet-api's list: a signed one (Check), a prepared one (Continue, Decline) and one without a request id (Decline only)"
+    },
+    {
+      "id": "lightning-open-none",
+      "source": "src/components/home/wallet/passkey-spark-open.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-open-none",
+      "description": "The list after the last unfinished Lightning payment was declined: none is unfinished"
+    },
+    {
+      "id": "lightning-open-failed",
+      "source": "src/components/home/wallet/passkey-spark-open.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-open-failed",
+      "description": "wallet-api refused the decline of an unfinished Lightning payment: the list could not be updated"
     },
     {
       "id": "lightning-empty",
