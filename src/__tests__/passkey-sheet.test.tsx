@@ -60,6 +60,44 @@ describe('PasskeySheet', () => {
     expect(screen.getByRole('dialog', { name: 'Receive' })).toHaveFocus();
   });
 
+  it('gives the cursor to the marked field, and to the dialog, without scrolling anything', () => {
+    const focus = jest.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      const { unmount } = render(
+        <PasskeySheet title="Enter address" onClose={() => undefined}>
+          <button>Paste</button>
+          <input aria-label="Bitcoin address" data-autofocus />
+        </PasskeySheet>,
+      );
+      const field = screen.getByRole('textbox', { name: 'Bitcoin address' });
+      expect(field).toHaveFocus();
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+      unmount();
+      focus.mockClear();
+      render(
+        <PasskeySheet title="Receive" onClose={() => undefined}>
+          <button>First</button>
+        </PasskeySheet>,
+      );
+      expect(screen.getByRole('dialog', { name: 'Receive' })).toHaveFocus();
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it('opens in place: it fades in and never rises into place', () => {
+    render(
+      <PasskeySheet title="Settings" onClose={() => undefined}>
+        <button>First</button>
+      </PasskeySheet>,
+    );
+    const classes = screen.getByRole('dialog', { name: 'Settings' }).className.split(/\s+/);
+    // A position that moves while the sheet opens makes the scroll of the next click or focus depend on the moment.
+    expect(classes.filter((name) => /translate|transform|transition-\[|transition-all/.test(name))).toEqual([]);
+    expect(classes).toContain('transition-opacity');
+  });
+
   it('closes on backdrop and close button, but not on the dialog', () => {
     const onClose = jest.fn();
     render(
