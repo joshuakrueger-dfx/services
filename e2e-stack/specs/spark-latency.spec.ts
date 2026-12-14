@@ -30,6 +30,8 @@ import {
   countSignRequests,
   createSparkInvoice,
   leaveReceive,
+  ensureSparkWalletOpen,
+  keepWalletAwake,
   leaveSparkSend,
   newSparkWallet,
   openSparkAddress,
@@ -100,6 +102,7 @@ const storedBalance = async (accountId: string) => Number((await sparkWalletStat
 test.describe('Lightning with device latency, full stack on a local Spark network', () => {
   let receiver: SparkWalletPage & { delay?: DeviceDelay };
   let receiverAddress: string;
+  let stopAwake: () => void = () => undefined;
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
@@ -108,9 +111,12 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
     receiverAddress = await openSparkAddress(receiver.page);
     await leaveReceive(receiver.page);
     record({ stage: 'receiver', sparkAddressPrefix: receiverAddress.slice(0, 8), length: receiverAddress.length });
+    // The receiver waits through the other stages: without activity the app would lock it after 15 minutes.
+    stopAwake = keepWalletAwake(receiver.page);
   });
 
   test.afterAll(async () => {
+    stopAwake();
     await receiver?.context.close();
   });
 
@@ -191,6 +197,7 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
         await leaveSparkSend(wallet.page).catch(() => undefined);
 
         // A transfer to the Spark address of the second wallet, whose device has the same latency for its claim.
+        await ensureSparkWalletOpen(receiver.page);
         receiver.delay?.set(delayMs);
         const receiverBefore = await storedBalance(receiver.accountId);
         const transferSince = new Date();
@@ -337,6 +344,7 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
       await leaveReceive(wallet.page).catch(() => undefined);
 
       // 3. A payment to a BOLT11 invoice.
+      await ensureSparkWalletOpen(receiver.page);
       for (const [name, destination, sats] of [
         ['send-bolt11', await aliceInvoice(INVOICE_SATS, 'latency beyond'), undefined],
         ['spark-transfer', receiverAddress, TRANSFER_SATS],

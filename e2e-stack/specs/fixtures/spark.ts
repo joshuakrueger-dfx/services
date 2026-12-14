@@ -191,6 +191,31 @@ export async function newSparkWallet(
   return { context, page, device, accountId: account.wallet_account_id, requests, delay, registeredAt };
 }
 
+/**
+ * Keeps a wallet page from locking while a test does not touch it: the app locks a wallet after 15 minutes without
+ * activity, which ends its Spark session, and a locked wallet claims nothing that is sent to it. Moves the mouse
+ * over the page once a minute until the returned function is called.
+ */
+export function keepWalletAwake(page: Page): () => void {
+  let x = 20;
+  const timer = setInterval(() => {
+    x = x === 20 ? 40 : 20;
+    void page.mouse.move(x, 20).catch(() => undefined);
+  }, 60_000);
+  return () => clearInterval(timer);
+}
+
+/**
+ * Brings a wallet page back to an open Spark session: unlocks it with its passkey when the idle lock closed it
+ * ("Unlock"), and waits for the Lightning row of the desk.
+ */
+export async function ensureSparkWalletOpen(page: Page, timeout = 180_000): Promise<void> {
+  await page.mouse.move(30, 30);
+  const unlock = page.getByRole('button', { name: /^(Unlock|Log in)$/ }).first();
+  if (await unlock.isVisible().catch(() => false)) await unlock.click();
+  await expect(page.getByTestId('passkey-spark-sats').first()).toBeVisible({ timeout });
+}
+
 /** Receive -> Lightning invoice over `sats` -> the invoice wallet-api answered. Leaves the receive view open. */
 export async function createSparkInvoice(page: Page, sats?: number, timeout = 120_000): Promise<string> {
   await page.getByRole('button', { name: 'Receive', exact: true }).click();
@@ -262,7 +287,12 @@ export type SparkOffer = { amount: number; fee: number; total: number; text: str
 /** The confirm step of a Lightning payment: the amount, fee and total the screen shows, and its whole text. */
 export async function readSparkOffer(page: Page, timeout = 120_000): Promise<SparkOffer> {
   const confirm = page.getByTestId('passkey-spark-send-confirm');
-  await expect(confirm).toBeVisible({ timeout });
+  // The send view ends without an offer when the payment cannot be prepared: say what it shows instead of waiting.
+  const ended = page.getByTestId('passkey-spark-send-failed').or(page.getByTestId('passkey-spark-send-done'));
+  await expect(confirm.or(ended).first()).toBeVisible({ timeout });
+  if (!(await confirm.isVisible())) {
+    throw new Error(`no offer: the send view shows "${flat(await ended.first().innerText())}"`);
+  }
   const text = flat(await confirm.innerText());
   const pick = (label: string) =>
     Number((text.match(new RegExp(`${label} ([0-9][0-9'’,. ]*) sats`)) ?? [])[1]?.replace(/[^0-9]/g, ''));

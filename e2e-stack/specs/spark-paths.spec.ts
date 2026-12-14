@@ -26,6 +26,7 @@ import {
   enterSparkDestination,
   expectSparkBalance,
   leaveReceive,
+  keepWalletAwake,
   leaveSparkSend,
   newSparkWallet,
   openSparkAddress,
@@ -87,6 +88,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
   let one: SparkWalletPage;
   let two: SparkWalletPage;
   let twoAddress: string;
+  const awake: (() => void)[] = [];
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(600_000);
@@ -94,6 +96,8 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
     two = await newSparkWallet(browser, 'Paths two');
     await receiveFromAlice(one.page, 80_000);
     await expectSparkBalance(one.page, 80_000);
+    // Without activity the app locks a wallet after 15 minutes, and a locked wallet claims nothing.
+    awake.push(keepWalletAwake(one.page), keepWalletAwake(two.page));
     twoAddress = await openSparkAddress(two.page);
     await leaveReceive(two.page);
   });
@@ -104,6 +108,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
       if (!(await stationState(station)).running) await startStation(station).catch(() => undefined);
     }
     await one?.context.close();
+    awake.forEach((stop) => stop());
     await two?.context.close();
   });
 

@@ -306,6 +306,15 @@ wallet and its Spark session, a received Lightning payment, a payment to an invo
 destination check with a BIP21 URI, a payment with an amount in fiat, the passkey before a payment, and a declined
 passkey. `fixtures/spark.ts` reaches Alice through her control service.
 
+Four more projects exist in such a run, each with one spec: `spark-controls` (the controls of the error paths, each
+tested on its own), `spark-latency` (a transfer and its claim with artificial device latency), `spark-paths` (two
+Spark wallets, a Spark address, renew, stopped stations, an expired invoice, on the existing screens) and
+`spark-leaves` (the leaves of a wallet against wallet-api's leaf cap). Their fixtures: `fixtures/stations.ts` stops
+and starts the sync service, the SSP and the two Lightning nodes through a supervisor in each station's container
+(the tests container has no Docker); `fixtures/spark.ts` holds a second wallet in a browser context of its own, the
+device latency, invoices of Alice with a short expiry and the rows wallet-api wrote; `fixtures/wallet-api.ts`
+changes the price of the price mock and freezes its source time.
+
 Without `E2E_SPARK=1` nothing of this exists: no Spark service is started, wallet-api is built from the checkout as
 it is, and Playwright has no project `spark` (the `chromium` project ignores the Lightning spec). The app is built
 the same way in both runs.
