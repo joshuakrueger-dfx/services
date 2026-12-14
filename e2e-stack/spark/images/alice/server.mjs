@@ -1,0 +1,105 @@
+// Alice, the second Lightning node of the local Spark network, for the tests: she pays the wallet's invoice and
+// issues the invoices the wallet pays. Every route runs the node's own CLI (ldk-server-cli) against Alice's node.
+//   GET  /health                         200 once Alice's channel with the SSP's node carries payments
+//   POST /invoice {sats?, description?}  -> {invoice}; without sats an invoice that names no amount
+//   POST /pay {invoice}                  -> the node's answer
+//   GET  /balance                        -> {sats}: Alice's Lightning balance
+//   GET  /payments                       -> the node's list of payments
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import http from 'node:http';
+
+const PORT = Number(process.env.PORT ?? 8080);
+const CONFIG = process.env.ALICE_CONFIG ?? '/local/ldk-alice.toml';
+const BASE_URL = process.env.ALICE_BASE_URL ?? 'spark-ldk-alice:3536';
+const READY_FILE = process.env.LIGHTNING_READY_FILE ?? '/local/lightning-ready';
+
+function cli(...args) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'ldk-server-cli',
+      ['--config', CONFIG, '--base-url', BASE_URL, ...args],
+      { encoding: 'utf8', timeout: 60_000, maxBuffer: 16 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (error) return reject(new Error(`ldk-server-cli ${args[0]}: ${(stderr || error.message).trim()}`));
+        try {
+          resolve(JSON.parse(stdout));
+        } catch {
+          reject(new Error(`ldk-server-cli ${args[0]}: no JSON answer`));
+        }
+      },
+    );
+  });
+}
+
+function json(res, status, body) {
+  const text = JSON.stringify(body);
+  res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) });
+  res.end(text);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 16384) {
+        reject(new Error('body too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(body === '' ? {} : JSON.parse(body));
+      } catch {
+        reject(new Error('body must be JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+const pick = (object, ...keys) => keys.map((key) => object?.[key]).find((value) => value !== undefined);
+
+http
+  .createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://spark-alice');
+    try {
+      if (req.method === 'GET' && url.pathname === '/health') {
+        return existsSync(READY_FILE)
+          ? json(res, 200, { status: 'ok' })
+          : json(res, 503, { status: 'the channel does not carry payments yet' });
+      }
+      if (req.method === 'POST' && url.pathname === '/invoice') {
+        const { sats, description } = await readBody(req);
+        // Without `sats` the invoice names no amount: the payer chooses it.
+        if (sats !== undefined && (!Number.isSafeInteger(sats) || sats <= 0)) {
+          return json(res, 400, { error: 'sats must be a positive integer' });
+        }
+        const amount = sats === undefined ? [] : [`${sats * 1000}msat`];
+        const answer = await cli('bolt11-receive', ...amount, '-d', String(description ?? 'full-stack test'));
+        return json(res, 200, { invoice: answer.invoice });
+      }
+      if (req.method === 'POST' && url.pathname === '/pay') {
+        const { invoice } = await readBody(req);
+        if (typeof invoice !== 'string' || !/^ln[a-z0-9]+$/.test(invoice)) {
+          return json(res, 400, { error: 'invoice must be a BOLT11 invoice' });
+        }
+        return json(res, 200, await cli('bolt11-send', invoice));
+      }
+      if (req.method === 'GET' && url.pathname === '/balance') {
+        const balances = await cli('get-balances');
+        return json(res, 200, {
+          sats: Number(pick(balances, 'total_lightning_balance_sats', 'totalLightningBalanceSats')),
+        });
+      }
+      if (req.method === 'GET' && url.pathname === '/payments') {
+        return json(res, 200, await cli('list-payments'));
+      }
+      json(res, 404, { error: 'not found' });
+    } catch (error) {
+      json(res, 502, { error: String(error instanceof Error ? error.message : error) });
+    }
+  })
+  .listen(PORT, '0.0.0.0');

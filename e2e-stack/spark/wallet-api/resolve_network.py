@@ -4,7 +4,8 @@
 Rule: the network branch's module `src/spark/spark-network.ts` is the one source of the deployment's network; the
 destination branch's table of every network an input can belong to is kept next to it as SPARK_INPUT_NETWORKS, so the
 destination check can still answer "other network". Readers and classifiers take the configured network as an argument.
-Test files in conflict take the integration's side; they are not part of the Full-Stack run.
+The test files in conflict are resolved before this script runs (resolve_network_tests.py); a test file that is still
+in conflict here takes the integration's side.
 """
 import re
 import subprocess

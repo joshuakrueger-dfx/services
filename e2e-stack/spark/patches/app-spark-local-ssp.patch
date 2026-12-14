@@ -1,0 +1,79 @@
+diff --git a/src/components/home/wallet/passkey-spark.tsx b/src/components/home/wallet/passkey-spark.tsx
+index 7c90eca..50931ff 100644
+--- a/src/components/home/wallet/passkey-spark.tsx
++++ b/src/components/home/wallet/passkey-spark.tsx
+@@ -101,11 +101,13 @@ interface WaitingCheck {
+ function SparkLink({
+   open,
+   sparkNetwork,
++  sparkLocalSspKey,
+   onChange,
+   checkRef,
+ }: {
+   open: UnlockedPasskey;
+   sparkNetwork: unknown;
++  sparkLocalSspKey?: unknown;
+   onChange: (spark: PasskeySpark | undefined) => void;
+   checkRef?: SparkDestinationCheckRef;
+ }): null {
+@@ -127,7 +129,11 @@ function SparkLink({
+     };
+     let device: ReturnType<ReturnType<typeof createWalletClient>['sparkSession']>;
+     try {
+-      device = createWalletClient().sparkSession(open, { families: { spark: true }, sparkNetwork });
++      device = createWalletClient().sparkSession(open, {
++        families: { spark: true },
++        sparkNetwork,
++        ...(sparkLocalSspKey === undefined ? {} : { sparkLocalSsp: { identityPublicKey: sparkLocalSspKey } }),
++      });
+     } catch {
+       fail();
+       return undefined;
+@@ -140,7 +146,7 @@ function SparkLink({
+       setUnavailable(false);
+       device.disconnect().catch(() => undefined);
+     };
+-  }, [token, accountId, keys, sparkNetwork, paymentConfirmation]);
++  }, [token, accountId, keys, sparkNetwork, sparkLocalSspKey, paymentConfirmation]);
+ 
+   const wallet = useSparkWallet(session, {
+     sessionToken: token,
+@@ -203,6 +209,7 @@ export function PasskeySparkScope({
+         <SparkLink
+           open={open as UnlockedPasskey}
+           sparkNetwork={config?.sparkNetwork}
++          sparkLocalSspKey={(config?.sparkLocalSsp as { identityPublicKey?: unknown } | undefined)?.identityPublicKey}
+           onChange={setSpark}
+           checkRef={checkRef}
+         />
+diff --git a/src/components/home/wallet/wallet-client.ts b/src/components/home/wallet/wallet-client.ts
+index c59bd09..17a5ab2 100644
+--- a/src/components/home/wallet/wallet-client.ts
++++ b/src/components/home/wallet/wallet-client.ts
+@@ -8,6 +8,7 @@ import {
+   PaymentConfirmation,
+   RP_IDS,
+   SparkDeviceSession,
++  sparkLocalSspOf,
+   sparkNetworkOf,
+   WalletApiAuth,
+   rpIdFor,
+@@ -89,6 +90,7 @@ export interface BitcoinSubmitFailure {
+ export interface SparkSessionConfig {
+   families: { spark?: boolean };
+   sparkNetwork?: unknown;
++  sparkLocalSsp?: unknown;
+ }
+ 
+ // With the switch walletSpark off, the address sync leaves the Spark family out: no Spark address is derived for
+@@ -287,6 +289,10 @@ export function createWalletClient() {
+         accountId: session.accountId,
+         network: sparkNetworkOf(config, { env }),
+         env,
++        // The SSP of a local Spark network (full-stack test): refused by the package outside a loc build on regtest.
++        ...(config.sparkLocalSsp === undefined
++          ? {}
++          : { localSspIdentityPublicKey: sparkLocalSspOf(config, { env }) }),
+         // "Passkey before every payment": the package asks before the device signs a send.
+         ...(session.paymentConfirmation ? { paymentConfirmation: session.paymentConfirmation } : {}),
+       }),

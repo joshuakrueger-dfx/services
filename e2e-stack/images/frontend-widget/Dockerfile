@@ -2,7 +2,19 @@ FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
+# As in images/frontend/Dockerfile: package tarballs and source patches of e2e-stack/package-overrides/, only for a
+# run that sets E2E_PACKAGE_OVERRIDES=1 (compose.spark.yml).
+ARG E2E_PACKAGE_OVERRIDES=0
+COPY e2e-stack/package-overrides/ /package-overrides/
+RUN if [ "$E2E_PACKAGE_OVERRIDES" = "1" ]; then \
+      ls /package-overrides/*.tgz > /dev/null && \
+      npm install --no-save --ignore-scripts /package-overrides/*.tgz; \
+    fi
 COPY . .
+RUN if [ "$E2E_PACKAGE_OVERRIDES" = "1" ] && ls /package-overrides/*.patch > /dev/null 2>&1; then \
+      apk add --no-cache patch > /dev/null && \
+      for p in /package-overrides/*.patch; do patch -p1 < "$p" || exit 1; done; \
+    fi
 RUN cp src/index-widget.tsx src/index.tsx
 
 ARG REACT_APP_API_URL=http://api:3000
