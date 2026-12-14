@@ -145,6 +145,7 @@ describe('exactFeatureFlags', () => {
       complianceOrganizationEdit: false,
       complianceCustomerBankData: true,
       walletSpark: false,
+      walletPaymentConfirmation: true,
     };
 
     expect(exactFeatureFlags(config)).toBe(config);
@@ -184,6 +185,7 @@ describe('checkedFeatureFlags', () => {
       complianceOrganizationEdit: true,
       complianceCustomerBankData: false,
       walletSpark: true,
+      walletPaymentConfirmation: false,
     };
     const flags = checkedFeatureFlags('test', config);
 
@@ -218,6 +220,7 @@ describe('checkedFeatureFlags', () => {
       complianceOrganizationEdit: true,
       complianceCustomerBankData: false,
       walletSpark: true,
+      walletPaymentConfirmation: false,
     });
     expect(flags).not.toBe(config);
   });
@@ -564,6 +567,7 @@ describe('checkedFeatureFlags', () => {
         optionalMails: true,
         complianceCustomerBankData: true,
         walletSpark: true,
+        walletPaymentConfirmation: false,
         passkey: true,
       },
       'Feature configuration of test has the unknown switch passkey',

@@ -153,6 +153,32 @@ describe('PasskeySparkScope', () => {
     expect(session.disconnect).not.toHaveBeenCalled();
   });
 
+  it("gives the hook the session's payment confirmation and builds the Spark session with it", async () => {
+    const confirmation = { setting: jest.fn(), change: jest.fn() } as unknown as OpenPasskey['paymentConfirmation'];
+    const first = device();
+    const second = device();
+    mockSparkSession.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    // Without one, as while the feature is off: the hook gets no such option.
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(first, { sessionToken: 'wallet-token' });
+
+    // The confirmation of the unlocked wallet: the device session is built anew with it, so every send asks it.
+    const withConfirmation = passkey({ paymentConfirmation: confirmation });
+    view.rerender(scope(withConfirmation, SPARK_ON));
+    await settle();
+
+    expect(first.disconnect).toHaveBeenCalledTimes(1);
+    expect(mockSparkSession).toHaveBeenLastCalledWith(withConfirmation, {
+      families: { spark: true },
+      sparkNetwork: 'regtest',
+    });
+    expect(mockUseSparkWallet).toHaveBeenLastCalledWith(second, {
+      sessionToken: 'wallet-token',
+      paymentConfirmation: confirmation,
+    });
+  });
+
   it('closes the session when the desk unmounts', async () => {
     const session = device();
     mockSparkSession.mockReturnValue(session);

@@ -28,5 +28,6 @@
   "optionalMails": true,
   "complianceOrganizationEdit": true,
   "complianceCustomerBankData": true,
-  "walletSpark": true
+  "walletSpark": true,
+  "walletPaymentConfirmation": true
 }

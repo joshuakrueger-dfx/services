@@ -1,4 +1,4 @@
-import type { ImportedWallets, KeyRing, PasswordWallet } from '@dfx.swiss/wallet';
+import type { ImportedWallets, KeyRing, PasswordWallet, PaymentConfirmation } from '@dfx.swiss/wallet';
 import type { PasskeyBitcoinNetwork } from './passkey-bitcoin';
 import type { WalletManagement } from './passkey-wallet-management';
 
@@ -33,6 +33,11 @@ export interface OpenPasskey {
   // Further wallets of the account (switch walletManagement). Holds this passkey's slot key in memory only; a lock or
   // sign-out wipes it. Absent while the switch is off.
   wallets?: WalletManagement;
+  // "Passkey before every payment" (switch walletPaymentConfirmation and wallet-api's feature paymentConfirmation):
+  // the one object of the unlocked wallet that reads and changes the account's setting and asks the passkey before a
+  // payment is signed. Every payment object of the session gets it (BitcoinSend, the Spark session). Absent while
+  // the feature is off: nothing is read and nothing is asked.
+  paymentConfirmation?: PaymentConfirmation;
 }
 
 export function sameSession(a: OpenPasskey | undefined, b: OpenPasskey): boolean {
@@ -99,7 +104,7 @@ export function setOpenPasskey(next: OpenPasskey | undefined): void {
 // Applies a change only while the same session is still open, so a late answer never lands on a newer login.
 export function updateOpenPasskey(
   session: OpenPasskey,
-  patch: Partial<Pick<OpenPasskey, 'receiveIndex' | 'receiveAddressReused' | 'imports'>>,
+  patch: Partial<Pick<OpenPasskey, 'receiveIndex' | 'receiveAddressReused' | 'imports' | 'paymentConfirmation'>>,
 ): void {
   if (!current || !sameSession(current, session)) return;
   setOpenPasskey({ ...current, ...patch });

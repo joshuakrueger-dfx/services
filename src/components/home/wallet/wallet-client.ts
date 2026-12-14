@@ -8,6 +8,7 @@ import {
   KeyRing,
   PasskeyCeremonies,
   PasswordWallet,
+  PaymentConfirmation,
   RP_IDS,
   SparkDeviceSession,
   sparkNetworkOf,
@@ -29,6 +30,7 @@ import {
   moveCredentialEntries,
 } from './passkey-cache-legacy';
 import { PASSKEY_SEED_MISMATCH, walletEnvForHost } from './passkey-host';
+import { setPaymentPrompt } from './passkey-payment-prompt';
 import type { OpenPasskey } from './passkey-session';
 import type { WalletSelector, WalletSlotKey } from './passkey-wallet-management';
 
@@ -102,6 +104,26 @@ export interface SparkSessionConfig {
 // registration, no identity challenge is asked and the Spark signer is not loaded. The package can only narrow the
 // families of wallet-api's config with this, never turn one on.
 const FAMILIES_WITHOUT_SPARK = { bitcoin: true, evm: true, spark: false };
+
+// What a payment object needs of "passkey before every payment" (PaymentPasskey of the package).
+type PaymentPasskey = Pick<PaymentConfirmation, 'required' | 'confirm'>;
+
+// The session's PaymentConfirmation for one Bitcoin payment, with a notice while its passkey prompt is open. It
+// decides nothing and changes no answer: the package asks it before the key signs, and the screen only learns that
+// the prompt is open (`true`) and that it has ended (`false`).
+export function watchedPaymentPasskey(passkey: PaymentPasskey, onPrompt: (open: boolean) => void): PaymentPasskey {
+  return {
+    required: () => passkey.required(),
+    confirm: async (kind, paymentId) => {
+      onPrompt(true);
+      try {
+        return await passkey.confirm(kind, paymentId);
+      } finally {
+        onPrompt(false);
+      }
+    },
+  };
+}
 
 // wallet-api sits behind front-api at <api>/v1/wallet/*. The client carries no DFX customer token:
 // WalletApi keeps the wallet session token itself and sends nothing on the public routes.
@@ -383,7 +405,14 @@ export function createWalletClient() {
         accountId: session.accountId,
         network: sparkNetworkOf(config, { env }),
         env,
+        // "Passkey before every payment": the package asks before the device signs a send.
+        ...(session.paymentConfirmation ? { paymentConfirmation: session.paymentConfirmation } : {}),
       }),
+    // "Passkey before every payment" of the session's account, on the same wallet-api and with the passkey
+    // ceremonies of this page. Built once per unlocked wallet (see passkey-desk.tsx) and only while the switch
+    // walletPaymentConfirmation and wallet-api's feature are on.
+    paymentConfirmation: (session: OpenPasskey) =>
+      new PaymentConfirmation({ api, token: session.token, ceremonies, enabled: true }),
     // confirmLast only after the sheet showed that this is the last passkey; while its switch lastPasskeyConfirmation
     // is on, wallet-api refuses the last passkey otherwise.
     revoke: (session: OpenPasskey, options: { confirmLast: boolean }) =>
@@ -394,7 +423,17 @@ export function createWalletClient() {
     exportMnemonic: (session: OpenPasskey) => auth.exportMnemonic(credentialBytesOf(session)),
     diagnostics: (session: OpenPasskey, payload: DiagnosticPayload) => api.diagnostics(payload, session.token),
     // Prepare, verify, confirm, sign and submit run inside the SDK; the seed never leaves this ring.
-    bitcoinSend: (session: OpenPasskey, keys: KeyRing) => new BitcoinSend({ api, keys, token: session.token }),
+    // With the session's "passkey before every payment" the package asks the passkey before the key signs, and the
+    // send page learns while that prompt is open. Without it the payment is built exactly as before.
+    bitcoinSend: (session: OpenPasskey, keys: KeyRing) =>
+      new BitcoinSend({
+        api,
+        keys,
+        token: session.token,
+        ...(session.paymentConfirmation
+          ? { paymentConfirmation: watchedPaymentPasskey(session.paymentConfirmation, setPaymentPrompt) }
+          : {}),
+      }),
     // The same send for an opened import: its own ring, its own BIP-84 addresses (the caller passes them), and the
     // wider key search an existing wallet may need.
     importSend: (session: OpenPasskey, opened: OpenedImportedWallet) =>

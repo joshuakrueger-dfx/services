@@ -1,4 +1,4 @@
-import { useEffect, useRef, type JSX } from 'react';
+import { useEffect, useRef, type JSX, type ReactNode } from 'react';
 import { FeatureFlags } from '../../../config/feature-flags';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { useNavigation } from '../../../hooks/navigation.hook';
@@ -29,6 +29,9 @@ interface PasskeySettingsSheetProps {
   onRevoke: () => void;
   onCancel: () => void;
   onClose: () => void;
+  // "Passkey before every payment" (passkey-payment-confirmation.tsx); without it (the feature is off) the group
+  // is not shown.
+  paymentConfirmation?: ReactNode;
 }
 
 const icons = {
@@ -235,6 +238,12 @@ export default function PasskeySettingsSheet(props: PasskeySettingsSheetProps): 
           </button>
         )}
       </div>
+      {props.paymentConfirmation ? (
+        <>
+          <h3 className={group}>{t('Payments')}</h3>
+          <div className={card}>{props.paymentConfirmation}</div>
+        </>
+      ) : null}
       <h3 className={group}>{t('Help')}</h3>
       <div className={card}>
         <button className={row} aria-label={t('Reload data')} disabled={props.busy} onClick={props.onRefresh}>

@@ -28,5 +28,6 @@
   "optionalMails": false,
   "complianceOrganizationEdit": false,
   "complianceCustomerBankData": false,
-  "walletSpark": false
+  "walletSpark": false,
+  "walletPaymentConfirmation": false
 }

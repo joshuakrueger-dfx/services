@@ -467,6 +467,14 @@ switch off, never on: `window.__dfxHandbookPortfolioOff` (`passkey-desk.tsx`) sw
   the handbook and the visual gate) shows a given Spark session instead of the device's own; it cannot switch Spark on.
   Paying a Lightning invoice or a Spark address from the send page needs this switch and the spark family too; without
   them the page shows such a destination as unsupported and starts nothing.
+- `walletPaymentConfirmation` (the account setting "Passkey before every payment" in the passkey wallet's settings,
+  and the passkey that the package asks before a payment is signed): it takes effect only while wallet-api reports
+  its own feature (`features.paymentConfirmation` of `GET /v1/wallet/config`).
+  When the switch is off, or wallet-api reports the feature off, the wallet builds no `PaymentConfirmation`, the
+  settings show no group Payments, no request goes to `/v1/wallet/payment-confirmation`, and `BitcoinSend` and the
+  Spark session are built without it, so both sends run exactly as before. `src/__tests__/passkey-desk.test.tsx` and
+  `src/__tests__/wallet-client.test.ts` test both positions. The setting itself is stored in wallet-api, per account,
+  and is off by default; no file here and nothing on the device holds it.
 - The destination check of the send page has no switch in these files: it follows wallet-api's own switch
   (`features.destinationCheck` of `GET /v1/wallet/config`). While wallet-api
   reports it on, the scanned, pasted or typed text goes to `POST /v1/wallet/destination` and its answer decides the
@@ -1410,7 +1418,8 @@ wrap the DFX API; `wallet-client.ts` may also import what it builds its `WalletA
 `BitcoinSend`, `CredentialCache`, `PasskeyCeremonies`, `PasswordWallet`, `WalletApiAuth`, `rpIdFor`,
 `walletApiBitcoinNetwork`, `WalletManagement`, and `ImportedWallets` for the imported seeds of M-03 part B on the same
 `WalletApi`), the device store of a password wallet (`createDefaultKeyValueStore`), the Spark session of the device on that same `WalletApi` and the check of the Spark network wallet-api names
-(`SparkDeviceSession`, `sparkNetworkOf`; switch `walletSpark`), `passkey-spark.tsx` the screen state of that session
+(`SparkDeviceSession`, `sparkNetworkOf`; switch `walletSpark`), the account's "passkey before every payment" on that
+same `WalletApi` (`PaymentConfirmation`; switch `walletPaymentConfirmation`), `passkey-spark.tsx` the screen state of that session
 (`useSparkWallet` of `@dfx.swiss/react`), the key ring of the words a reload
 kept (`KeyRing`, see [Reload of the passkey wallet](#reload-of-the-passkey-wallet)), `passkey-guard.ts` the guards of
 the open wallet (`IdleLock`, `TabLock`: a timer, activity and visibility events and a Web Lock of this browser, no

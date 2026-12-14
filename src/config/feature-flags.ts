@@ -45,6 +45,7 @@ export const FEATURE_FLAG_NAMES = [
   'complianceOrganizationEdit', // compliance dossier: "Edit organization data" of a linked organization; off means read only, no request
   'complianceCustomerBankData', // compliance BankData Review: approve or reject a customer-entered bank data row without status
   'walletSpark', // passkey wallet: Spark (Lightning) session, balance and receiving through wallet-api; off means no Spark request and no Spark code path
+  'walletPaymentConfirmation', // passkey wallet: the account setting "Passkey before every payment" (wallet-api paymentConfirmation); off means no setting, no request and payments as before
 ] as const;
 
 export type Feature = (typeof FEATURE_FLAG_NAMES)[number];

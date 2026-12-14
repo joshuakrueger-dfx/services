@@ -32,6 +32,12 @@ import {
   submitFailureCode,
 } from './passkey-submit';
 import PasskeySheet from './passkey-sheet';
+import {
+  PASSKEY_NOT_CONFIRMED,
+  PASSKEY_NOT_CONFIRMED_TITLE,
+  PASSKEY_PROMPT,
+  usePaymentPrompt,
+} from './passkey-payment-prompt';
 import { useSendPageStep } from './passkey-wallet-page';
 import { formatFiatValue, reviewFiat, useFiatValue, type PrepareFiat, type SendFiat } from './passkey-fiat-value';
 import { TEST_VALUE_HINT } from './passkey-wallet-card';
@@ -935,6 +941,9 @@ export function PasskeySendPanel({
   // The amount field holds the amount wallet-api read from the code (a BIP-21 amount), until the user changes it.
   const [amountFromCode, setAmountFromCode] = useState(false);
   const destinationGenRef = useRef(0);
+  // "Passkey before every payment": the package's passkey prompt is open between the confirming click and the
+  // signature (see passkey-payment-prompt.ts).
+  const passkeyPrompt = usePaymentPrompt();
   const [review, setReview] = useState<SendReview | undefined>(progress?.review);
   const [result, setResult] = useState<SendResult | undefined>(
     progress?.status === 'done' ? progress.result : undefined,
@@ -989,10 +998,18 @@ export function PasskeySendPanel({
       setSendMax(progress.input.amount === 'max');
       setUnit(inputUnit(progress.input));
       setAmount(inputText(progress.input));
-      setReview(progress.review);
       setResult(undefined);
       setSendError(progress.error);
-      setStage('send-failed');
+      if (progress.error === PASSKEY_NOT_CONFIRMED) {
+        // The passkey prompt gave nothing before the signature: the package released the prepared payment, so the
+        // page offers to prepare it again (see prepareSend).
+        setReview(undefined);
+        setPrepareFinal(false);
+        setStage('review-error');
+      } else {
+        setReview(progress.review);
+        setStage('send-failed');
+      }
     }
     progressStatusRef.current = progress?.status;
   }, [progress]);
@@ -1165,8 +1182,12 @@ export function PasskeySendPanel({
     } catch (caught) {
       if (generation !== sendGenerationRef.current) return;
       setRefreshingReview(false);
-      setSendError(paymentErrorText(caught));
-      if (confirmedRef.current) {
+      const text = paymentErrorText(caught);
+      setSendError(text);
+      // "Passkey before every payment": a prompt that gave nothing before the signature left nothing signed, and the
+      // package released the prepared payment. The page then stands where a failed preparation stands: Try again
+      // prepares the payment anew and shows it for confirmation again.
+      if (confirmedRef.current && text !== PASSKEY_NOT_CONFIRMED) {
         if (submitFailureCode(caught)) setSubmitFailure(caught);
         setStage('send-failed');
       } else {
@@ -1615,6 +1636,7 @@ export function PasskeySendPanel({
       customOpen &&
       !(isCustomFeeRate(feeRate) && customEntry !== '' && feeRate.custom === Number(customEntry));
     const checkMessage = sendError !== undefined && sendError !== PASSKEY_ERROR_FALLBACK ? t(sendError) : undefined;
+    const passkeyRefused = sendError === PASSKEY_NOT_CONFIRMED;
     // Try again submits the kept signed payment again, where wallet-api says the same request can succeed (or the
     // outcome is not known); a final refusal offers none.
     const retryable = submitFailure !== undefined && paymentFailure(submitFailure).retry;
@@ -1658,9 +1680,9 @@ export function PasskeySendPanel({
         {stage === 'review-error' ? (
           <DangerNotice
             testId="passkey-send-review-error"
-            title={t(PREPARE_FAILED)}
+            title={t(passkeyRefused ? PASSKEY_NOT_CONFIRMED_TITLE : PREPARE_FAILED)}
             hint={prepareFinal ? undefined : t(PREPARE_FAILED_HINT)}
-            extra={checkMessage}
+            extra={passkeyRefused ? undefined : checkMessage}
           />
         ) : null}
         {stage === 'send-failed' ? (
@@ -1834,7 +1856,7 @@ export function PasskeySendPanel({
               aria-describedby={customPending ? applyHintId : undefined}
               onClick={() => decide(true)}
             >
-              {t(stage === 'submitting' ? 'Sending…' : 'Confirm and send')}
+              {t(stage === 'submitting' ? (passkeyPrompt ? PASSKEY_PROMPT : 'Sending…') : 'Confirm and send')}
             </button>
           )}
           <button type="button" className={quiet} disabled={busyReview} onClick={() => decide(false)}>
