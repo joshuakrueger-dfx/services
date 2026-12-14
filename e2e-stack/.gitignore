@@ -4,3 +4,6 @@ playwright-report/
 .env
 .env.generated
 node_modules/
+# Filled per run by spark/scripts/packages.sh (package-overrides/README.md); only the README is tracked.
+package-overrides/*
+!package-overrides/README.md

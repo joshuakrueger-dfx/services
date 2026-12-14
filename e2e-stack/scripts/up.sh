@@ -3,6 +3,13 @@ set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
+# The Full-Stack test for Lightning (E2E_SPARK=1, spark/README.md) adds a local Spark network to this stack. Its
+# steps live in spark.sh and run only behind `spark_enabled`; without E2E_SPARK=1 this script does what it always did.
+if spark_enabled; then
+  source "$STACK_DIR/scripts/spark.sh"
+  spark_build_images
+fi
+
 # The three backends of the stack: the DFX API, wallet-api (the passkey wallet's backend, with electrs, the chain
 # index of its sync service) and front-api (the public entry in front of both). For each, a prebuilt image wins
 # (E2E_API_IMAGE, E2E_WALLET_API_IMAGE and E2E_ELECTRS_IMAGE, E2E_FRONT_API_IMAGE); otherwise it is built from a
@@ -39,8 +46,18 @@ if [[ -z "${E2E_WALLET_API_IMAGE:-}" || -z "${E2E_ELECTRS_IMAGE:-}" ]]; then
   wallet_api_repo="$(resolve_repo "${E2E_WALLET_API_REPO:-../wallet-api}" Dockerfile 'wallet-api' E2E_WALLET_API_REPO)"
 fi
 if [[ -z "${E2E_WALLET_API_IMAGE:-}" ]]; then
+  wallet_api_context="$wallet_api_repo"
+  if spark_enabled; then
+    # The Spark run needs Spark switched on in wallet-api's loc configuration: a patch of the harness on a copy of
+    # the checkout, never a change of the checkout or of a wallet-api branch.
+    wallet_api_context="$(spark_wallet_api_context "$wallet_api_repo")"
+    log_info "wallet-api for the Spark run: ${wallet_api_repo} with spark/patches/wallet-api-loc-spark-on.patch"
+  fi
   log_info "Building wallet-api image dfx-wallet-api:${E2E_PROJECT} from ${wallet_api_repo} ..."
-  docker build -t "dfx-wallet-api:${E2E_PROJECT}" "$wallet_api_repo"
+  docker build -t "dfx-wallet-api:${E2E_PROJECT}" "$wallet_api_context"
+  if spark_enabled; then
+    rm -rf "$wallet_api_context"
+  fi
   export E2E_WALLET_API_IMAGE="dfx-wallet-api:${E2E_PROJECT}"
 fi
 if [[ -z "${E2E_ELECTRS_IMAGE:-}" ]]; then
@@ -140,6 +157,9 @@ const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).trim().replace(/\n/g, '<br>');
 process.stdout.write('E2E_PAYMENT_WEBHOOK_PRIVATE_KEY=' + pem + '\n');
 " >> "$generated_env"
+if spark_enabled; then
+  spark_write_env "$generated_env"
+fi
 
 if [[ -z "$frontend_prebuilt" ]]; then
   log_info "Building frontend image..."
@@ -179,6 +199,10 @@ fi
 # old one. Layer cache makes this a few seconds when nothing changed.
 log_info "Building wallet-link, wallet-link-dev, price-mock, wallet-db and proxy images..."
 compose build wallet-link wallet-link-dev price-mock wallet-db proxy
+if spark_enabled; then
+  log_info "Building the small images of the Spark network (its database, its proxy, Alice's control service)..."
+  compose build spark-postgres spark-proxy spark-alice
+fi
 
 # The hosted relying parties (compose.yml, specs/passkey-wallet-hosted.spec.ts; the DEV build also for
 # specs/passkey-portfolio.spec.ts, specs/passkey-reload.spec.ts, specs/passkey-wallets.spec.ts,
@@ -205,6 +229,9 @@ fi
 bitcoin_cli() {
   compose exec -T bitcoind bitcoin-cli -regtest -rpcuser=e2e -rpcpassword=e2e-regtest "$@"
 }
+if spark_enabled; then
+  spark_prepare_chain
+fi
 # The funding wallet of the tests (specs/fixtures/regtest.ts): 101 blocks, so its first coinbase is spendable.
 if ! bitcoin_cli listwallets | grep -q '"e2e-funding"'; then
   bitcoin_cli -named createwallet wallet_name=e2e-funding load_on_startup=true > /dev/null
@@ -212,6 +239,9 @@ fi
 if [[ "$(bitcoin_cli getblockcount)" -lt 101 ]]; then
   funding_address="$(bitcoin_cli -rpcwallet=e2e-funding getnewaddress)"
   bitcoin_cli generatetoaddress 101 "$funding_address" > /dev/null
+fi
+if spark_enabled; then
+  spark_start_network
 fi
 
 # wallet-api before its sync service: the sync service waits for a healthy wallet-api (compose.yml), and a
@@ -410,6 +440,10 @@ if ! wait_for_healthy proxy 120; then
   log_error "Proxy failed to become healthy. Recent proxy logs:"
   service_logs --tail=200 proxy || true
   exit 1
+fi
+
+if spark_enabled; then
+  spark_wait_ready
 fi
 
 api_port="${E2E_PORT_API:-3000}"

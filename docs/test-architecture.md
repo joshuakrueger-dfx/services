@@ -89,6 +89,19 @@ repository.
 The details — the factories and the states that are deliberately not achievable — are in
 `e2e-stack/README.md` and `e2e-stack/docs/test-data.md`.
 
+### Full-Stack test for Lightning — `E2E_SPARK=1 npm run e2e:stack -- --project=spark`
+
+On demand, and not part of `npm run e2e:stack`: the same harness with a local Spark network added
+(`e2e-stack/compose.spark.yml`), and one project, `spark`, with the seven tests of
+`e2e-stack/specs/passkey-wallet-spark.spec.ts` (see the reality-declaration entry "Lightning in the passkey wallet").
+
+Measured on 2026-12-14 on one build host (8 CPU, 16 GiB, arm64), this repository on `890063eb` with the harness
+branch, the DFX API on `9cd5f997`, wallet-api as the local integration of `e2e-stack/spark/README.md`: two runs, 7 of
+7 passed in each, the project in 1.4 and 1.9 minutes; the one-shot run (image builds with the backend images cached,
+stack up, tests, teardown) in 11 minutes 17 seconds, of which 3 minutes 17 seconds from the start of the chain to a
+stack that serves wallets. The running stack used 5,112 MiB with the Spark network. Re-measure after a change to
+the pins, the suite or the harness.
+
 ### Route coverage is enforced, not tracked by hand
 
 The gate reads the route definitions out of `src/App.tsx`, resolves nested paths, and fails when a route
@@ -1305,6 +1318,37 @@ the risk status`) adds a `CHECK` constraint on `user_data` by SQL that refuses o
   After the words are shown, the recovery shot replaces `crypto.getRandomValues` in the page with one that returns zero bytes, so the self-check always asks positions 1, 2 and 3 and offers the choices in one order (desktop and mobile); a green run does not prove the random positions and choices a user gets.
 - **`e2e/passkey-login.spec.ts` and `src/__tests__/passkey-welcome.test.tsx`: the welcome help link is not followed.**
   Both check only the `href` of «How to open your wallet with your 12 words, without DFX» (`https://docs.dfx.swiss/<language>/wallet-exit.html`) and its new-tab attributes, and so does the full-stack case of `e2e-stack/specs/passkey-wallet.spec.ts`; a green run does not prove that docs.dfx.swiss serves that page.
+- **Lightning in the passkey wallet: a local Spark network of patched public builds, switched on by the harness
+  (Full-Stack test, on demand).**
+  `e2e-stack/specs/passkey-wallet-spark.spec.ts` runs only in the project `spark`, which exists only in a run started
+  with `E2E_SPARK=1` (`e2e-stack/compose.spark.yml`, `e2e-stack/scripts/spark.sh`, `e2e-stack/spark/README.md`). It is
+  a Full-Stack test, not the end-to-end run, which is on mainnet and released separately.
+  What is real: the app's screens and the device signer of `@dfx.swiss/wallet` in Chromium, front-api, the DFX API,
+  wallet-api with its database, its sync service with the Breez SDK and the proxy signers (every signer call is a
+  sign request the browser answers), three Spark operators, a Spark service provider, two Lightning nodes with a
+  channel, and the harness's one regtest chain; nothing leaves the `sandbox` network.
+  What is replaced or patched, and why: the Spark network is a local one built from pinned public commits, three of
+  its images with a patch (the Lightning node from upstream `ldk-server` with the public `breez/ldk-node`, because the
+  fork Breez pins is not public; the service provider and the operator each with one change SDK 0.28.3 needs);
+  wallet-api is built from a copy of its checkout with `spark`, `destinationCheck` and `paymentConfirmation` switched
+  on in `loc.ts` (no wallet-api branch carries that); the app is built with tarballs of the unpublished package chain
+  (its committed `package.json` pins published versions the app's code no longer builds against); until the branches
+  are merged,
+  wallet-api is a local integration of eight branch heads whose conflicts are resolved by scripts; the device is
+  Chromium's virtual authenticator with PRF, and the declined passkey is its user verification switched off; prices
+  are the price mock's; Alice, the counterparty, is driven through a control service.
+  A green run does not prove Breez's hosted network or its unmodified operator and provider, their fees, limits or
+  failures (the fees a run shows, 42, 30, 29 and 22 sats, are this local provider's); mainnet or real money; a real
+  passkey provider; Lightning between two Spark wallets, a payment to a Spark address or a Lightning address, LNURL,
+  a deposit or an exit on chain; a Lightning history on the desk (the desk's History says "No transactions yet."
+  after the payments, and the spec asserts nothing about it); a real or a stale price; an expired invoice or offer, a
+  refused or unknown payment, or a part of the chain going away mid-payment; wallet-api in STG or DEV with Spark.
+  Measured, with the steps and their times: `e2e-stack/spark/README.md`.
+  The run without `E2E_SPARK=1` is the off position: it starts no Spark service, and its passkey wallet cases left
+  no row in wallet-api's Spark tables and no Spark route in the traced cases. On `890063eb` that run needs
+  `E2E_PACKAGE_OVERRIDES=1` as well, because the app at that commit does not build against the published packages;
+  with it `passkey-wallet.spec.ts` (20) and `passkey-wallet-hosted.spec.ts` (6) passed and the 6 cases of
+  `passkey-wallets.spec.ts` failed at the missing list "Wallets" (`e2e-stack/spark/README.md`, "The off position").
 - **wallet-api in the harness: a regtest chain, a price mock, a link switch and a virtual authenticator.**
   `e2e-stack/specs/passkey-wallet.spec.ts` runs the passkey wallet against DFXswiss/wallet-api at the current head of
   the branch the run was started for (or the override given for wallet-api), behind the real front-api, with its own Postgres, its real migration chain and its sync service.
