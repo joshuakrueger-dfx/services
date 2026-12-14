@@ -404,6 +404,10 @@ export interface DeskRouteOptions {
   // SEND_PREPARE_FIAT. Without it the value route answers 403 WalletFeatureDisabled and prepare carries no `fiat`, as
   // wallet-api does while the feature is off.
   fiat?: boolean;
+  // The session names its wallet account, as wallet-api does, and wallet-api answers the challenge for the proof of
+  // the Spark identity of that account. A wallet with the spark family on then stores its Spark address without an
+  // error (the package signs the proof with the device's Spark signer).
+  sparkAccount?: boolean;
 }
 
 // Placeholder values in the display currency (CHF by default), not real prices: the amount step shows
@@ -431,12 +435,31 @@ export async function installDeskRoutes(page: Page, options: DeskRouteOptions = 
   // The prepared cancellation, and the same once its submit was answered.
   let cancelPrepared: { txid: string; replaces: string; refund: number } | undefined;
   let cancelled: { txid: string; replaces: string; refund: number } | undefined;
-  const session = options.slotKey ? { ...DESK_SESSION, accountId: DESK_ACCOUNT_ID } : DESK_SESSION;
+  const session =
+    options.slotKey || options.sparkAccount ? { ...DESK_SESSION, accountId: DESK_ACCOUNT_ID } : DESK_SESSION;
   await page.route('**/v1/wallet/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (method === 'POST' && path.endsWith('/spark/identity-challenge') && options.sparkAccount) {
+      // wallet-api's challenge for the account of the session: the text the device builds itself and compares.
+      const asked = JSON.parse(request.postData() ?? '{}') as { identityPublicKey?: string; purpose?: string };
+      const challenge = '5a'.repeat(32);
+      return fulfillJson(route, {
+        purpose: asked.purpose,
+        identityPublicKey: asked.identityPublicKey,
+        challenge,
+        message: [
+          'DFX wallet: prove Spark identity',
+          `purpose: ${asked.purpose}`,
+          `account: ${DESK_ACCOUNT_ID}`,
+          `identity: ${asked.identityPublicKey}`,
+          `challenge: ${challenge}`,
+        ].join('\n'),
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      });
+    }
     if (method === 'GET' && path.endsWith('/wallet/config')) return fulfillJson(route, options.config ?? BITCOIN_ONLY);
     const portfolio = portfolioRoute(url, method, options.portfolio ?? (options.account?.empty ? 'empty' : 'synced'));
     if (portfolio) return fulfillJson(route, portfolio.body, portfolio.status);

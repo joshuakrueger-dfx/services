@@ -274,6 +274,19 @@ export const WALLET_API_ERROR_TEXTS: Readonly<Record<string, string | null>> = {
   WalletNotFound: null,
   WalletPaymentPending: null,
   WalletSeedExists: null,
+  // The Spark send, the destination check and "passkey before every payment" of wallet-api, as the wallet package
+  // after 1.0.0-beta.19 lists them. The screens of these flows show wallet-api's own sentence (`userMessage`) first;
+  // these texts stand where a caller has only the code.
+  DestinationExpired: PASSKEY_ERROR_REQUEST_EXPIRED,
+  DestinationOtherNetwork: PASSKEY_ERROR_DESTINATION,
+  DestinationRateLimited: PASSKEY_ERROR_RATE_LIMITED,
+  DestinationUnrecognized: PASSKEY_ERROR_DESTINATION,
+  DestinationUnsupported: PASSKEY_ERROR_DESTINATION,
+  PaymentConfirmationRequired: PASSKEY_ERROR_NOT_CONFIRMED,
+  SparkAmountConflict: PASSKEY_ERROR_AMOUNT,
+  SparkAmountInvalid: PASSKEY_ERROR_AMOUNT,
+  SparkInvoiceExpired: PASSKEY_ERROR_REQUEST_EXPIRED,
+  SparkRequestIdConflict: null,
 };
 
 // Every `WalletError.code` of @dfx.swiss/wallet (DFXswiss/packages, packages/wallet/src/util/errors.ts and its
@@ -446,6 +459,13 @@ export const WALLET_PACKAGE_ERROR_TEXTS: Readonly<Record<string, string | null>>
   InvalidStateError: PASSKEY_ERROR_ALREADY_REGISTERED,
   NotSupportedError: PASSKEY_ERROR_PLATFORM,
   SecurityError: PASSKEY_ERROR_WRONG_HOST,
+  // Thrown by the wallet package after 1.0.0-beta.19: the passkey asked before a payment gave no assertion, a
+  // Lightning send that is still open or has expired, and two faults of the Spark signer protocol.
+  'passkey-declined': PASSKEY_ERROR_NOT_CONFIRMED,
+  'spark-request-id-invalid': null,
+  'spark-send-expired': PASSKEY_ERROR_EXPIRED,
+  'spark-send-open': PASSKEY_ERROR_INVOICE_OPEN,
+  'spark-signer-timeout': PASSKEY_ERROR_UNREACHABLE,
 };
 
 // A wrapper whose cause names the reason better: `submit-refused` carries wallet-api's refusal (for example
