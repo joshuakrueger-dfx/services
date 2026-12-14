@@ -222,6 +222,31 @@ describe('ConnectPasskey', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/wallet');
   });
 
+  describe('the emergency words link of the login card', () => {
+    const original = FeatureFlags.walletEmergencyWords;
+
+    afterEach(() => {
+      FeatureFlags.walletEmergencyWords = original;
+    });
+
+    it('stands under Log in while the switch walletEmergencyWords is on', async () => {
+      FeatureFlags.walletEmergencyWords = true;
+      await renderReady();
+
+      expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
+      expect(screen.getByTestId('passkey-emergency-words')).toHaveTextContent('Emergency: show recovery words');
+    });
+
+    it('is missing while the switch is off: the login card offers Log in only', async () => {
+      FeatureFlags.walletEmergencyWords = false;
+      await renderReady();
+
+      expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
+      expect(screen.queryByTestId('passkey-emergency-words')).not.toBeInTheDocument();
+      expect(screen.queryByText('Emergency: show recovery words')).not.toBeInTheDocument();
+    });
+  });
+
   it('shows preparing with Close while the platform check is open', () => {
     renderPasskey();
     expect(screen.getByRole('status')).toHaveTextContent('Preparing your login…');
