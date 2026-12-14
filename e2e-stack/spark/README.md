@@ -63,6 +63,10 @@ it); `wallet-api` gets `SPARK_NETWORK=regtest` and `SPARK_LOCAL_SSP_IDENTITY_PUB
 `SPARK_NETWORK=regtest`, `SPARK_CONFIG_FILE` on the volume `e2e-spark-out`, `SPARK_STORAGE` and shorter Spark
 intervals, and keeps the price mock of `compose.yml`.
 
+**Stations.** Four services run their own command below a supervisor (`images/station`), built as an image of its own
+on top of the station's image: `wallet-sync`, `spark-sspd`, `spark-ldk-ssp` and `spark-ldk-alice`. See "Controls for
+the error paths".
+
 **One regtest chain.** The harness's own `bitcoind` is the chain of the Spark network; no second node runs. The
 operators, the SSP, both Lightning nodes and the set-up scripts work on it with the three additions above, and the
 sync service's Bitcoin index (`btc_chain_tip` of `BitcoinRegtest`, read through the harness's electrs) is the chain
@@ -75,18 +79,108 @@ pinned commit, "never reuse them on a network where coins have value"). They are
 operators' identity keys in `compose.spark.yml` are the constants of that environment's compose file
 (`0101…`, `0202…`, `0303…`).
 
+## The projects
+
+| Project (`playwright.config.ts`) | Spec                                 | What it is                                                             |
+| -------------------------------- | ------------------------------------ | ---------------------------------------------------------------------- |
+| `spark`                          | `specs/passkey-wallet-spark.spec.ts` | one wallet through the screens: session, receive, four sends, declined |
+| `spark-controls`                 | `specs/spark-controls.spec.ts`       | every control of the error paths, tested on its own                    |
+| `spark-latency`                  | `specs/spark-latency.spec.ts`        | the transfer measurement with device latency ("Device latency")        |
+| `spark-paths`                    | `specs/spark-paths.spec.ts`          | the paths that need no new app screen ("Paths on the existing screens") |
+| `spark-leaves`                   | `specs/spark-leaves.spec.ts`         | the leaves of a wallet against the leaf cap ("Leaves")                 |
+
+All five exist only with `E2E_SPARK=1`, and the `chromium` project ignores their specs. Against a stack that
+`npm run e2e:stack:up` left up, one project runs with
+`docker compose -p dfx-e2e-stack --env-file e2e-stack/.env.generated -f e2e-stack/compose.yml -f e2e-stack/compose.tests.yml -f e2e-stack/compose.package-overrides.yml -f e2e-stack/compose.spark.yml run --rm tests --project=<name>`.
+`spark-latency`, `spark-paths` and `spark-leaves` are measurements: they print what happened (`LATENCY`, `PATH`,
+`LEAVES` lines) and assert only what must hold whatever the stack answers (nothing arrives twice, one row per request
+id, the stations run again). They wait out time limits on purpose and take long; run each alone.
+
+## Controls for the error paths
+
+Everything a test of an error path needs to bring the stack into that state, as fixtures in `specs/fixtures`, each
+with a test of its own in `specs/spark-controls.spec.ts` (10 tests, 3.9 minutes).
+
+**Stopping and starting a station** (`fixtures/stations.ts`: `stopStation`, `startStation`, `whileStationStopped`,
+`stationState`, `stationListens`). The tests container has no Docker and gets none: like the wallet-link outage
+switch, a station is controlled over a control port inside the `sandbox` network. The difference is that the
+station's process is stopped for real. The station's container runs a supervisor (`images/station/station.mjs`,
+control port 3998) whose child is the station's own command; `PUT /station {"running": false}` ends the child
+(SIGTERM, or SIGKILL at once with `kill`), `{"running": true}` starts it again in the same container, on the same
+volumes and addresses. Peers of a stopped station get a refused connection, as for a process that died. No Docker
+socket and no bind mount is involved; the supervisor image is the station's image plus two files (and Node's binary
+where the base has none). When the child ends by itself the supervisor ends with its exit code, so restart policy
+and health behave as before.
+
+| Station           | What it is                    | Stop (SIGTERM) | Start until it listens | Note                                                         |
+| ----------------- | ----------------------------- | -------------- | ---------------------- | ------------------------------------------------------------ |
+| `wallet-sync`     | wallet-api's sync service     | 5.1 s          | 0.5 s                  | started again it answers `/health` `ok` or `degraded`        |
+| `spark-sspd`      | the Spark service provider    | 0.03 s         | 0.5 s                  | also tested with SIGKILL                                     |
+| `spark-ldk-ssp`   | the SSP's Lightning node      | 0.01 s         | 0.5 s                  | Alice's channel carries payments again after 52.6 s          |
+| `spark-ldk-alice` | Alice's Lightning node        | 0.01 s         | 0.5 s                  | the channel was usable again at the first read (0.05 s)      |
+
+After one of the two Lightning nodes was stopped, `waitForLightningChannel()` (`fixtures/spark.ts`) waits until
+Alice's node lists the channel as usable again.
+
+**The renew path** (`withSparkPackageLifetime(seconds, run)`): the supervisor of `wallet-sync` may start the sync
+service with another `SPARK_PACKAGE_LIFETIME_SECONDS` (the only variable it accepts, `STATION_ENV_ALLOW`; wallet-api's
+minimum is 30). The helper restarts the sync service with the short lifetime, runs the case and restarts it with the
+stack's own value: two restarts, 18.7 s in its test.
+
+**An invoice of Alice with a short expiry**: `aliceInvoice(sats, description, expirySeconds)`; her node decodes it
+with that expiry (`aliceDecode`).
+
+**What arrived at Alice**: `aliceReceivedSats(invoice)` and `alicePaidSats(invoice)` read the payment of one invoice
+from her node, `aliceNetSats()` the sum of all her succeeded payments. Her channel balance (`aliceBalance`) is no
+proof of a payment: she funds the channel, so it also moves when the channel's fee rate changes. One run of the
+project `spark` failed on a balance that was 3,437 sats off; the specs assert her payments since.
+
+**The price source** (`fixtures/wallet-api.ts`: `setPriceMockPrices`, `freezePriceMockTime`, `priceMockState`,
+`storedQuote`, next to the existing `whilePriceSource`). Measured in the control's test:
+
+- A changed price (`PUT /prices`) was in wallet-api's `price_quote` after 5.1 s; the sync service reads the source
+  about every 30 s.
+- A frozen source time (`PUT /clock`, the source keeps answering its last update) does **not** make the quote stale
+  by wallet-api's rule. wallet-api takes a price only with a newer source time, so a price set while the time is
+  frozen was not stored (80,000 stayed, 90,000 was offered twice), and it measures freshness from its own last
+  successful read (`synced_at`), which a frozen source keeps refreshing: the age stayed below 30 s.
+- A quote older than 60 seconds needs a source wallet-api cannot read: with the source answering HTTP 500
+  (`whilePriceSource('error', …)`) the stored quote was older than 60 s after 35 s.
+
+So "the price changes between two requests" is `setPriceMockPrices`, and "the quote is older than 60 s" is a failing
+source held for a minute, not a frozen timestamp. That a source can repeat an old `last_updated_at` for any length
+of time without wallet-api calling the price stale is a property of wallet-api's rule, recorded here as measured.
+
+**A second passkey wallet** (`newSparkWallet(browser, name)`): a wallet in a browser context of its own, with its
+own virtual authenticator and its own account, its Spark session open; `receiveFromAlice(page, sats)` funds it over
+Lightning through the Receive screen. Two of them are two devices. Funding the second wallet with 20,000 sats showed
+"Payment received" 9.9 s after Alice paid; Alice's node holds exactly that payment.
+
+**Device latency** (`delayDeviceAnswers(page, ms)`): see "Device latency".
+
+**Leaves** (`sparkLeaves`, `sparkSignRequestSizes`): the leaves the first operator keeps for a wallet's identity,
+and the size and leaf count of every sign request; see "Leaves".
+
 ## What is integrated
 
-- wallet-api, base DFXswiss develop `952a764b`, in this order: `963788d9` (claim signature, on L0 `3e66b1a7`),
-  `517a521e` (S2 documents), `1bc03927` (destination), `b04e23fd` (leaf swap, on send `d8887c3c`), `5e1e738e` (local
-  network, on network `8fb82aa3`), `475f3cdf` (payment confirmation), `eca6505f` (receive state and fiat balance),
-  `5728f3ad` (sign answers up to 512 KiB).
-- packages: `52d1c180` (`feat/wallet-spark-local-network`, the end of the chain), as tarballs of
-  `@dfx.swiss/core`, `react` and `wallet`.
-- app: the branch this file is on, which contains the whole app chain: the Spark session takes the SSP of a local
-  Spark network from wallet-api's config (`sparkLocalSsp`). The runs below were measured on the chain before it was
-  rebuilt on a newer develop: runs 1 and 2 with that change as a patch of the harness, runs 3 and 4 with the change
-  itself. They have not been repeated on the rebuilt chain.
+- wallet-api, base DFXswiss develop `f1fe45e9`, eleven heads in this order (`scripts/pins.sh`): `72a0733a`
+  (`fix/spark-sync-no-lnurl-server`), `d520905d` (`fix/spark-sync-claim-message-rule`, on the claim signature
+  `535cae09`), `7b5c6cf6` (`feat/spark-sync-fiat-rates`), `56ef3b50` (`fix/spark-send-leaf-swap-2`, on the send
+  `c1f5043e`, on the destination `8ac546e3`), `90b31acf` (`feat/spark-send-cleanup`), `f51b5504`
+  (`test/spark-send-retry-states`), `2c3cc4ba` (`feat/spark-local-network-2`, on the network `46678a78`), `5332deea`
+  (`feat/payment-passkey-confirmation-2`), `0502198a` (`feat/spark-receive-paid-balance-fiat`), `a2ca2593`
+  (`fix/spark-sync-leaf-cap`, on the answer size `4896d29b`), `c455b8cb` (`feat/spark-payments-contract`). The
+  integration's head in the runs below was `f938868f` (a local commit, never pushed).
+- packages: `81d7ce1c` (`fix/wallet-spark-claim-rule`), as tarballs of `@dfx.swiss/core`, `react` and `wallet`. This
+  is not the end of the package chain (`4aa737cc`, `fix/wallet-spark-send-rate-limit-and-gone`): from `48e64ad` on
+  the chain changes what the app calls (the passkey prompt in the click, the binding fee, the payments history), and
+  the app of this branch does not build with it. The build stops with `TS2741: Property 'change' is missing in type
+  'PaymentConfirmation' but required in type 'PaymentConfirmationControl'`. `81d7ce1c` is the newest commit of the
+  chain this app compiles against; the runs below do not cover the six package commits after it. Set
+  `PACKAGES_COMMIT` to the end of the chain once the app follows it.
+- app: the branch this file is on, which contains the app chain as rebuilt on DFXswiss develop (up to
+  `feat/passkey-wallet-spark-local-network-2`, `6cd8516d`): the Spark session takes the SSP of a local Spark network
+  from wallet-api's config (`sparkLocalSsp`).
 
 One harness-side patch, applied to a copy at image build and in no product branch:
 
@@ -98,24 +192,56 @@ One harness-side patch, applied to a copy at image build and in no product branc
 `scripts/integrate-wallet-api.sh` merges the heads in order and resolves every conflict by a rule in `wallet-api/`;
 a conflict no rule covers stops it. Whoever merges the branches for real can repeat each rule.
 
-- Documents (`docs/*`, `README.md`, `CONTRIBUTING.md`) keep the integration's side at `b04e23fd`, `5e1e738e`,
-  `475f3cdf` and `5728f3ad`; the incoming branch's paragraphs must be re-added by hand by whoever merges second.
-- `5e1e738e`, code (`resolve_network.py`): `src/spark/spark-network.ts`, `src/addresses/spark-address.ts`,
+- A copy of an integrated commit is dropped, not merged. `fix/spark-sync-claim-message-rule` and
+  `fix/spark-sync-leaf-cap` both start with their own copy of the one commit of `fix/spark-sync-no-lnurl-server`
+  (`012e8794` and `483a3ffd`, the same patch as `72a0733a` under other commit ids). Merged as they are, each
+  conflicts with `72a0733a` in `src/sync/spark/sign-bridge.ts` and its test over lines that do not differ in
+  content. The script replays such a branch onto the integrated commit without the copy (`git rebase --onto
+  72a0733a <copy> <head>`), as a rebase of the branch after the first merge does; `d520905d` then merges clean.
+- Documents (`docs/*`, `README.md`, `CONTRIBUTING.md`) keep the integration's side at `56ef3b50`
+  (`docs/spark-spike.md`, `docs/sync-service.md`), `2c3cc4ba` (`README.md`, `docs/sync-service.md`), `5332deea`
+  (`CONTRIBUTING.md`, `README.md`), `a2ca2593` (`README.md`) and `c455b8cb` (`README.md`); the incoming branch's
+  paragraphs must be re-added by hand by whoever merges second. One of them is checked by a test: the config
+  example of `README.md` lacks the switch `paymentConfirmation`, which `test/readme-config-example.spec.ts`
+  compares with the code; `adapt_tests.py` adds that line.
+- `f51b5504` after `90b31acf` (`resolve_retry_states.py`): `test/sync/spark.db-spec.ts`, where both branches add a
+  `describe` at the end of the same block ("the purge of final sends", "a send of every state, asked for again with
+  its request id"). Both are kept, one after the other.
+- `2c3cc4ba`, code (`resolve_network.py`): `src/spark/spark-network.ts`, `src/addresses/spark-address.ts`,
   `src/spark/spark-destination.ts`, `src/spark/spark.service.ts`, `src/sync/spark/spark-wallets.ts`, and by
   consequence `src/spark/bolt11.ts`, `src/destination/destination.ts`, `src/destination/destination.service.ts`. The
   network branch's module is the one source of the deployment's network; the destination branch's table of input
   networks stays as `SPARK_INPUT_NETWORKS`; readers take the configured network as an argument.
-- `5e1e738e`, tests (`resolve_network_tests.py`): `test/spark-address.spec.ts`, `test/spark/bolt11.fixtures.ts`,
+- `2c3cc4ba`, tests (`resolve_network_tests.py`): `test/spark-address.spec.ts`, `test/spark/bolt11.fixtures.ts`,
   `test/spark/spark-destination.spec.ts`, `test/spark/spark-service.spec.ts`, `test/spark/spark.db-spec.ts`. Both
   sides' tests are kept: import lists are joined, the network branch's regtest cases follow the send branch's cases,
   and in `spark.db-spec.ts` the send branch's `describe` is closed before the network branch's regtest test, which
   calls the send branch's store (`createSend` helper, `unsettledSendTo` instead of `hasUnsettledSendTo`).
-- `475f3cdf` (`resolve_union.py`): `jest.sync.config.js`, `src/database/migrations.ts`, `src/spark/spark.dto.ts`,
-  `test/schema-safety.spec.ts` keep both sides; the migration `PaymentConfirmation` is renumbered
-  `1799140000000` -> `1799150000000` because `SparkSendRenew` has that number.
-- `eca6505f`: `src/spark/bolt11.ts`, `src/spark/spark-network.ts`, `test/spark/bolt11.fixtures.ts` were added on both
-  sides and stay as integrated.
-- `5728f3ad` (`resolve_answer_size.py`): the imports of `test/spark/spark-service.spec.ts` keep both lists.
+- `5332deea` (`resolve_union.py`): `jest.sync.config.js`, `src/database/migrations.ts`, `src/spark/spark.dto.ts`,
+  `test/schema-safety.spec.ts` and `src/spark/spark.controller.ts` keep both sides (the controller takes the budget
+  of the destination check and, after it, the optional confirmation service); in `src/spark/spark.module.ts` the two
+  `imports` lists become one with `DestinationModule` and `PaymentConfirmationModule`. The migrations need no
+  renumbering any more (`SparkSendRenew` `1799170000000`, `PaymentConfirmation` `1799180000000`).
+- `0502198a`: `src/spark/bolt11.ts`, `src/spark/spark-network.ts`, `test/spark/bolt11.fixtures.ts` were added on both
+  sides and stay as integrated (the integration's files hold what the branch's hold; the branch's
+  `SPARK_NETWORKS` and `sparkNetwork()` are the integration's `SPARK_INPUT_NETWORKS` and the configured network).
+  `resolve_receive.py`: the imports of `test/sync/spark.db-spec.ts` keep both (`SPARK_SEND_RETENTION_MS` of the
+  cleanup, `toStoredPayment` of this branch).
+- `a2ca2593` (`resolve_leaf_cap.py`), the one conflict of substance: the leaf cap meets the claim signature and the
+  leaf swap of a send.
+  - `src/sync/spark/sign-bridge.ts`: the cap comes first. A signer call over more than 48 leaves is refused before
+    anything else of the call runs (no sign request, no claim payload opened); the claim branch's bookkeeping of the
+    claim signing payload stays around the bridge call; a refusal of that call is reported to `onRefused`, as the
+    cap branch does.
+  - `src/sync/spark/spark-wallets.ts`: `sparkErrorCode` knows both errors (`unsupported-package`, the leaf limit);
+    the wallet's one pair of proxy signers, which the swap branch keeps for the leaf swap, is built with the cap
+    branch's refusal callback; a prepare builds its package through the swap branch's `transferPackage` and then
+    applies the cap to the transfer package it returns. The prepare of the leaf swap itself passes the proxy
+    signer, so the cap applies to it as well.
+  - Tests: `test/spark/spark-http.spec.ts` and `test/sync/spark/spark-wallets.spec.ts` keep both sides' blocks,
+    `test/spark/spark-service.spec.ts` both import lists.
+- `c455b8cb` (`resolve_payments.py`): the imports of `test/spark/spark-service.spec.ts` keep the integration's list
+  with the two names the branch adds (`paymentView`, `PaymentRow`).
 
 After the last merge `wallet-api/adapt_tests.py` moves the tests to the integrated code, in test files only:
 
@@ -130,7 +256,10 @@ After the last merge `wallet-api/adapt_tests.py` moves the tests to the integrat
   `sparkNetwork()` is gone, and the regtest invoice without amount is a real invoice with tagged fields;
 - `test/spark/spark-service.spec.ts`: the network branch's send test expects what the send branch's store takes and
   answers (`clientRequestId`, `fiat`, `{ row, created }`);
-- `test/spark/spark-http.spec.ts`: the size-limit tests answer a whole send row;
+- `test/spark/spark-http.spec.ts`: the size-limit tests answer a whole send row, and their test module provides
+  `DestinationLimiter`, which the controller of the integration takes;
+- `test/spark/spark-payment-confirmation.spec.ts`: the controller built by hand gets a budget as its second
+  argument;
 - `test/spark/spark.db-spec.ts`: the test that takes `SparkSendRenew` away undoes two migrations, because
   `PaymentConfirmation` now follows it;
 - `test/sync/spark/spark-sdk-build.spec.ts`, `test/sync/spark/spark-sdk-lnurl.db-spec.ts`: the SDK module has
@@ -153,6 +282,53 @@ set-up scripts of `regtest/local/scripts` with the CLIs of the SSP and of the Li
 environment's LNURL server, data-sync, mempool explorer and its own bitcoind and electrs.
 
 ## Measured
+
+### The project `spark` on the rebuilt chain
+
+2026-12-14, one work VM (8 CPU, 16 GiB and 16 GiB of swap, arm64), the commits of "What is integrated", the DFX API
+from DFXswiss/backend `fc46d1c9` (develop), front-api `f570e14` (develop). One `scripts/up.sh` with `E2E_SPARK=1`,
+then the project four times against that stack. The stations ran below their supervisors in all of them.
+
+| Run | Result                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------- |
+| 1   | 7 of 7 passed (2.0 min)                                                                                       |
+| 2   | 1 passed, 1 failed, 5 did not run: the receive step asserted Alice's channel balance, which was 3,437 sats off |
+| 3   | 7 of 7 passed (1.5 min), with the assertions on Alice's payments instead of her balance                       |
+| 4   | 7 of 7 passed (1.9 min), the same spec as run 3                                                               |
+
+Run 2 is a defect of the spec's measure, not of the chain: the wallet showed "Payment received 50000 sats" and its
+balance; Alice's channel balance had moved with the fee rate of the channel she funds. The spec has asserted what
+her node says about each invoice since ("Controls for the error paths").
+
+| Step                                      | On the screen (the same in runs 1, 3 and 4)                                           | Run 1          | Run 3          | Run 4          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- | -------------- | -------------- | -------------- |
+| New wallet, Spark session                 | desk with the Lightning row, 0 sats; 4 sign requests answered                         | 1.5 s, 15.0 s  | 1.5 s, 15.0 s  | 1.6 s, 15.0 s  |
+| Receive 50,000 sats: invoice, paid shown  | "Payment received 50000 sats", balance 50000 sats, "CHF 36.26"; Alice paid 50,000     | 1.9 s, 9.9 s   | 1.9 s, 4.9 s   | 1.9 s, 9.9 s   |
+| Send to a BOLT11 invoice: offer, sent     | "Amount 10000 sats Fee 42 sats", "Payment sent"; balance 39958                        | 3.9 s, 1.9 s   | 2.9 s, 2.0 s   | 2.9 s, 2.0 s   |
+| BIP21 URI with an invoice: offer, sent    | "Amount 7000 sats Fee 30 sats", "Payment sent"; balance 32928                         | 2.9 s, 1.9 s   | 3.9 s, 1.9 s   | 2.9 s, 1.9 s   |
+| 5.00 CHF to an invoice without amount     | "Amount 6896 sats, Fee 29 sats, Total 6925 sats", "Price of 1 BTC 72514.31 CHF (time)" | 3.9 s, 2.0 s   | 2.9 s, 1.9 s   | 3.9 s, 1.9 s   |
+| Passkey before the payment: setting, sent | `payment-confirmation/begin` 200; "Fee 22 sats", "Payment sent"; balance 20981        | 0.14 s, 1.9 s  | 0.16 s, 1.9 s  | 0.14 s, 1.9 s  |
+| Declined passkey: shown after             | "The passkey was not confirmed. Nothing was sent."; no signature posted, Alice got 0  | 0.16 s         | 0.14 s         | 0.15 s         |
+
+Amounts, fees (42, 30, 29, 22 sats), balances and fiat values are those of the chain before its rebuild. New on the
+screen: the confirm step names the time of the price next to it. The browser made 274 requests below
+`/v1/wallet/spark` in run 4.
+
+`up.sh` took 10 min 23 s with the backend and Spark images built before (the four app images, the package tarballs,
+the station images and the tests image were built in it); it waited 98 s for the Spark network after the rest of
+the stack was healthy. Built before, on the same VM: the Lightning node image 8 min 51 s, the SSP 6 min 30 s, the
+operator 4 min 35 s, the migrations 24 s (the four side by side). `docker buildx` has to be installed: the image
+scripts use BuildKit options the legacy builder refuses (`unknown flag: --progress`).
+
+wallet-api integration `f938868f`, measured with `scripts/test-wallet-api.sh` (one suite after the other against one
+throwaway Postgres; two at once fail each other's database tests): `npm test` 149 suites, 3249 tests passed, 73
+skipped; `npm run test:spark` 11 suites, 480 tests; `npm run test:sync` 126 suites, 2477 tests (285 s);
+`npm run check:architecture` 3 suites, 155 tests; the type check, `npm run lint` and the formatter's check of `src`
+and `test` clean.
+
+### Before the rebuild
+
+The rest of this section was measured on the chain before its rebuild and is kept for comparison.
 
 Two runs through the harness on one work VM (8 CPU, 16 GiB, arm64), 2026-12-14, on the app chain before its rebuild
 (see "What is integrated"), the DFX API from DFXswiss/backend `9cd5f997` (develop), front-api from DFXswiss/front-api
