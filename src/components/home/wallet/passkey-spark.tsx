@@ -84,6 +84,18 @@ export function sparkStatusText(spark: PasskeySpark): string | undefined {
 
 type UnlockedPasskey = OpenPasskey & { keys: KeyRing };
 
+// The SSP of a local Spark network as wallet-api's config names it (`sparkLocalSsp: { identityPublicKey }`, only from
+// a wallet-api that runs locally on Spark regtest), as a value the session effect can compare: the desk reads the
+// config again and again, and an equal answer must not open a new session. Undefined without the field: the session
+// is then built exactly as before. A field without a text as its key is handed on as null, which the package refuses
+// like every key it does not accept; nothing is checked or decided here.
+export function sparkLocalSspKey(named: unknown): string | null | undefined {
+  if (named === undefined) return undefined;
+  const key =
+    typeof named === 'object' && named !== null ? (named as { identityPublicKey?: unknown }).identityPublicKey : null;
+  return typeof key === 'string' ? key : null;
+}
+
 // The destination check of the send page while Lightning is on: it runs through the Spark wallet of the scope
 // (`checkDestination` of useSparkWallet, POST /v1/wallet/destination), so the answer is the one the wallet pays with
 // `sendDestination()`. The promise answers what the wallet reports for the text; a newer check takes its place.
@@ -101,11 +113,14 @@ interface WaitingCheck {
 function SparkLink({
   open,
   sparkNetwork,
+  sparkLocalSspKey,
   onChange,
   checkRef,
 }: {
   open: UnlockedPasskey;
   sparkNetwork: unknown;
+  // See sparkLocalSspKey(): a value React compares, so an equal answer of the config opens no new session.
+  sparkLocalSspKey: string | null | undefined;
   onChange: (spark: PasskeySpark | undefined) => void;
   checkRef?: SparkDestinationCheckRef;
 }): null {
@@ -127,7 +142,11 @@ function SparkLink({
     };
     let device: ReturnType<ReturnType<typeof createWalletClient>['sparkSession']>;
     try {
-      device = createWalletClient().sparkSession(open, { families: { spark: true }, sparkNetwork });
+      device = createWalletClient().sparkSession(open, {
+        families: { spark: true },
+        sparkNetwork,
+        ...(sparkLocalSspKey === undefined ? {} : { sparkLocalSsp: { identityPublicKey: sparkLocalSspKey } }),
+      });
     } catch {
       fail();
       return undefined;
@@ -140,7 +159,7 @@ function SparkLink({
       setUnavailable(false);
       device.disconnect().catch(() => undefined);
     };
-  }, [token, accountId, keys, sparkNetwork, paymentConfirmation]);
+  }, [token, accountId, keys, sparkNetwork, sparkLocalSspKey, paymentConfirmation]);
 
   const wallet = useSparkWallet(session, {
     sessionToken: token,
@@ -203,6 +222,7 @@ export function PasskeySparkScope({
         <SparkLink
           open={open as UnlockedPasskey}
           sparkNetwork={config?.sparkNetwork}
+          sparkLocalSspKey={sparkLocalSspKey(config?.sparkLocalSsp)}
           onChange={setSpark}
           checkRef={checkRef}
         />

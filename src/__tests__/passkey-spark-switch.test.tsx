@@ -43,7 +43,9 @@ const keys = {
 const open: OpenPasskey = { token: 'wallet-token', accountId: 'account-1', keys, bitcoinNetwork: 'regtest' };
 const SPARK_ON = { families: { spark: true }, sparkNetwork: 'regtest' };
 
-function desk(config: { families: { spark?: boolean }; sparkNetwork?: unknown } | undefined): JSX.Element {
+function desk(
+  config: { families: { spark?: boolean }; sparkNetwork?: unknown; sparkLocalSsp?: unknown } | undefined,
+): JSX.Element {
   return (
     <spark.PasskeySparkScope open={open} config={config}>
       <span data-testid="desk">desk</span>
@@ -97,6 +99,49 @@ describe('Spark switched off', () => {
     expect(mockSdkLoaded).not.toHaveBeenCalled();
     expect(requests).toEqual([]);
     view.unmount();
+    expect(mockSdkLoaded).not.toHaveBeenCalled();
+    expect(requests).toEqual([]);
+  });
+});
+
+// The SSP of a local Spark network that wallet-api's config names (`sparkLocalSsp`), against the real package: this
+// test runs as a loc build (the page host is localhost), the only one in which the package takes such an SSP, and
+// only on regtest. These cases run before the session starts for the first time, so they would see the module load.
+describe('an SSP named by wallet-api', () => {
+  const SSP = `02${'ab'.repeat(32)}`;
+  type Client = typeof import('../components/home/wallet/wallet-client');
+  const client = () =>
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    (require('../components/home/wallet/wallet-client') as Client).createWalletClient();
+
+  it.each([
+    ['on mainnet', { families: { spark: true }, sparkLocalSsp: { identityPublicKey: SSP } }, 'network-not-allowed'],
+    ['with a text that is no key', { ...SPARK_ON, sparkLocalSsp: { identityPublicKey: 'no key' } }, 'invalid-network'],
+    ['without a key', { ...SPARK_ON, sparkLocalSsp: {} }, 'invalid-network'],
+    ['that is no object', { ...SPARK_ON, sparkLocalSsp: SSP }, 'invalid-network'],
+  ])(
+    'is refused %s: Lightning is unavailable, no Breez WebAssembly is loaded and no request is sent',
+    async (_name, config, code) => {
+      expect(() => client().sparkSession(open, config)).toThrow(expect.objectContaining({ code }));
+
+      const view = render(desk(config));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+
+      expect(screen.getByRole('status')).toHaveTextContent('Lightning could not be started for this wallet.');
+      expect(mockSdkLoaded).not.toHaveBeenCalled();
+      expect(requests).toEqual([]);
+      view.unmount();
+      expect(requests).toEqual([]);
+    },
+  );
+
+  it('is taken in a loc build on regtest: the session is built', () => {
+    const config = { ...SPARK_ON, sparkLocalSsp: { identityPublicKey: SSP } };
+
+    expect(() => client().sparkSession(open, config)).not.toThrow();
+    // Building the session loads and sends nothing; connect() does.
     expect(mockSdkLoaded).not.toHaveBeenCalled();
     expect(requests).toEqual([]);
   });

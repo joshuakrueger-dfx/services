@@ -242,6 +242,10 @@ the handbook and the visual gate) can only switch `walletPortfolio` off, never o
   wallet-api has the spark family on, whatever the position of this switch, and the package has no option to leave it
   out. The handbook override `window.__dfxHandbookSpark` (`passkey-spark.tsx`, read only outside production builds, for
   the handbook and the visual gate) shows a given Spark session instead of the device's own; it cannot switch Spark on.
+  From `GET /v1/wallet/config` the Spark session reads the family, the network (`sparkNetwork`) and, where a wallet-api
+  that runs locally on Spark regtest names it, the SSP of that local network (`sparkLocalSsp`, for the full-stack
+  test). The package checks network and SSP for the build (`sparkNetworkOf`, `sparkLocalSspOf`) and refuses a named
+  SSP in every build that is not a loc build on regtest; the wallet then builds no session and sends nothing.
   Paying a Lightning invoice or a Spark address from the send page needs this switch and the spark family too; without
   them the page shows such a destination as unsupported and starts nothing.
 - `walletPaymentConfirmation` (the account setting "Passkey before every payment" in the passkey wallet's settings,
@@ -938,8 +942,9 @@ and `DfxData`, which stay out) and the app's modules outside the wallet folder, 
 wrap the DFX API; `wallet-client.ts` may also import what it builds its `WalletApi` with (`DfxHttpClient`,
 `BitcoinSend`, `CredentialCache`, `PasskeyCeremonies`, `PasswordWallet`, `WalletApiAuth`, `rpIdFor`,
 `walletApiBitcoinNetwork`, `WalletManagement`), the device store of a password wallet (`createDefaultKeyValueStore`),
-the Spark session of the device on that same `WalletApi` and the check of the Spark network wallet-api names
-(`SparkDeviceSession`, `sparkNetworkOf`; switch `walletSpark`), the account's "passkey before every payment" on that
+the Spark session of the device on that same `WalletApi`, the check of the Spark network wallet-api names and the
+check of the SSP a local wallet-api names for its own Spark regtest (`SparkDeviceSession`, `sparkNetworkOf`,
+`sparkLocalSspOf`; switch `walletSpark`), the account's "passkey before every payment" on that
 same `WalletApi` (`PaymentConfirmation`; switch `walletPaymentConfirmation`), `passkey-spark.tsx` the screen state of
 that session
 (`useSparkWallet` of `@dfx.swiss/react`), and

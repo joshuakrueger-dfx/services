@@ -8,6 +8,7 @@ import {
   PaymentConfirmation,
   RP_IDS,
   SparkDeviceSession,
+  sparkLocalSspOf,
   sparkNetworkOf,
   WalletApiAuth,
   rpIdFor,
@@ -85,10 +86,13 @@ export interface BitcoinSubmitFailure {
 }
 
 // What the Spark session reads from GET /v1/wallet/config: the family switch and the network wallet-api's sync service
-// runs on (`sparkNetwork`; absent means mainnet).
+// runs on (`sparkNetwork`; absent means mainnet), and the Spark service provider of a local Spark network
+// (`sparkLocalSsp: { identityPublicKey }`): only a wallet-api that runs locally on Spark regtest (ENVIRONMENT=loc, the
+// full-stack test with its own operators and SSP) names one, every deployed wallet-api leaves the field out.
 export interface SparkSessionConfig {
   families: { spark?: boolean };
   sparkNetwork?: unknown;
+  sparkLocalSsp?: unknown;
 }
 
 // With the switch walletSpark off, the address sync leaves the Spark family out: no Spark address is derived for
@@ -279,17 +283,25 @@ export function createWalletClient() {
     // The Spark (Lightning) session of an unlocked wallet: the device only signs, every request goes to wallet-api
     // (/v1/wallet/spark/*). It runs only with the switch walletSpark on and the spark family on in wallet-api's config,
     // on the network that config names; otherwise connect() ends at once (`disabled`), loads nothing and sends nothing.
-    sparkSession: (session: OpenPasskey, config: SparkSessionConfig) =>
-      new SparkDeviceSession({
+    // The session signs Lightning transfers only to the SSP the package pins for that network. Only where the config
+    // names the SSP of a local Spark network does the session pin that one instead, and the package decides whether
+    // this build may take it: `sparkLocalSspOf` and the session both refuse it (`network-not-allowed`) in every build
+    // that is not a loc build on regtest, so no server moves the SSP of a deployed build. A refusal throws here and no
+    // session is built. Without the field the option is not passed and nothing changes.
+    sparkSession: (session: OpenPasskey, config: SparkSessionConfig) => {
+      const localSsp = sparkLocalSspOf(config, { env });
+      return new SparkDeviceSession({
         enabled: FeatureFlags.walletSpark && config.families.spark === true,
         api,
         token: session.token,
         accountId: session.accountId,
         network: sparkNetworkOf(config, { env }),
         env,
+        ...(localSsp === undefined ? {} : { localSspIdentityPublicKey: localSsp }),
         // "Passkey before every payment": the package asks before the device signs a send.
         ...(session.paymentConfirmation ? { paymentConfirmation: session.paymentConfirmation } : {}),
-      }),
+      });
+    },
     // "Passkey before every payment" of the session's account, on the same wallet-api and with the passkey
     // ceremonies of this page. Built once per unlocked wallet (see passkey-desk.tsx) and only while the switch
     // walletPaymentConfirmation and wallet-api's feature are on.

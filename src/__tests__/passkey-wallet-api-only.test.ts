@@ -189,6 +189,10 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
       // the Spark network wallet-api's config names; it is pure and sends nothing.
       'SparkDeviceSession',
       'sparkNetworkOf',
+      // The SSP of a local Spark network that wallet-api's config names (a wallet-api run locally on regtest, the
+      // full-stack test): the package reads and checks it for this build and refuses it outside a loc build on
+      // regtest; it is pure and sends nothing.
+      'sparkLocalSspOf',
       // "Passkey before every payment" of the account on the same WalletApi (switch walletPaymentConfirmation): it
       // reads and changes the setting below /v1/wallet/payment-confirmation and asks the passkey of this page.
       'PaymentConfirmation',
