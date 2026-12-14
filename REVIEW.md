@@ -58,9 +58,10 @@ leaves `<api>/v1/wallet/`. Reject wallet code that takes data through an app con
 `src/__tests__/passkey-wallet-api-only.test.ts` must stay green, and its list of allowed imports only grows with a
 reason that the module reads no wallet data from the DFX API. The only exception is the DFX login
 (`passkey-dfx-account.ts`) and the existing buy and sell flows; swap, KYC, and banking are not part of it, and wallet
-data (balances, history, prices, fees, the blocklist) taken from the DFX API is rejected. There is no exception for
-Spark: Spark is merged and switched off by configuration; reject Spark code in the wallet that talks to other services
-itself, and reject switching Spark on before it runs through wallet-api and its sync service. LNURL and
+data (balances, history, prices, fees, the blocklist) taken from the DFX API is rejected. Spark is allowed in
+the wallet only through wallet-api and its sync service (owner decision of 2026-12-11): reject Spark code in the wallet
+that imports a Breez package or talks to any other host itself, and reject a change that switches `walletSpark` on
+anywhere but in `dev.json` and `loc.json`; it stays off in `stg.json` and `prd.json`. LNURL and
 Lightning-address lookups go through wallet-api and its sync service only.
 
 ## Where the logic lives
@@ -80,7 +81,8 @@ Wallet logic belongs in DFXswiss/wallet-api. Reject a pull request that prepares
 balances, prices, fees, input selection, destination checks, history, or an unsigned payment in this repository, or
 that submits that payment from here. Reject a pull request that moves the seed or the private key off the device.
 The app's own buy, sell, swap, KYC, and banking screens stay on the DFX API; this rule does not move that work, and it
-does not widen the wallet's exception above. Spark stays off by configuration until it is rule-conforming; see the
+does not widen the wallet's exception above. Spark runs only through wallet-api and its
+sync service, behind the switch `walletSpark` (on in Develop and locally, off in Staging and Production); see the
 wallet client rule above.
 
 ## What else the review still checks
