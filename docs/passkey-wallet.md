@@ -308,6 +308,16 @@ locked. Open it again to use Lightning.**, **Your wallet session has ended. Open
 **Lightning of this wallet is open in another account. Close it there first.** oder, für jeden anderen Grund,
 **Lightning could not be started for this wallet.**
 
+Lightning-Zahlungen sind Überweisungen an den Spark-Dienstleister (SSP), und das Gerät signiert sie nur an den SSP,
+den das Paket für das Netz fest eingebaut hat. Eine einzige Ausnahme gibt es für den lokalen Full-Stack-Test, der
+eigene Spark-Operatoren und einen eigenen SSP betreibt: Läuft wallet-api lokal (`ENVIRONMENT=loc`) auf Spark-Regtest,
+nennt seine Konfiguration diesen SSP (`sparkLocalSsp: { identityPublicKey }` in `GET /v1/wallet/config`), und die
+Spark-Sitzung signiert dann an ihn. Ob ein Build den genannten SSP annehmen darf, entscheidet das Paket: nur ein
+lokaler Build (`loc`) auf Regtest. In jedem anderen Build (Develop, Staging, Production) und auf Mainnet lehnt das
+Paket ihn ab; die Wallet baut dann keine Spark-Sitzung auf, schickt nichts und zeigt **Lightning could not be started
+for this wallet.** Ein Server kann den SSP eines ausgelieferten Builds also nicht verschieben. Jede gehostete
+wallet-api lässt das Feld weg; ohne das Feld ändert sich nichts.
+
 Auf **Receive** steht neben Bitcoin die Wahl **Lightning**. Sie bietet **Lightning invoice** und **Spark address**:
 
 - **Lightning invoice**: Betrag in Sats und Beschreibung sind freiwillig. **Create invoice** bleibt deaktiviert,

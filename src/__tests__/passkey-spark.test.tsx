@@ -30,6 +30,7 @@ import {
   SPARK_RETRYING,
   SPARK_STOP_TEXTS,
   SPARK_UNAVAILABLE,
+  sparkLocalSspKey,
   sparkOn,
   sparkStatusText,
   usePasskeySpark,
@@ -93,7 +94,7 @@ function Probe(): JSX.Element {
 
 function scope(
   open: OpenPasskey,
-  config?: { families: { spark?: boolean }; sparkNetwork?: unknown },
+  config?: { families: { spark?: boolean }; sparkNetwork?: unknown; sparkLocalSsp?: unknown },
   currency: WalletCurrency = 'CHF',
 ): JSX.Element {
   return (
@@ -358,6 +359,113 @@ describe('PasskeySparkScope', () => {
     await settle();
     expect(second.disconnect).toHaveBeenCalledTimes(1);
     expect(mockSparkSession).toHaveBeenLastCalledWith(other, { families: { spark: true }, sparkNetwork: 'mainnet' });
+  });
+
+  // The SSP of a local Spark network (`sparkLocalSsp` of wallet-api's config; only a wallet-api run locally on Spark
+  // regtest names one). The scope hands the field on; whether this build may take it is the package's decision.
+  describe('the SSP a local wallet-api names', () => {
+    const SSP = `02${'ab'.repeat(32)}`;
+    const OTHER_SSP = `03${'cd'.repeat(32)}`;
+    const withSsp = (identityPublicKey: unknown) => ({ ...SPARK_ON, sparkLocalSsp: { identityPublicKey } });
+
+    it('reads the key of the field as a value to compare, undefined without the field and null for any other shape', () => {
+      expect(sparkLocalSspKey(undefined)).toBeUndefined();
+      expect(sparkLocalSspKey({ identityPublicKey: SSP })).toBe(SSP);
+      // Not checked here: the package refuses a text that is no key.
+      expect(sparkLocalSspKey({ identityPublicKey: 'no key' })).toBe('no key');
+      for (const named of [null, SSP, 7, true, [], {}, { identityPublicKey: undefined }, { identityPublicKey: 7 }]) {
+        expect(sparkLocalSspKey(named)).toBeNull();
+      }
+    });
+
+    it('builds the session without the field while the config names no SSP', async () => {
+      mockSparkSession.mockReturnValue(device());
+      render(scope(passkey(), SPARK_ON));
+      await settle();
+
+      expect(mockSparkSession).toHaveBeenCalledTimes(1);
+      expect(mockSparkSession.mock.calls[0][1]).toEqual({ families: { spark: true }, sparkNetwork: 'regtest' });
+      expect(mockSparkSession.mock.calls[0][1]).not.toHaveProperty('sparkLocalSsp');
+    });
+
+    it('hands the named SSP on to the session', async () => {
+      const session = device();
+      mockSparkSession.mockReturnValue(session);
+      const open = passkey();
+      render(scope(open, withSsp(SSP)));
+      await settle();
+
+      expect(mockSparkSession).toHaveBeenCalledTimes(1);
+      expect(mockSparkSession).toHaveBeenCalledWith(open, {
+        families: { spark: true },
+        sparkNetwork: 'regtest',
+        sparkLocalSsp: { identityPublicKey: SSP },
+      });
+      expect(session.connect).toHaveBeenCalledWith(keys);
+      expect(seen).toMatchObject({ status: 'open' });
+    });
+
+    it('keeps the session for an equal answer of the config and starts a new one for another SSP', async () => {
+      const first = device();
+      const second = device();
+      const third = device();
+      mockSparkSession.mockReturnValueOnce(first).mockReturnValueOnce(second).mockReturnValueOnce(third);
+      const open = passkey();
+      const view = render(scope(open, withSsp(SSP)));
+      await settle();
+
+      // The desk reads the config again: a new object with the same key is the same session.
+      view.rerender(scope(open, withSsp(SSP)));
+      await settle();
+      expect(mockSparkSession).toHaveBeenCalledTimes(1);
+      expect(first.disconnect).not.toHaveBeenCalled();
+
+      view.rerender(scope(open, withSsp(OTHER_SSP)));
+      await settle();
+      expect(first.disconnect).toHaveBeenCalledTimes(1);
+      expect(mockSparkSession).toHaveBeenLastCalledWith(open, {
+        families: { spark: true },
+        sparkNetwork: 'regtest',
+        sparkLocalSsp: { identityPublicKey: OTHER_SSP },
+      });
+
+      // A config that names none any more: the session of the network's own pin.
+      view.rerender(scope(open, SPARK_ON));
+      await settle();
+      expect(second.disconnect).toHaveBeenCalledTimes(1);
+      expect(mockSparkSession).toHaveBeenLastCalledWith(open, { families: { spark: true }, sparkNetwork: 'regtest' });
+    });
+
+    it('hands a field without a key on as one the package refuses, instead of leaving it out', async () => {
+      mockSparkSession.mockReturnValue(device());
+      const open = passkey();
+      render(scope(open, { ...SPARK_ON, sparkLocalSsp: 'not an object' }));
+      await settle();
+
+      expect(mockSparkSession).toHaveBeenCalledWith(open, {
+        families: { spark: true },
+        sparkNetwork: 'regtest',
+        sparkLocalSsp: { identityPublicKey: null },
+      });
+    });
+
+    it('says that Lightning could not be started when the package refuses the SSP, and starts nothing', async () => {
+      const session = device();
+      mockSparkSession.mockImplementation((_open: unknown, config: { sparkLocalSsp?: unknown }) => {
+        // As the package answers a named SSP in a build that is no loc build on regtest.
+        if (config.sparkLocalSsp !== undefined) {
+          throw Object.assign(new Error('An SSP named by the server'), { code: 'network-not-allowed' });
+        }
+        return session;
+      });
+      render(scope(passkey(), withSsp(SSP)));
+      await settle();
+
+      expect(seen).toEqual({ status: 'unavailable' });
+      expect(screen.getByRole('status')).toHaveTextContent(SPARK_UNAVAILABLE);
+      expect(session.connect).not.toHaveBeenCalled();
+      expect(mockUseSparkWallet).toHaveBeenLastCalledWith(undefined, expect.anything());
+    });
   });
 
   it('says that Lightning could not be started when the session cannot be built', async () => {
