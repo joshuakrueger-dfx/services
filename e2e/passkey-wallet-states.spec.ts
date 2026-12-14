@@ -16,6 +16,7 @@ import {
   type DeskRouteOptions,
 } from './helpers/passkey-wallet';
 import { DESK_ACCOUNT_ID } from './helpers/passkey-wallet';
+import { BTC, CHF, EUR, quoteFixture } from './helpers/handbook-api-fixtures';
 import { openCameraFixture } from './helpers/passkey-spec';
 import { installPortfolioRoutes } from './helpers/passkey-portfolio';
 import { installDeskAuthenticator } from './passkey-desk-authenticator';
@@ -2686,6 +2687,78 @@ async function openPaymentSetting(
   return row;
 }
 
+// The DFX API as the wallet's sell page asks it, for the confirming click of a sell (see the case below). Registered
+// after the wallet's own routes, so it answers first; what it does not know goes on to them (`fallback`).
+const SELL_LOGIN_TEXT =
+  '[loc]_By_signing_this_message,_you_confirm_that_you_are_the_sole_owner_of_the_provided_Blockchain_address._Your_ID:_';
+const SELL_BTC = { ...BTC, id: 334, uniqueName: 'BitcoinRegtest/BTC', blockchain: 'BitcoinRegtest' };
+const SELL_IBAN = 'CH3500000123456789012';
+
+async function installSellRoutes(page: Page): Promise<string[]> {
+  const unexpected: string[] = [];
+  let address = '';
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const bankAccount = { id: 501, iban: SELL_IBAN, preferredCurrency: CHF, label: 'Payout', default: true, active: true };
+  await page.route(/\/v[12]\//, async (route: Route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+    if (path.startsWith('/v1/wallet/')) return route.fallback();
+    if (method === 'GET' && path === '/v1/auth/signMessage') {
+      address = url.searchParams.get('address') ?? '';
+      return fulfillJson(route, { message: `${SELL_LOGIN_TEXT}${address}`, blockchains: ['BitcoinRegtest'] });
+    }
+    if (method === 'POST' && path === '/v1/auth') {
+      const body = (request.postDataJSON() ?? {}) as { address?: string };
+      const claims = {
+        account: 7,
+        user: 17,
+        address: body.address ?? address,
+        role: 'User',
+        blockchains: ['BitcoinRegtest'],
+        exp: 4102444800,
+      };
+      return fulfillJson(route, { accessToken: `${encode({ alg: 'none', typ: 'JWT' })}.${encode(claims)}.visual` }, 201);
+    }
+    if (method === 'GET' && path === '/v2/user') {
+      const active = { address, wallet: 'DFX', blockchains: ['BitcoinRegtest'], isCustody: false };
+      return fulfillJson(route, {
+        id: 17,
+        accountId: 7,
+        activeAddress: active,
+        addresses: [active],
+        mail: 'wallet-sell-confirm@example.com',
+        currency: CHF,
+        language: { id: 2, name: 'English', symbol: 'EN', foreignName: 'English', enable: true },
+        kyc: { level: 30, status: 'Completed', hash: '' },
+        tradingLimit: { limit: 50000, period: 'Month' },
+        disabledAddresses: [],
+      });
+    }
+    if (method === 'GET' && path === '/v1/asset') return fulfillJson(route, [SELL_BTC]);
+    if (method === 'GET' && path === '/v1/fiat') return fulfillJson(route, [CHF, EUR]);
+    if (method === 'GET' && path === '/v1/bankAccount') return fulfillJson(route, [bankAccount]);
+    if (method === 'PUT' && path.startsWith('/v1/bankAccount/')) return fulfillJson(route, bankAccount);
+    if (method === 'GET' && path === '/v1/sell/address-check') return fulfillJson(route, { result: 'Ok' });
+    if (method === 'PUT' && (path === '/v1/sell/paymentInfos' || path === '/v1/sell/quote')) {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      return fulfillJson(route, {
+        ...quoteFixture('sell', false, body, SELL_IBAN),
+        asset: SELL_BTC,
+        depositAddress: SEND_DESTINATION,
+      });
+    }
+    if (method === 'POST' && path === '/v1/log/clientError') return route.fulfill({ status: 204, body: '' });
+    if (path.startsWith('/v2/')) {
+      unexpected.push(`${method} ${path}`);
+      return fulfillJson(route, { statusCode: 404, message: 'No fixture' }, 404);
+    }
+    return route.fallback();
+  });
+  return unexpected;
+}
+
 test.describe('Passkey before every payment states', () => {
   test('shows the setting off, as wallet-api holds it by default, and on after the passkey confirmed', async ({
     page,
@@ -2772,6 +2845,34 @@ test.describe('Passkey before every payment states', () => {
     );
     await expect(review.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
     await shot(page, 'passkey-send-passkey-declined-kept.png');
+  });
+
+  // Owner decision Q4: a DFX sell from the wallet's own page /wallet/sell signs without the wallet's review, so with
+  // the setting on the sell screen shows the prepared payment for a confirming click before the passkey is asked. The
+  // DFX API of the sell form is answered here (sign-in, user, catalogues, one bank account, the quote with a deposit
+  // address); the sell amount is the amount of the prepared payment of the wallet fixture. A green run proves neither
+  // a DFX sign-in, a quote or a sell, nor a payment.
+  test('shows a DFX sell for its confirming click before the passkey is asked', async ({ page }) => {
+    await openLoadedWallet(page, {
+      config: PASSKEY_FEATURE,
+      prepare: true,
+      paymentConfirmation: { value: true, paymentBegin: 'hold' },
+    });
+    const unexpected = await installSellRoutes(page);
+    await navigateInApp(page, '/wallet/sell');
+    const sell = region(page, 'Sell');
+    const amount = sell.getByRole('spinbutton').first();
+    await expect(amount).toBeVisible({ timeout: 30_000 });
+    await amount.fill(String(SEND_AMOUNT / 1e8));
+    await sell.getByRole('button', { name: 'Complete transaction in your wallet' }).click();
+
+    const check = page.getByRole('dialog', { name: 'Check the payment' });
+    await expect(check.getByTestId('passkey-sell-confirm')).toContainText(`${SEND_AMOUNT} sats`);
+    await expect(check.getByLabel(SEND_DESTINATION)).toBeVisible();
+    await expect(check.getByRole('button', { name: 'Confirm and send' })).toBeEnabled();
+    await expect(check.getByRole('button', { name: 'Back' })).toBeEnabled();
+    await shot(page, 'passkey-sell-passkey-confirm.png');
+    expect(unexpected).toEqual([]);
   });
 
   test('asks to confirm a Lightning payment with the passkey after Confirm and send', async ({ page }) => {
