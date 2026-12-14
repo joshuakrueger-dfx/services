@@ -22,6 +22,7 @@ import { DangerNotice, DESTINATION_UNSUPPORTED } from './passkey-transfer';
 
 export const SPARK_SEND_FAILED = 'The payment could not be completed';
 export const SPARK_SEND_UNKNOWN = 'The result of this payment is not known yet. Do not pay it again.';
+export const SPARK_SEND_INCOMPLETE = 'This payment cannot be confirmed: its amount, fee or total is missing.';
 export const SPARK_SEND_RENEWED = 'The amount or the fee has changed. Please check the payment again.';
 
 // What the destination is, in the words of the wallet; a kind wallet-api adds later shows without a name.
@@ -41,23 +42,29 @@ export interface SparkSendEntry {
   fixed: boolean;
   unit: Unit;
   amount: string;
-  // Most the user pays in total, fee included; the package asks for it with every amount in sats.
-  maxTotal: string;
   currency: WalletCurrency;
 }
 
-// The payment request of what the user entered, or undefined while something is missing. Sats are whole numbers as
-// on the Bitcoin send; a fiat amount goes to wallet-api as typed. Whether the amounts can be paid is not decided here.
+// The payment request of what the user entered, or undefined while the amount is missing. Sats are whole numbers as
+// on the Bitcoin send; a fiat amount goes to wallet-api as typed; an invoice with its own amount takes none. The
+// request names no upper bound: the user confirms the prepared amount, fee and total, and the package signs only
+// exactly the package it showed. Whether an amount can be paid is not decided here.
 export function sparkSendRequest(destination: string, entry: SparkSendEntry): SparkWalletSendRequest | undefined {
-  if (!entry.fixed && entry.unit === 'fiat') {
+  if (entry.fixed) return { destination };
+  if (entry.unit === 'fiat') {
     const amount = entry.amount.trim();
     return amount === '' ? undefined : { destination, amountFiat: { amount, currency: fiatKey(entry.currency) } };
   }
-  const maxTotal = parseSats(entry.maxTotal);
-  if (maxTotal === undefined) return undefined;
-  if (entry.fixed) return { destination, maxTotalSats: Number(maxTotal) };
   const amount = parseSats(entry.amount);
-  return amount === undefined ? undefined : { destination, amountSats: Number(amount), maxTotalSats: Number(maxTotal) };
+  return amount === undefined ? undefined : { destination, amountSats: Number(amount) };
+}
+
+// What the confirm step must show before the payment can be confirmed: the amount, the fee and the total of the
+// prepared send, each a number of sats. The package's contract is that the screen shows all three.
+export function preparedShown(prepared: { amountSat?: unknown; feeSat?: unknown; totalSat?: unknown }): boolean {
+  return [prepared.amountSat, prepared.feeSat, prepared.totalSat].every(
+    (value) => typeof value === 'number' && Number.isFinite(value),
+  );
 }
 
 interface SparkSendProps {
@@ -123,7 +130,6 @@ function SparkSendFlow({
   const fixed = destination?.amountSats !== undefined;
   const [unit, setUnit] = useState<Unit>('sats');
   const [amount, setAmount] = useState('');
-  const [maxTotal, setMaxTotal] = useState('');
   // An amount in fiat is offered only while wallet-api names a price of the display currency; it converts.
   const [fiatOffered, setFiatOffered] = useState(false);
 
@@ -192,7 +198,6 @@ function SparkSendFlow({
       fixed,
       unit: usedUnit,
       amount,
-      maxTotal,
       currency,
     });
     const facts: [string, string][] = [[t('To'), shortMiddle(destination.normalized, 14, 10)]];
@@ -234,22 +239,9 @@ function SparkSendFlow({
             </label>
           </>
         )}
-        {usedUnit === 'sats' ? (
-          <label className={LABEL}>
-            {t('Most you pay in total, fee included (sats)')}
-            <input
-              type="text"
-              inputMode="numeric"
-              value={maxTotal}
-              onChange={(event) => setMaxTotal(event.target.value)}
-              className={FIELD}
-            />
-          </label>
-        ) : (
-          <p className="text-sm leading-[1.43] text-dfxGray-800">
-            {t('The amount in sats and the fee are shown before you confirm.')}
-          </p>
-        )}
+        <p className="text-sm leading-[1.43] text-dfxGray-800">
+          {t('The amount in sats and the fee are shown before you confirm.')}
+        </p>
         <button
           type="button"
           className={PRIMARY}
@@ -265,12 +257,17 @@ function SparkSendFlow({
 
   if (sending.stage === 'confirming') {
     const { prepared } = sending;
-    const rows: [string, string][] = [
-      [t('To'), shortMiddle(sending.request.destination, 14, 10)],
-      [t('Amount'), `${prepared.amountSat} ${t('sats')}`],
-      [t('Fee'), `${prepared.feeSat} ${t('sats')}`],
-      [t('Total'), `${prepared.totalSat} ${t('sats')}`],
-    ];
+    // The payment can be confirmed only while its amount, fee and total are on the screen: the user confirms exactly
+    // these sats, and the request names no other bound.
+    const shown = preparedShown(prepared);
+    const rows: [string, string][] = [[t('To'), shortMiddle(sending.request.destination, 14, 10)]];
+    if (shown) {
+      rows.push(
+        [t('Amount'), `${prepared.amountSat} ${t('sats')}`],
+        [t('Fee'), `${prepared.feeSat} ${t('sats')}`],
+        [t('Total'), `${prepared.totalSat} ${t('sats')}`],
+      );
+    }
     if (prepared.amountFiat) {
       rows.push([
         t('Amount you entered'),
@@ -292,11 +289,15 @@ function SparkSendFlow({
             {t(SPARK_SEND_RENEWED)}
           </p>
         ) : null}
-        <p className="pt-2 text-center text-[32px] font-bold leading-[1.1] tabular-nums text-dfxBlue-800">
-          {prepared.totalSat} {t('sats')}
-        </p>
+        {shown ? (
+          <p className="pt-2 text-center text-[32px] font-bold leading-[1.1] tabular-nums text-dfxBlue-800">
+            {prepared.totalSat} {t('sats')}
+          </p>
+        ) : (
+          <DangerNotice title={t(SPARK_SEND_INCOMPLETE)} />
+        )}
         <Rows rows={rows} />
-        <button type="button" className={PRIMARY} onClick={wallet.confirmSend}>
+        <button type="button" className={PRIMARY} disabled={!shown} onClick={wallet.confirmSend}>
           {t('Confirm and send')}
         </button>
         <button type="button" className={QUIET} onClick={wallet.renewSend}>
