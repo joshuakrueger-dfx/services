@@ -1,0 +1,18 @@
+# Builds the app images with the package tarballs and source patches of package-overrides/
+# (package-overrides/README.md): for an app revision whose code needs packages that are not published yet.
+# Joined only with E2E_PACKAGE_OVERRIDES=1, and by a run with the local Spark network (E2E_SPARK=1), which needs
+# them (scripts/lib.sh). The default run builds the app from the committed package.json and lockfile alone.
+x-package-overrides: &package-overrides
+  build:
+    args:
+      E2E_PACKAGE_OVERRIDES: "1"
+
+services:
+  frontend:
+    <<: *package-overrides
+  frontend-stg:
+    <<: *package-overrides
+  frontend-dev:
+    <<: *package-overrides
+  frontend-widget:
+    <<: *package-overrides

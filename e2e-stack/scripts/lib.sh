@@ -11,10 +11,21 @@ spark_enabled() {
   [[ "${E2E_SPARK:-}" == "1" ]]
 }
 
+# True when the app images are built with the package tarballs of package-overrides/: E2E_PACKAGE_OVERRIDES=1, or
+# a run with the local Spark network.
+package_overrides_enabled() {
+  [[ "${E2E_PACKAGE_OVERRIDES:-}" == "1" ]] || spark_enabled
+}
+
 compose() {
   local files=(-f "$STACK_DIR/compose.yml")
   if [[ -f "$STACK_DIR/compose.tests.yml" ]]; then
     files+=(-f "$STACK_DIR/compose.tests.yml")
+  fi
+  # The app images with the package tarballs of package-overrides/ (compose.package-overrides.yml): only with
+  # E2E_PACKAGE_OVERRIDES=1, and for a run with the local Spark network, which needs them.
+  if package_overrides_enabled; then
+    files+=(-f "$STACK_DIR/compose.package-overrides.yml")
   fi
   # The local Spark network of the Full-Stack test for Lightning (compose.spark.yml, spark/README.md): joined only
   # for a run started with E2E_SPARK=1. The default run starts none of its services.

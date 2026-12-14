@@ -10,7 +10,8 @@
 #
 # What it changes: bitcoind (the one regtest chain of the harness is also the Spark network's chain) gets a
 # transaction index, ZMQ and a second RPC login; wallet-api and wallet-sync get their Spark connection settings;
-# the app images are built with the package tarballs of package-overrides/; the tests get the `spark` project.
+# the tests get the `spark` project. The app images are built with the package tarballs of package-overrides/
+# (compose.package-overrides.yml, which scripts/lib.sh joins for every run with E2E_SPARK=1).
 #
 # The images of the Spark network are built from pinned public commits by spark/scripts/build-images.sh; the keys
 # of the network are the fixed regtest keys of breez/spark-sdk (regtest/local/.env), which scripts/spark.sh reads
@@ -100,14 +101,6 @@ x-spark-migrations: &spark-migrations
   depends_on:
     spark-postgres:
       condition: service_healthy
-
-x-spark-app-build: &spark-app-build
-  build:
-    args:
-      # The app is built with the package tarballs of package-overrides/ (spark/scripts/packages.sh): the chain of
-      # @dfx.swiss/core, react and wallet that carries Lightning is not published yet. package.json and the
-      # lockfile stay as committed.
-      E2E_PACKAGE_OVERRIDES: "1"
 
 services:
   # The harness's one regtest chain is also the chain of the Spark network. The command of compose.yml, plus what
@@ -391,15 +384,6 @@ services:
         condition: service_completed_successfully
       wallet-spark-db:
         condition: service_healthy
-
-  frontend:
-    <<: *spark-app-build
-  frontend-stg:
-    <<: *spark-app-build
-  frontend-dev:
-    <<: *spark-app-build
-  frontend-widget:
-    <<: *spark-app-build
 
   tests:
     environment:
