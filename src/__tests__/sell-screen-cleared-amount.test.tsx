@@ -341,6 +341,10 @@ jest.mock('../components/payment/sell-completion', () => {
     ),
   };
 });
+jest.mock('../components/home/wallet/passkey-sell-confirm-sheet', () => ({
+  __esModule: true,
+  default: () => <div data-testid="passkey-sell-confirm-sheet" />,
+}));
 jest.mock('../components/private-asset-hint', () => ({
   PrivateAssetHint: () => <div data-testid="private-asset-hint" />,
 }));
@@ -1093,6 +1097,12 @@ describe('SellScreen', () => {
     });
     expect(mockHandOff).not.toHaveBeenCalled();
     expect(mockUpdateAccount).not.toHaveBeenCalled();
+  });
+
+  it('renders the sheet for the confirming click of a passkey wallet payment beside the form', async () => {
+    render(<SellScreen />);
+    await flushQuote();
+    expect(screen.getByTestId('passkey-sell-confirm-sheet')).toBeInTheDocument();
   });
 
   it('completes after a successful wallet send', async () => {

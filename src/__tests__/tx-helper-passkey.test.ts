@@ -21,6 +21,7 @@ jest.mock('@dfx.swiss/wallet', () => ({ LoginAutoSigner: jest.fn(), LoginMessage
 jest.mock('../components/home/wallet/passkey-host', () => ({ walletEnvForHost: jest.fn() }));
 jest.mock('../components/home/wallet/passkey-payment', () => ({
   PASSKEY_LOCKED: 'Open your passkey wallet first.',
+  PASSKEY_SELL_NOT_CONFIRMED: 'sell-not-confirmed',
   sendPasskeyPayment: (...args: unknown[]) => mockSendPasskeyPayment(...args),
 }));
 jest.mock('../contexts/app-handling.context', () => ({ useAppHandlingContext: () => ({ canClose: false }) }));
@@ -65,6 +66,7 @@ import { DFX_SESSION_MISMATCH } from '../components/home/wallet/passkey-dfx-acco
 import { setOpenPasskey, type OpenPasskey } from '../components/home/wallet/passkey-session';
 import { useTxHelper } from '../hooks/tx-helper.hook';
 import { TranslatedError } from '../util/translated-error';
+import { UserRejectedError } from '../util/user-rejection';
 
 // KeyRing double: receive chain 0, index 0 is the wallet's DFX login address.
 const keys = {
@@ -103,6 +105,34 @@ describe('useTxHelper with the passkey wallet', () => {
     const loadFees = mockSendPasskeyPayment.mock.calls[0][2] as (blockchain: string) => Promise<unknown>;
     await expect(loadFees('BitcoinRegtest')).resolves.toEqual({ rates: { fast: 3, normal: 2, slow: 1 } });
     expect(mockGetBitcoinFees).toHaveBeenCalledWith('BitcoinRegtest');
+  });
+
+  it('ends a sell payment the user did not confirm like a request rejected in the wallet', async () => {
+    // "Passkey before every payment": the user went back from the shown payment, or the passkey prompt gave nothing.
+    setOpenPasskey(wallet);
+    mockSendPasskeyPayment.mockRejectedValue(
+      Object.assign(new Error('The passkey was not confirmed. Nothing was sent.'), { code: 'sell-not-confirmed' }),
+    );
+    const { result } = renderHook(() => useTxHelper());
+
+    const payment = result.current.sendTransaction(sell);
+
+    await expect(payment).rejects.toBeInstanceOf(UserRejectedError);
+    // The code the sell screen keeps the form for.
+    await expect(payment).rejects.toMatchObject({ code: 4001 });
+  });
+
+  it.each([
+    ['a failed payment', Object.assign(new Error('submit failed'), { code: 'submit-refused' })],
+    ["the package's own refusals", Object.assign(new Error('declined'), { code: 'passkey-declined' })],
+    ['an error without a code', new Error('network')],
+    ['nothing', null],
+  ])('passes on %s of the passkey payment unchanged', async (_name, failure) => {
+    setOpenPasskey(wallet);
+    mockSendPasskeyPayment.mockRejectedValue(failure);
+    const { result } = renderHook(() => useTxHelper());
+
+    await expect(result.current.sendTransaction(sell)).rejects.toBe(failure);
   });
 
   it('rejects a swap before the passkey payment path is called', async () => {

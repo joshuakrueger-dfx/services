@@ -306,18 +306,33 @@ export function createWalletClient() {
     // With the session's "passkey before every payment" the package asks the passkey before the key signs and reports
     // its prompt (`onPasskeyPrompt`: 'open', then 'closed'), which the send page shows. Without it the payment is built
     // exactly as before.
-    bitcoinSend: (session: OpenPasskey, keys: KeyRing) =>
-      new BitcoinSend({
+    // The package reads the account's setting once per payment, directly before it asks confirm(). With
+    // `onPasskeyRequired` the caller learns that answer from the package's own read, without a request of its own: the
+    // sell flow then knows inside confirm() whether a passkey prompt follows (see passkey-payment.ts). The setting is
+    // read and the passkey is asked by the session's PaymentConfirmation, unchanged.
+    bitcoinSend: (session: OpenPasskey, keys: KeyRing, onPasskeyRequired?: (required: boolean) => void) => {
+      const confirmation = session.paymentConfirmation;
+      return new BitcoinSend({
         api,
         keys,
         token: session.token,
-        ...(session.paymentConfirmation
+        ...(confirmation
           ? {
-              paymentConfirmation: session.paymentConfirmation,
+              paymentConfirmation: onPasskeyRequired
+                ? {
+                    required: async () => {
+                      const required = await confirmation.required();
+                      onPasskeyRequired(required);
+                      return required;
+                    },
+                    confirm: (kind, paymentId) => confirmation.confirm(kind, paymentId),
+                  }
+                : confirmation,
               onPasskeyPrompt: (state) => setPaymentPrompt(state === 'open'),
             }
           : {}),
-      }),
+      });
+    },
     // The balance of one further wallet of the list, as wallet-api answers it for that wallet (`importId`).
     walletAccount: (session: OpenPasskey, walletId: string) => {
       const wallet: WalletSelector = { importId: walletId };

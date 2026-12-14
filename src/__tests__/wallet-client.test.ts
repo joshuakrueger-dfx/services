@@ -691,6 +691,50 @@ describe('createWalletClient', () => {
       expect(passkey.confirm).not.toHaveBeenCalled();
     });
 
+    // The sell flow (passkey-payment.ts) learns the setting from the package's own read: no request of its own.
+    it("reports the setting the package reads through the session's confirmation, and adds no read of its own", async () => {
+      const onRequired = jest.fn();
+      const assertion = { challengeId: 'c', response: {} };
+      passkey.required.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      passkey.confirm.mockResolvedValue(assertion);
+      createWalletClient().bitcoinSend(withPasskey, keys, onRequired);
+      const given = built().paymentConfirmation as {
+        required: () => Promise<boolean>;
+        confirm: (kind: string, paymentId: string) => Promise<unknown>;
+      };
+
+      // Building it reads and asks nothing.
+      expect(passkey.required).not.toHaveBeenCalled();
+      expect(onRequired).not.toHaveBeenCalled();
+
+      await expect(given.required()).resolves.toBe(true);
+      expect(onRequired).toHaveBeenLastCalledWith(true);
+      await expect(given.required()).resolves.toBe(false);
+      expect(onRequired).toHaveBeenLastCalledWith(false);
+      // One read of the account's setting per read of the package.
+      expect(passkey.required).toHaveBeenCalledTimes(2);
+      expect(onRequired).toHaveBeenCalledTimes(2);
+
+      // The passkey is asked by the session's confirmation, for exactly the payment the package names.
+      await expect(given.confirm('bitcoin', 'prepare-1')).resolves.toBe(assertion);
+      expect(passkey.confirm).toHaveBeenCalledTimes(1);
+      expect(passkey.confirm).toHaveBeenCalledWith('bitcoin', 'prepare-1');
+      expect(built().onPasskeyPrompt).toEqual(expect.any(Function));
+    });
+
+    it('reports nothing and reads nothing while the session has no confirmation', () => {
+      const onRequired = jest.fn();
+
+      createWalletClient().bitcoinSend(session, keys, onRequired);
+
+      expect(mockSendCreated.mock.calls[0][0]).toEqual({
+        api: mockWalletApiCreated.mock.calls[0][1],
+        keys,
+        token: 'wallet-token',
+      });
+      expect(onRequired).not.toHaveBeenCalled();
+    });
+
     it("tells the send page what the package reports of the payment's passkey prompt: open, then closed", () => {
       createWalletClient().bitcoinSend(withPasskey, keys);
       const report = built().onPasskeyPrompt as (state: 'open' | 'closed') => void;

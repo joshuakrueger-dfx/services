@@ -251,7 +251,11 @@ the handbook and the visual gate) can only switch `walletPortfolio` off, never o
   settings show no group Payments, no request goes to `/v1/wallet/payment-confirmation`, and `BitcoinSend` and the
   Spark session are built without it, so both sends run exactly as before. `src/__tests__/passkey-desk.test.tsx` and
   `src/__tests__/wallet-client.test.ts` test both positions. The setting itself is stored in wallet-api, per account,
-  and is off by default; no file here and nothing on the device holds it.
+  and is off by default; no file here and nothing on the device holds it. While the account's setting is on, a DFX
+  sell paid from the wallet shows the prepared payment for a confirming click directly before the passkey prompt
+  (`passkey-sell-confirm.ts`, rendered by the sell screen); the package reads the setting for each payment, and the
+  sell flow takes the answer from that read. With the switch, wallet-api's feature or the setting off, the sell runs
+  as before and sends no further request; `src/__tests__/passkey-payment.test.ts` tests both positions.
 - The destination check of the send page has no switch in these files: it follows wallet-api's own switch
   (`features.destinationCheck` of `GET /v1/wallet/config`, off in Staging and Production today). While wallet-api
   reports it on, the scanned, pasted or typed text goes to `POST /v1/wallet/destination` and its answer decides the
