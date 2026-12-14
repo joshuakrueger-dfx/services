@@ -19,13 +19,13 @@ channel to the SSP's node. Prices come from the harness's price mock.
 # once, and again after a pin changed (pins.sh)
 bash e2e-stack/spark/scripts/sources.sh               # the public sources at their pinned commits
 bash e2e-stack/spark/scripts/integrate-wallet-api.sh  # wallet-api: the local integration branch (see below)
-bash e2e-stack/spark/scripts/packages.sh              # package tarballs into e2e-stack/package-overrides/
 
 # the run: stack up, the project `spark`, stack down
 E2E_SPARK=1 \
 E2E_API_REPO=<checkout of DFXswiss/backend> \
 E2E_WALLET_API_REPO=~/.cache/dfx-e2e-spark/wallet-api \
 E2E_FRONT_API_REPO=~/.cache/dfx-e2e-spark/front-api \
+E2E_PACKAGES_REPO=~/.cache/dfx-e2e-spark/packages \
 npm run e2e:stack -- --project=spark
 ```
 
@@ -34,7 +34,9 @@ steps of `scripts/spark.sh`: it builds the images of the Spark network (`spark/s
 after the first build), builds wallet-api from a copy of the checkout with `patches/wallet-api-loc-spark-on.patch`,
 reads the network's keys out of the tools image into `.env.generated`, starts the network next to the rest of the
 stack and waits until it can serve a wallet. Without `E2E_SPARK=1` none of this runs: the default harness starts no
-Spark service, builds the app without the tarballs, and has no project `spark` (`playwright.config.ts`).
+Spark service and has no project `spark` (`playwright.config.ts`). The package tarballs of the app images are not
+part of the Spark run: `scripts/up.sh` builds them in every run from `E2E_PACKAGES_REPO`
+(`../package-overrides/README.md`); `sources.sh` leaves that checkout at the pinned commit of the package chain.
 
 `npm run e2e:stack:up` with the same variables leaves the stack up; `npm run e2e:stack:down` (with `E2E_SPARK=1`)
 removes it. The work directory is `E2E_SPARK_WORK` (default `~/.cache/dfx-e2e-spark`).
@@ -59,7 +61,7 @@ memory here (measured below). That is independent of the Spark network.
 Changed for the run: `bitcoind` gets `-txindex`, ZMQ and a second RPC login (the operators' configuration names
 it); `wallet-api` gets `SPARK_NETWORK=regtest` and `SPARK_LOCAL_SSP_IDENTITY_PUBLIC_KEY`; `wallet-sync` gets
 `SPARK_NETWORK=regtest`, `SPARK_CONFIG_FILE` on the volume `e2e-spark-out`, `SPARK_STORAGE` and shorter Spark
-intervals, and keeps the price mock of `compose.yml`; the four app images are built with `E2E_PACKAGE_OVERRIDES=1`.
+intervals, and keeps the price mock of `compose.yml`.
 
 **One regtest chain.** The harness's own `bitcoind` is the chain of the Spark network; no second node runs. The
 operators, the SSP, both Lightning nodes and the set-up scripts work on it with the three additions above, and the
@@ -81,9 +83,10 @@ operators' identity keys in `compose.spark.yml` are the constants of that enviro
   `5728f3ad` (sign answers up to 512 KiB).
 - packages: `52d1c180` (`feat/wallet-spark-local-network`, the end of the chain), as tarballs of
   `@dfx.swiss/core`, `react` and `wallet`.
-- app: this branch, with `2b18470b` merged into it (`feat/passkey-wallet-spark-local-network`, on
-  `feat/passkey-wallet-owner-decisions` `c28083d4`): the Spark session takes the SSP of a local Spark network from
-  wallet-api's config. The first runs below were made on `890063eb` with that change as a patch of the harness.
+- app: the branch this file is on, which contains the whole app chain: the Spark session takes the SSP of a local
+  Spark network from wallet-api's config (`sparkLocalSsp`). The runs below were measured on the chain before it was
+  rebuilt on a newer develop: runs 1 and 2 with that change as a patch of the harness, runs 3 and 4 with the change
+  itself. They have not been repeated on the rebuilt chain.
 
 One harness-side patch, applied to a copy at image build and in no product branch:
 
@@ -151,11 +154,12 @@ environment's LNURL server, data-sync, mempool explorer and its own bitcoind and
 
 ## Measured
 
-Two runs through the harness on one work VM (8 CPU, 16 GiB, arm64), 2026-12-14, this branch on `890063eb`, the
-DFX API from DFXswiss/backend `9cd5f997` (develop), front-api from DFXswiss/front-api develop. Run 1 ran the project
-against a stack `scripts/up.sh` had started; run 2 was the one-shot `scripts/run.sh --project=spark` (up, tests,
-down). Both: 7 of 7 passed. The raw `STEP` lines are in `results/harness-run-1.log` and `results/harness-run-2.log`;
-`results/reduced-stack/` holds the two earlier runs without the harness (stand-in for front-api and the DFX API).
+Two runs through the harness on one work VM (8 CPU, 16 GiB, arm64), 2026-12-14, on the app chain before its rebuild
+(see "What is integrated"), the DFX API from DFXswiss/backend `9cd5f997` (develop), front-api from DFXswiss/front-api
+develop. Run 1 ran the project against a stack `scripts/up.sh` had started; run 2 was the one-shot
+`scripts/run.sh --project=spark` (up, tests, down). Both: 7 of 7 passed. The numbers below are taken from the `STEP`
+lines the spec prints; the logs of the runs are not kept in the repository. Two earlier runs without the harness (a
+stand-in for front-api and the DFX API, 6 tests each) passed 6 of 6 with the same amounts and fees.
 
 | Step                                                                               | Result on the screen                                                                                                                                                          | Run 1                                                 | Run 2         |
 | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------- |
@@ -177,7 +181,7 @@ amounts of the sends; the fees above are what the local SSP charged the wallet. 
 | Images of the Spark network, first build                                       | Lightning node 3 min 48 s, SSP 3 min 23 s, migrations 23 s, tools 9 s (operator: see the note)           |
 | The same with the layer cache                                                  | 1 s in all                                                                                               |
 | wallet-api integration (`integrate-wallet-api.sh`, with `npm ci` done)         | 26 s                                                                                                     |
-| Package tarballs (`packages.sh`, with `npm ci`)                                | 1 min 5 s                                                                                                |
+| Package tarballs (then a script of their own, with `npm ci`)                   | 1 min 5 s                                                                                                |
 | `up.sh` with `E2E_SPARK=1`, backend images cached, the four app images rebuilt | 8 min 37 s: 5 min 20 s of image builds, 3 min 17 s from the chain's start to a stack that serves wallets |
 | of that, waiting for the Spark network after the rest of the stack was healthy | 93 s (the operators had their keyshares by then; the wait is the SSP's pool and Alice's channel)         |
 | The project `spark` (7 tests)                                                  | 1.4 min in run 1, 1.9 min in run 2                                                                       |
@@ -199,9 +203,8 @@ tests; `npm run check:architecture` 3 suites, 147 tests (the last three against 
 
 ### On the final heads of the app chain
 
-The two runs above were made on `890063eb` with the app's local-SSP change as a patch. Two more runs were made on the
-state of this branch with `2b18470b` merged (the app's own change, no patch), same VM, same day, same commits of the
-other repositories: 7 of 7 passed in each (`results/harness-run-3-merged.log`, `results/harness-run-4-merged.log`).
+The two runs above were made with the app's local-SSP change as a patch of the harness. Two more runs were made with
+the app's own change and no patch, same VM, same day, same commits of the other repositories: 7 of 7 passed in each.
 Amounts, fees (42, 30, 29, 22 sats), balances and fiat values are the same as above.
 
 | Step                                      | Run 3 (one shot) | Run 4 (after `up.sh`) |
