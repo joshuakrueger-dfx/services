@@ -47,7 +47,7 @@ function desk(config: { families: { spark?: boolean }; sparkNetwork?: unknown } 
   return (
     <spark.PasskeySparkScope open={open} config={config}>
       <span data-testid="desk">desk</span>
-      <spark.PasskeySparkBalance />
+      <spark.PasskeySparkBalance currency="CHF" />
     </spark.PasskeySparkScope>
   );
 }

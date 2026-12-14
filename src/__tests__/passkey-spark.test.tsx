@@ -18,12 +18,14 @@ jest.mock('../contexts/settings.context', () => ({
 }));
 
 import { act, render, screen } from '@testing-library/react';
+import type { WalletCurrency } from '../components/home/wallet/passkey-price';
 import type { OpenPasskey } from '../components/home/wallet/passkey-session';
 import {
   PasskeySparkBalance,
   PasskeySparkScope,
   SPARK_BALANCE_FAILED,
   SPARK_CONNECTING,
+  SPARK_FIAT_STALE,
   SPARK_PAUSED,
   SPARK_RETRYING,
   SPARK_STOP_TEXTS,
@@ -63,6 +65,7 @@ function walletState(
     session: { status: 'running', attempt: 0, ...patch.session },
     balance: {
       sats: 2100,
+      fiat: null,
       walletStatus: 'idle',
       walletErrorCode: null,
       syncedAt: '2026-12-01T10:00:00.000Z',
@@ -88,11 +91,15 @@ function Probe(): JSX.Element {
   return <span data-testid="child">desk</span>;
 }
 
-function scope(open: OpenPasskey, config?: { families: { spark?: boolean }; sparkNetwork?: unknown }): JSX.Element {
+function scope(
+  open: OpenPasskey,
+  config?: { families: { spark?: boolean }; sparkNetwork?: unknown },
+  currency: WalletCurrency = 'CHF',
+): JSX.Element {
   return (
     <PasskeySparkScope open={open} config={config}>
       <Probe />
-      <PasskeySparkBalance />
+      <PasskeySparkBalance currency={currency} />
     </PasskeySparkScope>
   );
 }
@@ -492,15 +499,18 @@ describe('sparkStatusText', () => {
 });
 
 describe('PasskeySparkBalance', () => {
-  async function renderBalance(wallet: Wallet): Promise<void> {
+  async function renderBalance(wallet: Wallet, currency?: WalletCurrency): Promise<void> {
     mockSparkSession.mockReturnValue(device());
     mockUseSparkWallet.mockReturnValue(wallet);
-    render(scope(passkey(), SPARK_ON));
+    render(scope(passkey(), SPARK_ON, currency));
     await settle();
   }
 
+  // The value of the balance as wallet-api answers it (`wallet.balanceFiat`, passed through by the package).
+  const FIAT = { chf: '1.52', eur: '1.63', usd: '1.91', priceTime: '2026-12-01T09:59:30.000Z', stale: false };
+
   it('renders nothing outside the Spark scope', () => {
-    const { container } = render(<PasskeySparkBalance />);
+    const { container } = render(<PasskeySparkBalance currency="CHF" />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -512,6 +522,54 @@ describe('PasskeySparkBalance', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       `Updated ${new Date('2026-12-01T10:00:00.000Z').toLocaleString('en-US')}`,
     );
+    // wallet-api names no value of the balance: the row shows none and computes none.
+    expect(screen.queryByTestId('passkey-spark-fiat')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-fiat-stale')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['CHF', 'CHF 1.52'],
+    ['EUR', '€ 1.63'],
+    ['USD', '$ 1.91'],
+  ] as [WalletCurrency, string][])(
+    "shows wallet-api's value of the balance in the display currency %s, as it names it",
+    async (currency, shown) => {
+      await renderBalance(walletState({ balance: { fiat: FIAT } }), currency);
+
+      expect(screen.getByTestId('passkey-spark-sats')).toHaveTextContent('2100 sats');
+      expect(screen.getByTestId('passkey-spark-fiat')).toHaveTextContent(shown);
+      expect(screen.getByTestId('passkey-spark-fiat').textContent).toBe(shown);
+      expect(screen.queryByTestId('passkey-spark-fiat-stale')).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows no value while wallet-api names none for the display currency, also when it names other currencies', async () => {
+    await renderBalance(walletState({ balance: { fiat: { ...FIAT, eur: null, stale: true } } }), 'EUR');
+
+    expect(screen.getByTestId('passkey-spark-sats')).toHaveTextContent('2100 sats');
+    expect(screen.queryByTestId('passkey-spark-fiat')).not.toBeInTheDocument();
+    // Without a value there is nothing a stale mark could belong to.
+    expect(screen.queryByTestId('passkey-spark-fiat-stale')).not.toBeInTheDocument();
+    expect(screen.getByTestId('passkey-spark-balance')).not.toHaveTextContent('1.52');
+  });
+
+  it("marks the value with wallet-api's stale state", async () => {
+    await renderBalance(walletState({ balance: { fiat: { ...FIAT, usd: null, stale: true } } }), 'CHF');
+
+    expect(screen.getByTestId('passkey-spark-fiat')).toHaveTextContent('CHF 1.52');
+    expect(screen.getByTestId('passkey-spark-fiat-stale')).toHaveTextContent(SPARK_FIAT_STALE);
+  });
+
+  it('shows no value without a balance in sats', async () => {
+    await renderBalance(walletState({ balance: { sats: null, fiat: FIAT, syncedAt: null, loadedAt: null } }));
+
+    expect(screen.queryByTestId('passkey-spark-sats')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-fiat')).not.toBeInTheDocument();
+  });
+
+  it('keeps the last value beside a session that stopped', async () => {
+    await renderBalance(walletState({ session: { status: 'stopped', stopReason: 'locked' }, balance: { fiat: FIAT } }));
+    expect(screen.getByTestId('passkey-spark-fiat')).toHaveTextContent('CHF 1.52');
   });
 
   it('says that the wallet is syncing until wallet-api names a balance and a sync time', async () => {

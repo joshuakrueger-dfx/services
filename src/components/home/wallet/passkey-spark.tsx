@@ -15,6 +15,7 @@ import {
 import { FeatureFlags } from '../../../config/feature-flags';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { bitcoinBlockchain } from './passkey-bitcoin';
+import { currencySymbol, fiatKey, type WalletCurrency } from './passkey-price';
 import type { OpenPasskey } from './passkey-session';
 import { createWalletClient, type SparkSessionConfig } from './wallet-client';
 
@@ -211,14 +212,30 @@ export function PasskeySparkScope({
   );
 }
 
-const NO_BALANCE: Pick<SparkWalletInterface['balance'], 'sats' | 'syncedAt' | 'errorCode'> = {
+const NO_BALANCE: Pick<SparkWalletInterface['balance'], 'sats' | 'fiat' | 'syncedAt' | 'errorCode'> = {
   sats: null,
+  fiat: null,
   syncedAt: null,
 };
 
+export const SPARK_FIAT_STALE = 'Not every price is current.';
+
+// The value of the Lightning balance in the display currency, as wallet-api names it (a decimal string, shown as it
+// is), with its `stale` mark; undefined while wallet-api names no value at all or none for that currency.
+export function sparkFiat(
+  fiat: SparkWalletInterface['balance']['fiat'],
+  currency: WalletCurrency,
+): { value: string; stale: boolean } | undefined {
+  if (!fiat) return undefined;
+  const value = fiat[fiatKey(currency)];
+  return value === null ? undefined : { value, stale: fiat.stale };
+}
+
 // The Lightning balance as wallet-api holds it, with how fresh it is there (`syncedAt`), or what the session says
-// instead. Sats only: wallet-api names no fiat value for it, and the app prices nothing itself.
-export function PasskeySparkBalance(): JSX.Element | null {
+// instead. Its value in the wallet's display currency is the one wallet-api computed (`balance.fiat` of the package,
+// passed through): the row shows it while wallet-api names one for that currency and nothing otherwise; the app
+// prices nothing itself. `stale` is wallet-api's word that at least one of its three prices is missing.
+export function PasskeySparkBalance({ currency }: { currency: WalletCurrency }): JSX.Element | null {
   const { translate, locale } = useSettingsContext();
   const spark = usePasskeySpark();
   if (!spark) return null;
@@ -226,6 +243,7 @@ export function PasskeySparkBalance(): JSX.Element | null {
   const status = sparkStatusText(spark);
   // The last balance the screen read stays beside a session that paused or stopped.
   const balance = spark.status === 'open' ? spark.wallet.balance : NO_BALANCE;
+  const fiat = sparkFiat(balance.fiat, currency);
   let detail: string;
   if (status !== undefined) detail = t(status);
   else if (balance.errorCode !== undefined) detail = t(SPARK_BALANCE_FAILED);
@@ -242,8 +260,20 @@ export function PasskeySparkBalance(): JSX.Element | null {
           </p>
         </div>
         {balance.sats !== null ? (
-          <div className="shrink-0 text-right" data-testid="passkey-spark-sats">
-            {balance.sats} {t('sats')}
+          <div className="shrink-0 text-right">
+            <div data-testid="passkey-spark-sats">
+              {balance.sats} {t('sats')}
+            </div>
+            {fiat ? (
+              <div className="text-sm leading-[1.43] text-dfxBlue-400" data-testid="passkey-spark-fiat">
+                {currencySymbol(currency)} {fiat.value}
+              </div>
+            ) : null}
+            {fiat?.stale ? (
+              <div className="text-sm leading-[1.43] text-dfxBlue-400" data-testid="passkey-spark-fiat-stale">
+                {t(SPARK_FIAT_STALE)}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
