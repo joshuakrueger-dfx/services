@@ -279,6 +279,11 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
   'passkey-spark-open.tsx': {
     '@dfx.swiss/core': new Set(['sparkSendResume']),
   },
+  // Whether a Lightning payment that ended without a payment was too large to sign is the package's answer for
+  // wallet-api's code of the send (`sparkSendSizeError`); the function is pure and sends nothing.
+  'passkey-spark-send.tsx': {
+    '@dfx.swiss/core': new Set(['sparkSendSizeError']),
+  },
   'passkey-dfx-account.ts': {
     '@dfx.swiss/react': new Set(['useApi', 'useAuthContext', 'useSessionContext']),
     'contexts/wallet.context': new Set(['WalletType', 'useWalletContext']),
@@ -1661,6 +1666,7 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
     ['passkey-session.ts', "import type { PaymentConfirmation } from '@dfx.swiss/wallet';"],
     ['passkey-spark.tsx', "import { useSparkWallet } from '@dfx.swiss/react';"],
     ['passkey-spark-open.tsx', "import { sparkSendResume } from '@dfx.swiss/core';"],
+    ['passkey-spark-send.tsx', "import { sparkSendSizeError } from '@dfx.swiss/core';"],
     ['a.ts', "import { x } from './passkey-net';"],
     ['a.ts', "import { x } from './passkey-net/index';"],
     ['passkey-net/index.ts', "import { x } from '../passkey-desk';"],

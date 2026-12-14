@@ -1,4 +1,4 @@
-import type { WalletDestination } from '@dfx.swiss/core';
+import { sparkSendSizeError, type WalletDestination } from '@dfx.swiss/core';
 import { useWalletApi } from '@dfx.swiss/react';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
 import { useEffect, useRef, useState, type JSX } from 'react';
@@ -39,11 +39,6 @@ const KIND_LABELS: Record<string, string> = { bolt11: 'Lightning invoice', spark
 
 // After a payment whose fee changed: prepares the payment again, which shows the fee that holds now.
 export const SPARK_NEW_OFFER = 'Show the new offer';
-
-// wallet-api's codes of a send that is too large to sign (`errorCode` of the send).
-function sparkSendTooLarge(code: unknown): boolean {
-  return code === 'leaf-limit' || code === 'answer-too-large';
-}
 
 // The final status of a send that was not paid (`outcome` of the package's result).
 const NOT_PAID: Record<string, string> = {
@@ -390,7 +385,8 @@ function SparkSendFlow({
           ) : (
             <DangerNotice
               title={t(notPaid)}
-              hint={sparkSendTooLarge(result.send.errorCode) ? t(PASSKEY_ERROR_SEND_TOO_LARGE) : undefined}
+              // Whether the send was too large to sign is the package's answer for wallet-api's code of the send.
+              hint={sparkSendSizeError(result.send) !== undefined ? t(PASSKEY_ERROR_SEND_TOO_LARGE) : undefined}
             />
           )}
           {sent.length > 0 ? <Rows rows={sent} /> : null}

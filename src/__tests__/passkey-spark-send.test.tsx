@@ -2,6 +2,13 @@ const mockUsePasskeySpark = jest.fn();
 const mockGetPrices = jest.fn();
 
 jest.mock('@dfx.swiss/react', () => ({ useWalletApi: () => ({ getPrices: () => mockGetPrices() }) }));
+// The package's own answer whether a send was too large to sign, unless a case sets one.
+let mockSizeError: ((send: { errorCode?: string | null }) => string | undefined) | undefined;
+jest.mock('@dfx.swiss/core', () => ({
+  ...jest.requireActual('@dfx.swiss/core'),
+  sparkSendSizeError: (send: { errorCode?: string | null }) =>
+    (mockSizeError ?? jest.requireActual('@dfx.swiss/core').sparkSendSizeError)(send),
+}));
 // The scope has its own tests (passkey-spark.test.tsx). Here the session only runs or does not.
 jest.mock('../components/home/wallet/passkey-spark', () => ({
   usePasskeySpark: () => mockUsePasskeySpark(),
@@ -631,6 +638,28 @@ describe('PasskeySparkSend: the final status', () => {
       );
     },
   );
+
+  // Which codes mean "too large to sign" is the package's rule (sparkSendSizeError), not a list of this page.
+  it('takes from the package whether a send was too large to sign, and gives it the send as wallet-api stored it', async () => {
+    const asked: unknown[] = [];
+    mockSizeError = (send) => {
+      asked.push(send);
+      return send.errorCode === 'a-size-code-of-a-later-package' ? 'leaf-limit' : undefined;
+    };
+    try {
+      const view = await show(spark(done('failed', { errorCode: 'a-size-code-of-a-later-package' })), invoice);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'This amount is too large to send in one payment. Enter a smaller amount.',
+      );
+      expect(asked[0]).toMatchObject({ id: 'send-1', errorCode: 'a-size-code-of-a-later-package' });
+      view.unmount();
+
+      await show(spark(done('failed', { errorCode: 'leaf-limit' })), invoice);
+      expect(screen.getByRole('alert')).not.toHaveTextContent('This amount is too large');
+    } finally {
+      mockSizeError = undefined;
+    }
+  });
 
   it('shows a published send as paid, with what was sent, and offers no new payment of it', async () => {
     await show(spark(done('published')), invoice);
