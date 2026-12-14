@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # agent-resources: cpus=8 memory=16GiB disk=100GiB
-# Full-Stack test for Lightning: tarballs of @dfx.swiss/core, react and wallet from the pinned commit of the
-# packages chain (pins.sh), into e2e-stack/package-overrides/ for the app images of the Spark run. Nothing is
-# published, and the app's package.json and lockfile are not touched.
+# Optional: tarballs of @dfx.swiss/core, react and wallet from the pinned commit of the packages chain (pins.sh),
+# built on this machine into e2e-stack/package-overrides/. No run needs it: scripts/up.sh builds the tarballs itself
+# in an image (e2e-stack/package-overrides/README.md). A run with E2E_PACKAGE_TARBALLS=keep uses what this script
+# left there instead. Nothing is published, and the app's package.json and lockfile are not touched.
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pins.sh"
 

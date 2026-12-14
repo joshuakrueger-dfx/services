@@ -30,5 +30,7 @@ check() { # dir commit
 check wallet-api "$WALLET_API_BASE"
 for commit in $WALLET_API_MERGES; do check wallet-api "$commit"; done
 check packages "$PACKAGES_COMMIT"
+# scripts/up.sh builds the package tarballs from this checkout (E2E_PACKAGES_REPO) at the commit it holds.
+if [[ "$missing" -eq 0 ]]; then git -C packages checkout -q -f "$PACKAGES_COMMIT"; fi
 check spark-sdk "$SPARK_SDK_COMMIT"
 exit "$missing"

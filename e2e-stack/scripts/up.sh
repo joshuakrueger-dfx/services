@@ -75,6 +75,45 @@ if [[ -z "${E2E_FRONT_API_IMAGE:-}" ]]; then
   export E2E_FRONT_API_IMAGE="dfx-front-api:${E2E_PROJECT}"
 fi
 
+# The packages of the app that are not published yet (package-overrides/README.md): their tarballs are built here
+# from a checkout of DFXswiss/packages, E2E_PACKAGES_REPO, by default the sibling directory `packages`, at whatever
+# commit it holds. The app images below install them over the published versions of package.json; nothing is
+# published and the committed package.json and lockfile stay as they are. With E2E_PACKAGE_TARBALLS=keep the
+# tarballs already in package-overrides/ are used as they are.
+if package_overrides_enabled; then
+  overrides_dir="$STACK_DIR/package-overrides"
+  if [[ "${E2E_PACKAGE_TARBALLS:-}" == "keep" ]]; then
+    if ! ls "$overrides_dir"/*.tgz > /dev/null 2>&1; then
+      log_error "E2E_PACKAGE_TARBALLS=keep, but ${overrides_dir} holds no tarball."
+      exit 1
+    fi
+    log_info "Using the package tarballs already in ${overrides_dir}."
+  else
+    packages_raw="${E2E_PACKAGES_REPO:-../packages}"
+    if [[ "$packages_raw" = /* ]]; then
+      packages_repo="$packages_raw"
+    else
+      packages_repo="$(cd "$STACK_DIR/.." && pwd)/${packages_raw}"
+    fi
+    if [[ ! -f "$packages_repo/lerna.json" ]]; then
+      log_error "The app needs packages that are not published yet (${overrides_dir}/unpublished.json names them),"
+      log_error "and no checkout of DFXswiss/packages was found to build them from."
+      log_error "Set E2E_PACKAGES_REPO to a checkout of DFXswiss/packages at the commit that has the exports the app"
+      log_error "imports (the head of the package chain until it is merged, then develop)."
+      log_error "Looked for: ${packages_repo}/lerna.json"
+      exit 1
+    fi
+    packages_repo="$(cd "$packages_repo" && pwd)"
+    log_info "Building the package tarballs dfx-packages:${E2E_PROJECT} from ${packages_repo} ..."
+    docker build -t "dfx-packages:${E2E_PROJECT}" -f "$STACK_DIR/images/packages/Dockerfile" "$packages_repo"
+    rm -f "$overrides_dir"/*.tgz
+    packages_container="$(docker create "dfx-packages:${E2E_PROJECT}" /out)"
+    docker cp "$packages_container:/out/." "$overrides_dir/"
+    docker rm "$packages_container" > /dev/null
+    ls "$overrides_dir"/*.tgz > /dev/null
+  fi
+fi
+
 # Same pattern for the three images built from this repository (frontend, widget, tests): remember whether the
 # caller provided a prebuilt image BEFORE defaulting — after the exports below the variables are always set and
 # that distinction is gone. CI sets them to the tags it built once per run (see

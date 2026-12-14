@@ -11,10 +11,16 @@ spark_enabled() {
   [[ "${E2E_SPARK:-}" == "1" ]]
 }
 
-# True when the app images are built with the package tarballs of package-overrides/: E2E_PACKAGE_OVERRIDES=1, or
-# a run with the local Spark network.
+# True while the app needs packages that are not published yet: package-overrides/unpublished.json names them
+# (package-overrides/README.md). The file goes away with the pull request that pins the published versions.
+packages_unpublished() {
+  [[ -f "$STACK_DIR/package-overrides/unpublished.json" ]]
+}
+
+# True when the app images are built with the package tarballs of package-overrides/: while the app needs
+# unpublished packages, with E2E_PACKAGE_OVERRIDES=1, or in a run with the local Spark network.
 package_overrides_enabled() {
-  [[ "${E2E_PACKAGE_OVERRIDES:-}" == "1" ]] || spark_enabled
+  packages_unpublished || [[ "${E2E_PACKAGE_OVERRIDES:-}" == "1" ]] || spark_enabled
 }
 
 compose() {
@@ -22,8 +28,8 @@ compose() {
   if [[ -f "$STACK_DIR/compose.tests.yml" ]]; then
     files+=(-f "$STACK_DIR/compose.tests.yml")
   fi
-  # The app images with the package tarballs of package-overrides/ (compose.package-overrides.yml): only with
-  # E2E_PACKAGE_OVERRIDES=1, and for a run with the local Spark network, which needs them.
+  # The app images with the package tarballs of package-overrides/ (compose.package-overrides.yml): while the app
+  # needs unpublished packages, with E2E_PACKAGE_OVERRIDES=1, and for a run with the local Spark network.
   if package_overrides_enabled; then
     files+=(-f "$STACK_DIR/compose.package-overrides.yml")
   fi

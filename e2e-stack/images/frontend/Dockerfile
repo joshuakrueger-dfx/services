@@ -2,7 +2,7 @@ FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
-# Only for a run that sets E2E_PACKAGE_OVERRIDES=1 (compose.package-overrides.yml; the Full-Stack test for Lightning): package
+# Only for a run that joins compose.package-overrides.yml (scripts/lib.sh: while the app needs unpublished packages): package
 # tarballs of e2e-stack/package-overrides/ replace the installed packages of the same name, so the app can be built
 # against packages that are not published yet. package.json and the lockfile stay as committed (--no-save). The
 # default build (0) installs nothing from there, whatever the directory holds.

@@ -140,7 +140,27 @@ Relevant environment variables:
 | `E2E_PORT_FRONTEND`     | Host port for the frontend (default `3001`) — debugging only                                                    |
 | `E2E_WIDGET_URL`        | Internal URL of the widget host (default `http://frontend-widget`)                                              |
 | `E2E_SPARK`             | `1` adds the local Spark network and the project `spark` (see "Lightning on a local Spark network"); else off   |
-| `E2E_PACKAGE_OVERRIDES` | `1` builds the app images with the package tarballs of `package-overrides/` (its README); else off              |
+| `E2E_PACKAGES_REPO`     | Path to a checked-out DFXswiss/packages; default `../packages` (see "Unpublished packages")                     |
+| `E2E_PACKAGE_OVERRIDES` | `1` builds the app images with the package tarballs also without `package-overrides/unpublished.json`           |
+| `E2E_PACKAGE_TARBALLS`  | `keep` uses the tarballs already in `package-overrides/` instead of building them                               |
+
+## Unpublished packages
+
+The app of this branch imports from `@dfx.swiss/core`, `@dfx.swiss/react` and `@dfx.swiss/wallet` what no published
+version has yet (`package-overrides/unpublished.json`); its committed `package.json` and lockfile keep the published
+pins. The standard run therefore builds the app from local checkouts, with no manual step: `scripts/up.sh` builds the
+three packages from the checkout in `E2E_PACKAGES_REPO` (default `../packages`, like the other sibling repositories,
+at whatever commit it holds; `images/packages/Dockerfile`), puts their tarballs into `package-overrides/`, and the app
+images install them over the published versions (`compose.package-overrides.yml`). Without that checkout `up.sh`
+stops before any image is built and names what is missing. Nothing is published and no checkout is changed.
+
+What is left for DFX is the publishing step: publish the three packages as beta versions from the merged package
+chain, set the three pins in `package.json` and update `package-lock.json`, then remove the override by deleting
+`package-overrides/unpublished.json`. From then on the run needs no checkout of the packages
+(`package-overrides/README.md`).
+
+The on-demand workflow `.github/workflows/full-stack-e2e.yml` builds the app images in jobs of its own and does not
+build the tarballs: it cannot build this branch before the publishing step.
 
 ## api-webauthn
 
@@ -280,15 +300,15 @@ tests), and the set-up services that fund and mine. Its chain is the harness's o
 images are built from pinned public commits, three of them with a patch (`spark/scripts/build-images.sh`). wallet-api
 is built from a copy of the checkout with Spark, the destination check and the payment confirmation switched on in
 its `loc` configuration, and the app images are built with the package tarballs of `package-overrides/`
-(`compose.package-overrides.yml`, which `E2E_PACKAGE_OVERRIDES=1` also joins without the Spark network). The project
+(`compose.package-overrides.yml`, see "Unpublished packages"). The project
 `spark` of `playwright.config.ts` exists only in such a run; it runs `specs/passkey-wallet-spark.spec.ts`: a new
 wallet and its Spark session, a received Lightning payment, a payment to an invoice, a payment through the
 destination check with a BIP21 URI, a payment with an amount in fiat, the passkey before a payment, and a declined
 passkey. `fixtures/spark.ts` reaches Alice through her control service.
 
 Without `E2E_SPARK=1` nothing of this exists: no Spark service is started, wallet-api is built from the checkout as
-it is, the app is built from the committed `package.json` and lockfile, and Playwright has no project `spark` (the
-`chromium` project ignores the Lightning spec).
+it is, and Playwright has no project `spark` (the `chromium` project ignores the Lightning spec). The app is built
+the same way in both runs.
 
 What has to be prepared once (sources, the integration of wallet-api, the package tarballs), what is patched and
 why, the measured times and what a green run does not prove: [`spark/README.md`](spark/README.md).
