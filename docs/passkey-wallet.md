@@ -61,6 +61,11 @@ für eine neue Wallet (Schalter `walletCreateOnError`, sein Wert je Umgebung ste
 Willkommensschritt wie auf der Wahl, und **Back** bringt dich zur Fehlerkarte zurück. Nach einem fehlgeschlagenen Erstellen fehlt diese zweite Schaltfläche, weil **Try again** die Wallet
 dort schon mit dem gewählten Namen erneut erstellt.
 
+Nennt wallet-api ein Spark-Netz, das diese App nicht annimmt (einen unbekannten Wert oder das Testnetz in Production),
+bricht die Anmeldung ab, statt ohne Lightning weiterzumachen: Es steht **The wallet service runs on a network this app
+does not accept. The wallet was not opened.** mit **Try again**. Die Wallet wurde dann nicht geöffnet, und nichts
+wurde abgeleitet, gelesen oder registriert. Das gilt auch, solange Lightning ausgeschaltet ist.
+
 Wenn DFX zu einem Passkey keine Wallet findet, kannst du die Anmeldung wiederholen oder eine neue Wallet erstellen.
 
 ![Hinweis für einen Passkey ohne zugeordnete Wallet mit den Aktionen Try again und Create a new wallet](../screenshots/baseline/passkey-login.spec.ts-passkey-login-unknown-chromium-darwin.png)
