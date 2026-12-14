@@ -12,6 +12,7 @@ import {
   PaymentConfirmation,
   RP_IDS,
   SparkDeviceSession,
+  sparkLocalOperatorsOf,
   sparkLocalSspOf,
   sparkNetworkOf,
   WalletApiAuth,
@@ -100,11 +101,14 @@ export interface BitcoinSubmitFailure {
 // What the Spark session reads from GET /v1/wallet/config: the family switch and the network wallet-api's sync service
 // runs on (`sparkNetwork`; absent means mainnet), and the Spark service provider of a local Spark network
 // (`sparkLocalSsp: { identityPublicKey }`): only a wallet-api that runs locally on Spark regtest (ENVIRONMENT=loc, the
-// full-stack test with its own operators and SSP) names one, every deployed wallet-api leaves the field out.
+// full-stack test with its own operators and SSP) names one, every deployed wallet-api leaves the field out. The same
+// holds for the Spark operators of that local network (`sparkLocalOperators: { threshold, operators: [{ id,
+// identifier, identityPublicKey }] }`): their keys exist only in that run, so they come from that wallet-api alone.
 export interface SparkSessionConfig {
   families: { spark?: boolean };
   sparkNetwork?: unknown;
   sparkLocalSsp?: unknown;
+  sparkLocalOperators?: unknown;
 }
 
 // With the switch walletSpark off, the address sync leaves the Spark family out: no Spark address is derived for
@@ -389,8 +393,12 @@ export function createWalletClient() {
     // this build may take it: `sparkLocalSspOf` and the session both refuse it (`network-not-allowed`) in every build
     // that is not a loc build on regtest, so no server moves the SSP of a deployed build. A refusal throws here and no
     // session is built. Without the field the option is not passed and nothing changes.
+    // The Spark operators are pinned by the package per network in the same way, and the operators of a local Spark
+    // network come the same way: only from the config (`sparkLocalOperators`), through `sparkLocalOperatorsOf`, which
+    // takes them only in a loc build on regtest and throws for every other build and for a malformed set.
     sparkSession: (session: OpenPasskey, config: SparkSessionConfig) => {
       const localSsp = sparkLocalSspOf(config, { env });
+      const localOperators = sparkLocalOperatorsOf(config, { env });
       return new SparkDeviceSession({
         enabled: FeatureFlags.walletSpark && config.families.spark === true,
         api,
@@ -399,6 +407,7 @@ export function createWalletClient() {
         network: sparkNetworkOf(config, { env }),
         env,
         ...(localSsp === undefined ? {} : { localSspIdentityPublicKey: localSsp }),
+        ...(localOperators === undefined ? {} : { localOperators }),
         // "Passkey before every payment": the package prepares the passkey before a send is confirmed.
         paymentConfirmation: paymentConfirmationOf(session),
       });

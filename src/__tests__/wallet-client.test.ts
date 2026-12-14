@@ -42,6 +42,7 @@ const mockConfirmationCreated = jest.fn((_options: unknown) => undefined);
 const paymentConfirmationOff = expect.objectContaining({ disabled: true });
 const mockSparkNetworkOf = jest.fn((_config: unknown, _gate: unknown): unknown => 'regtest');
 const mockSparkLocalSspOf = jest.fn((_config: unknown, _gate: unknown): unknown => undefined);
+const mockSparkLocalOperatorsOf = jest.fn((_config: unknown, _gate: unknown): unknown => undefined);
 const mockNetwork = jest.fn((_env: unknown) => 'regtest');
 const mockWalletEnvForHost = jest.fn((_hostname: unknown) => 'stg');
 const mockRpIdFor = jest.fn((_env: unknown, _hostname: unknown) => 'stg-app.dfx.swiss');
@@ -92,6 +93,7 @@ jest.mock('@dfx.swiss/wallet', () => ({
   },
   sparkNetworkOf: (config: unknown, gate: unknown) => mockSparkNetworkOf(config, gate),
   sparkLocalSspOf: (config: unknown, gate: unknown) => mockSparkLocalSspOf(config, gate),
+  sparkLocalOperatorsOf: (config: unknown, gate: unknown) => mockSparkLocalOperatorsOf(config, gate),
   PAYMENT_CONFIRMATION_DISABLED: {
     disabled: true,
     required: () => Promise.resolve(false),
@@ -162,6 +164,8 @@ describe('createWalletClient', () => {
     mockSparkNetworkOf.mockReturnValue('regtest');
     // The package's answer for a config without `sparkLocalSsp`: no SSP of a local network.
     mockSparkLocalSspOf.mockReturnValue(undefined);
+    // And for a config without `sparkLocalOperators`: no operators of a local network.
+    mockSparkLocalOperatorsOf.mockReturnValue(undefined);
     // The Spark cases set their own position of the switch; every other case runs with it on.
     FeatureFlags.walletSpark = true;
     mockWalletEnvForHost.mockReturnValue('stg');
@@ -1053,6 +1057,86 @@ describe('createWalletClient', () => {
               families: { spark: true },
               sparkNetwork: 'regtest',
               sparkLocalSsp: { identityPublicKey: SSP },
+            }),
+          ).toThrow(refused);
+          expect(mockSparkCreated).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    // The Spark operators of a local Spark network: the package pins the operators per network, and only a wallet-api
+    // that runs locally on Spark regtest names its own (`sparkLocalOperators` of its config). The package decides
+    // whether this build may take them.
+    describe('the Spark operators a local wallet-api names', () => {
+      const SSP = `02${'ab'.repeat(32)}`;
+      const NAMED = {
+        threshold: 2,
+        operators: [
+          { id: 0, identifier: '0'.repeat(63) + '1', identityPublicKey: `02${'11'.repeat(32)}` },
+          { id: 1, identifier: '0'.repeat(63) + '2', identityPublicKey: `03${'22'.repeat(32)}` },
+        ],
+      };
+      // What the package hands back for a set it accepted (its own checked object).
+      const ACCEPTED = { accepted: NAMED };
+
+      it('passes no operators while the config names none: the session is built as before', () => {
+        const client = createWalletClient();
+        const config = { families: { spark: true }, sparkNetwork: 'regtest' };
+
+        client.sparkSession(unlocked, config);
+
+        // The package is asked with the same config and the environment of the build, and answers none.
+        expect(mockSparkLocalOperatorsOf).toHaveBeenCalledTimes(1);
+        expect(mockSparkLocalOperatorsOf).toHaveBeenCalledWith(config, { env: 'stg' });
+        expect(mockSparkCreated).toHaveBeenCalledTimes(1);
+        expect(mockSparkCreated.mock.calls[0][0]).not.toHaveProperty('localOperators');
+      });
+
+      it('gives the session the operators the package accepted for a loc build on regtest, beside its SSP', () => {
+        mockWalletEnvForHost.mockReturnValue('loc');
+        mockSparkLocalSspOf.mockReturnValue(SSP);
+        mockSparkLocalOperatorsOf.mockReturnValue(ACCEPTED);
+        const client = createWalletClient();
+        const config = {
+          families: { spark: true },
+          sparkNetwork: 'regtest',
+          sparkLocalSsp: { identityPublicKey: SSP },
+          sparkLocalOperators: NAMED,
+        };
+
+        client.sparkSession(unlocked, config);
+
+        // The gate is the environment of this build: the package refuses the set with it everywhere but in a loc build.
+        expect(mockSparkLocalOperatorsOf).toHaveBeenCalledWith(config, { env: 'loc' });
+        expect(mockSparkCreated).toHaveBeenCalledWith({
+          enabled: true,
+          api: mockWalletApiCreated.mock.calls[0][1],
+          token: 'wallet-token',
+          accountId: 'account-1',
+          network: 'regtest',
+          env: 'loc',
+          localSspIdentityPublicKey: SSP,
+          localOperators: ACCEPTED,
+          paymentConfirmation: paymentConfirmationOff,
+        });
+        // The session gets the package's checked set, not the field of the config.
+        expect(mockSparkCreated.mock.calls[0][0].localOperators).toBe(ACCEPTED);
+      });
+
+      it.each(['network-not-allowed', 'invalid-network'])(
+        'builds no session when the package refuses the named operators with %s',
+        (code) => {
+          const refused = Object.assign(new Error('refused'), { code });
+          mockSparkLocalOperatorsOf.mockImplementationOnce(() => {
+            throw refused;
+          });
+          const client = createWalletClient();
+
+          expect(() =>
+            client.sparkSession(unlocked, {
+              families: { spark: true },
+              sparkNetwork: 'regtest',
+              sparkLocalOperators: NAMED,
             }),
           ).toThrow(refused);
           expect(mockSparkCreated).not.toHaveBeenCalled();

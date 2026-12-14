@@ -97,6 +97,15 @@ export function sparkLocalSspKey(named: unknown): string | null | undefined {
   return typeof key === 'string' ? key : null;
 }
 
+// The Spark operators of a local Spark network as wallet-api's config names them (`sparkLocalOperators: { threshold,
+// operators: [{ id, identifier, identityPublicKey }] }`, only from a wallet-api that runs locally on Spark regtest), as
+// a value the session effect can compare: the field as JSON text, so an equal answer of the config opens no new
+// session. Undefined without the field: the session is then built exactly as before. Nothing is read, checked or
+// decided here; the package takes or refuses the set (`sparkLocalOperatorsOf`).
+export function sparkLocalOperatorsKey(named: unknown): string | undefined {
+  return named === undefined ? undefined : JSON.stringify(named);
+}
+
 // The destination check of the send page while Lightning is on: it runs through the Spark wallet of the scope
 // (`checkDestination` of useSparkWallet, POST /v1/wallet/destination), so the answer is the one the wallet pays with
 // `sendDestination()`. The promise answers what the wallet reports for the text; a newer check takes its place.
@@ -115,6 +124,7 @@ function SparkLink({
   open,
   sparkNetwork,
   sparkLocalSspKey,
+  sparkLocalOperatorsKey,
   onChange,
   checkRef,
 }: {
@@ -122,6 +132,8 @@ function SparkLink({
   sparkNetwork: unknown;
   // See sparkLocalSspKey(): a value React compares, so an equal answer of the config opens no new session.
   sparkLocalSspKey: string | null | undefined;
+  // See sparkLocalOperatorsKey(): the field of the config as JSON text, for the same reason.
+  sparkLocalOperatorsKey: string | undefined;
   onChange: (spark: PasskeySpark | undefined) => void;
   checkRef?: SparkDestinationCheckRef;
 }): null {
@@ -147,6 +159,7 @@ function SparkLink({
         families: { spark: true },
         sparkNetwork,
         ...(sparkLocalSspKey === undefined ? {} : { sparkLocalSsp: { identityPublicKey: sparkLocalSspKey } }),
+        ...(sparkLocalOperatorsKey === undefined ? {} : { sparkLocalOperators: JSON.parse(sparkLocalOperatorsKey) }),
       });
     } catch {
       fail();
@@ -160,7 +173,7 @@ function SparkLink({
       setUnavailable(false);
       device.disconnect().catch(() => undefined);
     };
-  }, [token, accountId, keys, sparkNetwork, sparkLocalSspKey, paymentConfirmation]);
+  }, [token, accountId, keys, sparkNetwork, sparkLocalSspKey, sparkLocalOperatorsKey, paymentConfirmation]);
 
   const wallet = useSparkWallet(session, {
     sessionToken: token,
@@ -225,6 +238,7 @@ export function PasskeySparkScope({
           open={open as UnlockedPasskey}
           sparkNetwork={config?.sparkNetwork}
           sparkLocalSspKey={sparkLocalSspKey(config?.sparkLocalSsp)}
+          sparkLocalOperatorsKey={sparkLocalOperatorsKey(config?.sparkLocalOperators)}
           onChange={setSpark}
           checkRef={checkRef}
         />

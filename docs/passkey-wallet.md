@@ -318,6 +318,14 @@ Paket ihn ab; die Wallet baut dann keine Spark-Sitzung auf, schickt nichts und z
 for this wallet.** Ein Server kann den SSP eines ausgelieferten Builds also nicht verschieben. Jede gehostete
 wallet-api lässt das Feld weg; ohne das Feld ändert sich nichts.
 
+Dasselbe gilt für die Spark-Operatoren: Das Paket hat sie je Netz fest eingebaut, und das Gerät verschlüsselt
+Schlüsselanteile nur an sie. Die Operatoren des lokalen Full-Stack-Tests entstehen erst in diesem Lauf, deshalb nennt
+sie nur die lokale wallet-api (`sparkLocalOperators: { threshold, operators: [{ id, identifier, identityPublicKey }] }`
+in `GET /v1/wallet/config`), und die Spark-Sitzung arbeitet dann mit ihnen. Auch hier entscheidet das Paket: Es nimmt
+die genannten Operatoren nur in einem lokalen Build (`loc`) auf Regtest an und lehnt sie in jedem anderen Build, auf
+Mainnet und bei fehlerhaften Angaben ab; die Wallet baut dann keine Spark-Sitzung auf, schickt nichts und zeigt **Lightning
+could not be started for this wallet.** Ohne das Feld gelten die fest eingebauten Operatoren.
+
 Auf **Receive** steht neben Bitcoin die Wahl **Lightning**. Sie bietet **Lightning invoice** und **Spark address**:
 
 - **Lightning invoice**: Betrag in Sats und Beschreibung sind freiwillig. **Create invoice** bleibt deaktiviert,

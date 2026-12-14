@@ -256,6 +256,10 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
       // full-stack test): the package reads and checks it for this build and refuses it outside a loc build on
       // regtest; it is pure and sends nothing.
       'sparkLocalSspOf',
+      // The Spark operators of such a local network, which the config names the same way (`sparkLocalOperators`): the
+      // package pins the operators per network, reads and checks a named set for this build and refuses it outside a
+      // loc build on regtest; it is pure and sends nothing.
+      'sparkLocalOperatorsOf',
       // "Passkey before every payment" of the account on the same WalletApi (switch walletPaymentConfirmation): it
       // reads and changes the setting below /v1/wallet/payment-confirmation and asks the passkey of this page.
       'PaymentConfirmation',
@@ -1606,6 +1610,12 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
       "import { sparkNetworkOf } from '@dfx.swiss/wallet';",
       "passkey-desk.tsx:1: uses sparkNetworkOf of '@dfx.swiss/wallet', not wallet-api",
     ],
+    // The operators of a local Spark network are read and checked in wallet-client.ts only.
+    [
+      'passkey-spark.tsx',
+      "import { sparkLocalOperatorsOf } from '@dfx.swiss/wallet';",
+      "passkey-spark.tsx:1: uses sparkLocalOperatorsOf of '@dfx.swiss/wallet', not wallet-api",
+    ],
     [
       'passkey-desk.tsx',
       "import { useSparkWallet } from '@dfx.swiss/react';",
@@ -1662,6 +1672,7 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
     ['a.ts', "import { RP_IDS, type KeyRing } from '@dfx.swiss/wallet';"],
     ['wallet-client.ts', "import { BitcoinSend, WalletApiAuth } from '@dfx.swiss/wallet';"],
     ['wallet-client.ts', "import { SparkDeviceSession, sparkNetworkOf } from '@dfx.swiss/wallet';"],
+    ['wallet-client.ts', "import { sparkLocalSspOf, sparkLocalOperatorsOf } from '@dfx.swiss/wallet';"],
     ['wallet-client.ts', "import { PaymentConfirmation } from '@dfx.swiss/wallet';"],
     ['passkey-session.ts', "import type { PaymentConfirmation } from '@dfx.swiss/wallet';"],
     ['passkey-spark.tsx', "import { useSparkWallet } from '@dfx.swiss/react';"],

@@ -44,7 +44,9 @@ const open: OpenPasskey = { token: 'wallet-token', accountId: 'account-1', keys,
 const SPARK_ON = { families: { spark: true }, sparkNetwork: 'regtest' };
 
 function desk(
-  config: { families: { spark?: boolean }; sparkNetwork?: unknown; sparkLocalSsp?: unknown } | undefined,
+  config:
+    | { families: { spark?: boolean }; sparkNetwork?: unknown; sparkLocalSsp?: unknown; sparkLocalOperators?: unknown }
+    | undefined,
 ): JSX.Element {
   return (
     <spark.PasskeySparkScope open={open} config={config}>
@@ -139,6 +141,72 @@ describe('an SSP named by wallet-api', () => {
 
   it('is taken in a loc build on regtest: the session is built', () => {
     const config = { ...SPARK_ON, sparkLocalSsp: { identityPublicKey: SSP } };
+
+    expect(() => client().sparkSession(open, config)).not.toThrow();
+    // Building the session loads and sends nothing; connect() does.
+    expect(mockSdkLoaded).not.toHaveBeenCalled();
+    expect(requests).toEqual([]);
+  });
+});
+
+// The Spark operators of a local Spark network that wallet-api's config names (`sparkLocalOperators`), against the
+// real package, under the same condition as the SSP: a loc build (this test) on regtest. These cases run before the
+// session starts for the first time, so they would see the module load.
+describe('Spark operators named by wallet-api', () => {
+  const operator = (id: number, key: string) => ({
+    id,
+    identifier: `${'0'.repeat(63)}${id + 1}`,
+    identityPublicKey: `02${key.repeat(32)}`,
+  });
+  const NAMED = { threshold: 2, operators: [operator(0, '11'), operator(1, '22'), operator(2, '33')] };
+  type Client = typeof import('../components/home/wallet/wallet-client');
+  const client = () =>
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    (require('../components/home/wallet/wallet-client') as Client).createWalletClient();
+
+  it.each([
+    ['on mainnet', { families: { spark: true }, sparkLocalOperators: NAMED }, 'network-not-allowed'],
+    [
+      'with a threshold above their number',
+      { ...SPARK_ON, sparkLocalOperators: { ...NAMED, threshold: 4 } },
+      'invalid-network',
+    ],
+    ['without an operator', { ...SPARK_ON, sparkLocalOperators: { threshold: 1, operators: [] } }, 'invalid-network'],
+    [
+      'with a key that is none',
+      {
+        ...SPARK_ON,
+        sparkLocalOperators: { threshold: 1, operators: [{ ...operator(0, '11'), identityPublicKey: 'no key' }] },
+      },
+      'invalid-network',
+    ],
+    [
+      'with an operator named twice',
+      { ...SPARK_ON, sparkLocalOperators: { threshold: 1, operators: [operator(0, '11'), operator(0, '11')] } },
+      'invalid-network',
+    ],
+    ['as an empty field', { ...SPARK_ON, sparkLocalOperators: null }, 'invalid-network'],
+    ['as a text', { ...SPARK_ON, sparkLocalOperators: 'operators' }, 'invalid-network'],
+  ])(
+    'are refused %s: Lightning is unavailable, no Breez WebAssembly is loaded and no request is sent',
+    async (_name, config, code) => {
+      expect(() => client().sparkSession(open, config)).toThrow(expect.objectContaining({ code }));
+
+      const view = render(desk(config));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+
+      expect(screen.getByRole('status')).toHaveTextContent('Lightning could not be started for this wallet.');
+      expect(mockSdkLoaded).not.toHaveBeenCalled();
+      expect(requests).toEqual([]);
+      view.unmount();
+      expect(requests).toEqual([]);
+    },
+  );
+
+  it('are taken in a loc build on regtest: the session is built', () => {
+    const config = { ...SPARK_ON, sparkLocalOperators: NAMED };
 
     expect(() => client().sparkSession(open, config)).not.toThrow();
     // Building the session loads and sends nothing; connect() does.

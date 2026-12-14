@@ -35,6 +35,7 @@ import {
   SPARK_RETRYING,
   SPARK_STOP_TEXTS,
   SPARK_UNAVAILABLE,
+  sparkLocalOperatorsKey,
   sparkLocalSspKey,
   sparkOn,
   sparkStatusText,
@@ -99,7 +100,12 @@ function Probe(): JSX.Element {
 
 function scope(
   open: OpenPasskey,
-  config?: { families: { spark?: boolean }; sparkNetwork?: unknown; sparkLocalSsp?: unknown },
+  config?: {
+    families: { spark?: boolean };
+    sparkNetwork?: unknown;
+    sparkLocalSsp?: unknown;
+    sparkLocalOperators?: unknown;
+  },
   currency: WalletCurrency = 'CHF',
 ): JSX.Element {
   return (
@@ -468,6 +474,117 @@ describe('PasskeySparkScope', () => {
         return session;
       });
       render(scope(passkey(), withSsp(SSP)));
+      await settle();
+
+      expect(seen).toEqual({ status: 'unavailable' });
+      expect(screen.getByRole('status')).toHaveTextContent(SPARK_UNAVAILABLE);
+      expect(session.connect).not.toHaveBeenCalled();
+      expect(mockUseSparkWallet).toHaveBeenLastCalledWith(undefined, expect.anything());
+    });
+  });
+
+  // The Spark operators of a local Spark network (`sparkLocalOperators` of wallet-api's config; only a wallet-api run
+  // locally on Spark regtest names them). The scope hands the field on as it is; whether this build may take it is the
+  // package's decision.
+  describe('the Spark operators a local wallet-api names', () => {
+    const operator = (id: number, key: string) => ({
+      id,
+      identifier: `${'0'.repeat(63)}${id + 1}`,
+      identityPublicKey: `02${key.repeat(32)}`,
+    });
+    const NAMED = { threshold: 2, operators: [operator(0, '11'), operator(1, '22')] };
+    const OTHER = { threshold: 2, operators: [operator(0, '11'), operator(1, '33')] };
+    const withOperators = (sparkLocalOperators: unknown) => ({ ...SPARK_ON, sparkLocalOperators });
+
+    it('reads the field as a value to compare: undefined without it, and the same text for an equal answer', () => {
+      expect(sparkLocalOperatorsKey(undefined)).toBeUndefined();
+      expect(sparkLocalOperatorsKey(NAMED)).toBe(sparkLocalOperatorsKey(JSON.parse(JSON.stringify(NAMED))));
+      expect(sparkLocalOperatorsKey(NAMED)).not.toBe(sparkLocalOperatorsKey(OTHER));
+      // Not checked here: a field of any other shape is handed on, and the package refuses it.
+      expect(sparkLocalOperatorsKey(null)).toBe('null');
+      expect(sparkLocalOperatorsKey('no set')).toBe('"no set"');
+    });
+
+    it('builds the session without the field while the config names no operators', async () => {
+      mockSparkSession.mockReturnValue(device());
+      render(scope(passkey(), SPARK_ON));
+      await settle();
+
+      expect(mockSparkSession).toHaveBeenCalledTimes(1);
+      expect(mockSparkSession.mock.calls[0][1]).not.toHaveProperty('sparkLocalOperators');
+    });
+
+    it('hands the named operators on to the session', async () => {
+      const session = device();
+      mockSparkSession.mockReturnValue(session);
+      const open = passkey();
+      render(scope(open, withOperators(NAMED)));
+      await settle();
+
+      expect(mockSparkSession).toHaveBeenCalledTimes(1);
+      expect(mockSparkSession).toHaveBeenCalledWith(open, {
+        families: { spark: true },
+        sparkNetwork: 'regtest',
+        sparkLocalOperators: NAMED,
+      });
+      expect(session.connect).toHaveBeenCalledWith(keys);
+      expect(seen).toMatchObject({ status: 'open' });
+    });
+
+    it('keeps the session for an equal answer of the config and starts a new one for other operators', async () => {
+      const first = device();
+      const second = device();
+      const third = device();
+      mockSparkSession.mockReturnValueOnce(first).mockReturnValueOnce(second).mockReturnValueOnce(third);
+      const open = passkey();
+      const view = render(scope(open, withOperators(NAMED)));
+      await settle();
+
+      // The desk reads the config again: a new object with the same operators is the same session.
+      view.rerender(scope(open, withOperators(JSON.parse(JSON.stringify(NAMED)))));
+      await settle();
+      expect(mockSparkSession).toHaveBeenCalledTimes(1);
+      expect(first.disconnect).not.toHaveBeenCalled();
+
+      view.rerender(scope(open, withOperators(OTHER)));
+      await settle();
+      expect(first.disconnect).toHaveBeenCalledTimes(1);
+      expect(mockSparkSession).toHaveBeenLastCalledWith(open, {
+        families: { spark: true },
+        sparkNetwork: 'regtest',
+        sparkLocalOperators: OTHER,
+      });
+
+      // A config that names none any more: the session of the network's own pin.
+      view.rerender(scope(open, SPARK_ON));
+      await settle();
+      expect(second.disconnect).toHaveBeenCalledTimes(1);
+      expect(mockSparkSession).toHaveBeenLastCalledWith(open, { families: { spark: true }, sparkNetwork: 'regtest' });
+    });
+
+    it('hands a field of another shape on as it is, instead of leaving it out', async () => {
+      mockSparkSession.mockReturnValue(device());
+      const open = passkey();
+      render(scope(open, withOperators(null)));
+      await settle();
+
+      expect(mockSparkSession).toHaveBeenCalledWith(open, {
+        families: { spark: true },
+        sparkNetwork: 'regtest',
+        sparkLocalOperators: null,
+      });
+    });
+
+    it('says that Lightning could not be started when the package refuses the operators, and starts nothing', async () => {
+      const session = device();
+      mockSparkSession.mockImplementation((_open: unknown, config: { sparkLocalOperators?: unknown }) => {
+        // As the package answers named operators in a build that is no loc build on regtest.
+        if (config.sparkLocalOperators !== undefined) {
+          throw Object.assign(new Error('Operators named by the server'), { code: 'network-not-allowed' });
+        }
+        return session;
+      });
+      render(scope(passkey(), withOperators(NAMED)));
       await settle();
 
       expect(seen).toEqual({ status: 'unavailable' });
