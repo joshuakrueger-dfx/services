@@ -512,9 +512,9 @@ changing what a person can see needs the owner's order.
   Staging decided by the owner, because it breaks `stg` equals `prd`.
 - The passkey wallet chooses its environment (relying party and wallet-api environment) in `walletEnvForHost`
   (`src/components/home/wallet/passkey-host.ts`). That is environment wiring, not a feature switch, and no deviation.
-- Spark is described as switched off by configuration (see [Where the logic lives](#where-the-logic-lives)). In this
-  app that is the switch `walletSpark` above, off in `stg.json` and `prd.json`, together with the spark family of
-  wallet-api's config, which is off in every hosted environment.
+- Spark is allowed only behind its switch (see [Wallet client rule](#wallet-client-rule)). In this app that is the
+  switch `walletSpark` above (its value per environment is in `src/config/features/`), together with the spark family
+  of wallet-api's config.
 
 ### Branches and environments
 
@@ -1216,8 +1216,9 @@ For Bitcoin and EVM, balances, prices, fees, input selection, destination checks
 submission belong in that service. The device holds the seed, derives an address from that seed, signs the WebAuthn
 challenge, and signs the unsigned payment. It returns the signed payment.
 
-Spark is merged and switched off by configuration; it is completed rule-conforming, with its network traffic through
-wallet-api and its sync service, not from the device (see the wallet client rule below). wallet-api may store the
+Spark is allowed in the wallet only through wallet-api and its sync service, behind the switch `walletSpark` (owner
+decision of 2026-12-11): its network traffic runs through wallet-api and its sync service, not from the device (see the
+wallet client rule below). wallet-api may store the
 Spark address and return destination checks and prices from its database. LNURL and Lightning-address lookups go
 through wallet-api, which answers from its database; only its sync service contacts the LNURL servers. A pull request
 that moves the seed or the private key off the device is incomplete; the one exception follows.
@@ -1400,10 +1401,11 @@ device, and makes its own backend calls for the device flow. Nothing else: the w
 balances, history, prepared payments) still comes only from wallet-api. The signer hands Trezor Connect every previous
 transaction of a payment (`refTxs`), so it fetches no wallet data to sign.
 
-There is no exception for Spark (owner decision of 2026-12-01). Spark (DFXswiss/packages#275) is merged and switched
-off by configuration. A task of its own makes it rule-conforming, so that its traffic runs through wallet-api and its
-sync service instead of from the device to Spark operators and Breez; only then is it switched on. Until then Spark is
-not allowed in the wallet, and Spark code in the wallet files is not exempt from the check below.
+Spark is allowed in the wallet only through wallet-api and its sync service (owner decision of 2026-12-11; it replaces
+the earlier rule that Spark is not allowed in the wallet). The app imports no Breez package and the wallet reaches no
+other host: the device only signs, every Spark and Lightning request goes to wallet-api (`/v1/wallet/spark/*`), and
+only its sync service talks to the Spark operators and Breez. Spark stays behind the switch `walletSpark`; its
+value per environment is in `src/config/features/`. Spark code in the wallet files is not exempt from the check below.
 
 The full rule, with its reasons, is the architecture rule of DFXswiss/wallet-api,
 [docs/architecture-rule.md](https://github.com/DFXswiss/wallet-api/blob/develop/docs/architecture-rule.md) on its
