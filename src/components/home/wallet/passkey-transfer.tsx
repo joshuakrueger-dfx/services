@@ -1,3 +1,4 @@
+import type { WalletDestination } from '@dfx.swiss/core';
 import type { KeyRing } from '@dfx.swiss/wallet';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
@@ -132,6 +133,23 @@ const PREPARE_FAILED_HINT = 'Nothing was sent. Try again.';
 // Under the Custom field while the payment on the review does not have the rate in the field yet (switch
 // walletCustomFee); it describes the disabled Confirm and send.
 export const CUSTOM_APPLY_HINT = 'Apply the fee rate to update the payment.';
+// The destination check of wallet-api (POST /v1/wallet/destination), where its config has it on: wallet-api says what
+// a scanned, pasted or typed text is and which family pays it. The app reads no prefix and parses no invoice or URI.
+export const DESTINATION_CHECKING = 'Checking the destination…';
+export const DESTINATION_REFUSED = 'This destination cannot be used';
+// wallet-api named a family this wallet cannot pay with (Lightning without its switch, its family or its session).
+export const DESTINATION_UNSUPPORTED = 'This destination cannot be paid from this wallet.';
+export const AMOUNT_FROM_CODE = 'The amount comes from the scanned or pasted code.';
+// The stages of the send page: those of the Bitcoin send, and `lightning` while the page's own view pays a
+// destination of another family that wallet-api named.
+type PanelStage = SendStage | 'lightning';
+// The texts of the camera page while both families can be paid; with Bitcoin alone they name Bitcoin, as before.
+const SCAN_HINT = 'Point the camera at a Bitcoin QR code';
+const SCAN_HINT_ANY = 'Point the camera at a QR code';
+const ENTRY_LABEL = 'Bitcoin address';
+const ENTRY_LABEL_ANY = 'Address or invoice';
+const PASTE_INVALID_ANY = 'Nothing to paste';
+const PASTE_INVALID_HINT_ANY = 'Copy an address or an invoice first, or enter it by hand.';
 
 const ACTION_TILE =
   'grid min-h-[72px] min-w-0 shrink-0 content-start justify-items-center gap-1 rounded-[16px] px-1 pb-2 pt-[14px] text-center text-sm font-semibold leading-[1.25] break-words [hyphens:auto] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
@@ -752,7 +770,7 @@ function enteredDestination(value: string): string | undefined {
 
 // Done renders only with both the submission result and the review it belongs to.
 export function readySendDone(
-  stage: SendStage,
+  stage: PanelStage,
   result: SendResult | undefined,
   review: SendReview | undefined,
 ): { result: SendResult; review: SendReview } | undefined {
@@ -762,7 +780,7 @@ export function readySendDone(
   return { result, review };
 }
 
-function sendStepHeading(stage: SendStage): { heading: 'Send' | 'Check the payment' | null; inset: boolean } {
+function sendStepHeading(stage: PanelStage): { heading: 'Send' | 'Check the payment' | null; inset: boolean } {
   if (stage === 'done') return { heading: null, inset: true };
   if (stage === 'review' || stage === 'submitting' || stage === 'review-error' || stage === 'send-failed') {
     return { heading: 'Check the payment', inset: true };
@@ -834,7 +852,18 @@ export function PasskeySendPanel({
   availableSats,
   dfxUnreachable = false,
   fiat,
+  checkDestination,
+  lightning,
+  lightningResume = false,
 }: {
+  // With wallet-api's destination check on: asks wallet-api what the text is. Absent, the text is taken as the
+  // Bitcoin destination unchanged and no request is made, as before.
+  checkDestination?: (input: string) => Promise<WalletDestination>;
+  // The view that pays a destination of the Spark family (Lightning invoice, Spark address), or continues such a
+  // payment of before (no destination). Absent, a Spark answer is shown as unsupported.
+  lightning?: (destination: WalletDestination | undefined, back: () => void) => ReactNode;
+  // The page opens on a Lightning payment this tab kept, not on the camera.
+  lightningResume?: boolean;
   scrollRef?: RefObject<HTMLDivElement | null>;
   loadFees: () => Promise<SendFees>;
   send: SendPayment;
@@ -893,12 +922,19 @@ export function PasskeySendPanel({
   const customFieldId = useId();
   const [fees, setFees] = useState<SendFees>();
   const [feesFailed, setFeesFailed] = useState(false);
-  const [stage, setStage] = useState<SendStage>(() => {
+  const [stage, setStage] = useState<PanelStage>(() => {
     if (progress?.status === 'submitting') return 'submitting';
     if (progress?.status === 'done') return 'done';
     if (progress?.status === 'failed') return 'send-failed';
-    return 'camera';
+    return lightningResume && lightning ? 'lightning' : 'camera';
   });
+  // What wallet-api answered for the text that is paid over Lightning; undefined for a payment of before.
+  const [handover, setHandover] = useState<WalletDestination>();
+  const [checking, setChecking] = useState(false);
+  const [destinationError, setDestinationError] = useState<string>();
+  // The amount field holds the amount wallet-api read from the code (a BIP-21 amount), until the user changes it.
+  const [amountFromCode, setAmountFromCode] = useState(false);
+  const destinationGenRef = useRef(0);
   const [review, setReview] = useState<SendReview | undefined>(progress?.review);
   const [result, setResult] = useState<SendResult | undefined>(
     progress?.status === 'done' ? progress.result : undefined,
@@ -1039,7 +1075,7 @@ export function PasskeySendPanel({
   useLayoutEffect(() => {
     if (!setSendBack) return undefined;
     const handler =
-      stage === 'amount' || stage === 'preparing'
+      stage === 'amount' || stage === 'preparing' || stage === 'lightning'
         ? () => goToScanRef.current()
         : stage === 'review' || stage === 'submitting' || stage === 'review-error' || stage === 'send-failed'
           ? () => backToAmountRef.current()
@@ -1216,15 +1252,69 @@ export function PasskeySendPanel({
     changeFee({ custom: Number(customEntry) });
   }
 
-  function selectDestination(value: string): void {
+  // The Bitcoin destination, and the amount wallet-api read from the code when it named one.
+  function acceptDestination(value: string, amountSats?: number): void {
     pasteGenRef.current += 1;
     setDestination(value);
+    if (amountSats !== undefined) {
+      setSendMax(false);
+      // wallet-api names whole sats; the field shows them in the unit it is in (switch walletBtcAmount).
+      setAmount(amountText(String(amountSats), unit, separator));
+    }
+    setAmountFromCode(amountSats !== undefined);
     setPasteState(undefined);
     setSendError(undefined);
     stopScan();
     setManualOpen(false);
     setStage('amount');
   }
+
+  // Asks wallet-api what the text is; its answer decides the path. Only the newest text counts.
+  async function resolveDestination(
+    check: (input: string) => Promise<WalletDestination>,
+    value: string,
+  ): Promise<void> {
+    const generation = ++destinationGenRef.current;
+    pasteGenRef.current += 1;
+    setPasteState(undefined);
+    setDestinationError(undefined);
+    stopScan();
+    setManualOpen(false);
+    setChecking(true);
+    let answer: WalletDestination;
+    try {
+      answer = await check(value);
+    } catch (caught) {
+      if (generation !== destinationGenRef.current) return;
+      // wallet-api's sentence for the user, as for a refused payment; the app reads no code.
+      setChecking(false);
+      setDestinationError(paymentErrorText(caught));
+      void onScan();
+      return;
+    }
+    if (generation !== destinationGenRef.current) return;
+    setChecking(false);
+    if (answer.family === 'bitcoin') {
+      acceptDestination(answer.normalized, answer.amountSats);
+    } else if (answer.family === 'spark' && lightning) {
+      setHandover(answer);
+      setStage('lightning');
+    } else {
+      setDestinationError(DESTINATION_UNSUPPORTED);
+      void onScan();
+    }
+  }
+
+  function selectDestination(value: string): void {
+    if (checkDestination) void resolveDestination(checkDestination, value);
+    else acceptDestination(value);
+  }
+
+  useEffect(() => {
+    return () => {
+      destinationGenRef.current += 1;
+    };
+  }, []);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | undefined>(undefined);
@@ -1363,7 +1453,7 @@ export function PasskeySendPanel({
   }
 
   useEffect(() => {
-    if (progress === undefined) void onScan();
+    if (progress === undefined && stage !== 'lightning') void onScan();
   }, []);
 
   function openManual(): void {
@@ -1379,6 +1469,7 @@ export function PasskeySendPanel({
   }
 
   function goToScan(): void {
+    setHandover(undefined);
     sendGenerationRef.current += 1;
     const resolve = decideRef.current;
     decideRef.current = undefined;
@@ -1754,6 +1845,15 @@ export function PasskeySendPanel({
     );
   }
 
+  if (stage === 'lightning') {
+    return (
+      <SendStageFrame scrollRef={scrollRef} className={`${flow} min-h-0 gap-3`} testId="passkey-send-lightning">
+        {/* The stage is only entered with the view (see the initial stage and resolveDestination). */}
+        {(lightning as NonNullable<typeof lightning>)(handover, goToScan)}
+      </SendStageFrame>
+    );
+  }
+
   if (stage === 'amount' || stage === 'preparing') {
     return (
       <SendStageFrame
@@ -1820,6 +1920,7 @@ export function PasskeySendPanel({
                 placeholder="0"
                 onChange={(event) => {
                   setSendMax(false);
+                  setAmountFromCode(false);
                   setAmount(event.target.value);
                 }}
                 className="h-full w-full rounded-[16px] border border-dfxGray-500 bg-white text-center font-bold tabular-nums text-dfxBlue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-dfxBlue-800 disabled:bg-white"
@@ -1832,6 +1933,11 @@ export function PasskeySendPanel({
           {amountFiat !== undefined
             ? fiatLine(amountFiat.value, amountFiat.testValue, 'text-center', 'passkey-amount-fiat')
             : null}
+          {amountFromCode && !sendMax ? (
+            <p className="text-sm leading-[1.43] text-dfxGray-800" data-testid="passkey-send-amount-from-code">
+              {t(AMOUNT_FROM_CODE)}
+            </p>
+          ) : null}
           {availableSats !== undefined && availableSats !== '' ? (
             <p className="text-sm leading-[1.43] text-dfxGray-800">
               {unit === 'btc' && btcText(availableSats, separator) !== undefined
@@ -1915,7 +2021,7 @@ export function PasskeySendPanel({
             )}
           </div>
         ) : (
-          <p className={CAMERA_HINT}>{t('Point the camera at a Bitcoin QR code')}</p>
+          <p className={CAMERA_HINT}>{t(lightning ? SCAN_HINT_ANY : SCAN_HINT)}</p>
         )}
         {!cameraOff ? (
           <div className={CAMERA_FINDER_LAYER}>
@@ -1941,8 +2047,24 @@ export function PasskeySendPanel({
             hint={t('Your wallet is fine. Try again in a moment.')}
           />
         ) : null}
+        {checking ? (
+          <p role="status" className="py-2 text-center text-sm text-dfxBlue-800" data-testid="passkey-send-checking">
+            {t(DESTINATION_CHECKING)}
+          </p>
+        ) : null}
+        {destinationError !== undefined ? (
+          <DangerNotice
+            testId="passkey-send-destination-error"
+            title={t(DESTINATION_REFUSED)}
+            hint={t(destinationError)}
+          />
+        ) : null}
         {pasteState === 'invalid' ? (
-          <DangerNotice testId="passkey-send-paste-invalid" title={t(PASTE_INVALID)} hint={t(PASTE_INVALID_HINT)} />
+          <DangerNotice
+            testId="passkey-send-paste-invalid"
+            title={t(lightning ? PASTE_INVALID_ANY : PASTE_INVALID)}
+            hint={t(lightning ? PASTE_INVALID_HINT_ANY : PASTE_INVALID_HINT)}
+          />
         ) : null}
         {pasteState === 'unavailable' ? (
           <DangerNotice testId="passkey-send-paste-unavailable" title={t(PASTE_UNAVAILABLE)} />
@@ -1952,7 +2074,7 @@ export function PasskeySendPanel({
         <button
           type="button"
           onClick={() => void onPaste()}
-          disabled={sellBusy}
+          disabled={sellBusy || checking}
           className={`${RECEIVE_TILE} passkey-send-tile`}
         >
           <svg
@@ -1973,7 +2095,7 @@ export function PasskeySendPanel({
           ref={enterButtonRef}
           type="button"
           onClick={openManual}
-          disabled={sellBusy}
+          disabled={sellBusy || checking}
           className={`${RECEIVE_TILE} passkey-send-tile`}
         >
           <svg
@@ -2021,18 +2143,18 @@ export function PasskeySendPanel({
           <PasskeySheet title={t('Enter address')} onClose={closeManual} returnFocus={enterButtonRef.current}>
             <div className="grid gap-4">
               <label className="grid gap-2 text-sm font-semibold leading-[1.43] text-dfxBlue-800">
-                {t('Bitcoin address')}
+                {t(lightning ? ENTRY_LABEL_ANY : ENTRY_LABEL)}
                 <input
                   autoFocus
                   value={entry}
-                  aria-label={t('Bitcoin address')}
+                  aria-label={t(lightning ? ENTRY_LABEL_ANY : ENTRY_LABEL)}
                   aria-describedby="passkey-send-address-hint"
                   onChange={(event) => setEntry(event.target.value)}
                   className="h-[52px] w-full rounded-[12px] border border-dfxGray-500 bg-white px-4 text-base font-normal leading-[1.5] text-dfxBlue-800 focus-visible:border-dfxBlue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dfxBlue-800"
                 />
               </label>
               <p id="passkey-send-address-hint" className="text-sm leading-[1.43] text-dfxGray-800">
-                {network ? t(bitcoinAddressHint(network)) : ''}
+                {network && !lightning ? t(bitcoinAddressHint(network)) : ''}
               </p>
               <button
                 type="button"
