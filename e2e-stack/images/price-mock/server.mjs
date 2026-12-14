@@ -93,7 +93,8 @@ http
   .createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://price-mock');
     if (req.method === 'GET' && url.pathname === '/coingecko/api/v3/simple/price') return quote(url, res);
-    if (req.method === 'GET' && url.pathname === '/coingecko/api/v3/coins/bitcoin/market_chart') return history(url, res);
+    if (req.method === 'GET' && url.pathname === '/coingecko/api/v3/coins/bitcoin/market_chart')
+      return history(url, res);
     counts.other += 1;
     json(res, 404, { error: 'not found' });
   })

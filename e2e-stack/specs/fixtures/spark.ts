@@ -457,17 +457,79 @@ export async function sparkPayments(accountId: string): Promise<SparkPaymentRow[
 /** The wallet state the sync service keeps for an account. */
 export async function sparkWalletState(
   accountId: string,
-): Promise<{ status: string; error_code: string | null; balance_sats: string | null; synced_at: Date | null } | undefined> {
+): Promise<
+  { status: string; error_code: string | null; balance_sats: string | null; synced_at: Date | null } | undefined
+> {
   const rows = await walletDb<{
     status: string;
     error_code: string | null;
     balance_sats: string | null;
     synced_at: Date | null;
-  }>(
-    `SELECT status, error_code, balance_sats::text, synced_at FROM spark_wallet_state WHERE wallet_account_id = $1`,
+  }>(`SELECT status, error_code, balance_sats::text, synced_at FROM spark_wallet_state WHERE wallet_account_id = $1`, [
+    accountId,
+  ]);
+  return rows[0];
+}
+
+const SPARK_OPERATOR_PG_URL =
+  process.env.E2E_SPARK_OPERATOR_PG_URL ?? 'postgres://postgres:postgres@spark-postgres:5432/sparkoperator_0';
+
+/**
+ * The leaves the first operator keeps for the Spark identity of an account, by status (`AVAILABLE` are the ones the
+ * wallet can spend), with their values in sats. Read from the operator's own database: the wallet's balance is the
+ * sum of its available leaves, and a claim or a transfer signs once per leaf.
+ */
+export async function sparkLeaves(accountId: string): Promise<{ status: string; count: number; values: number[] }[]> {
+  const [session] = await walletDb<{ identity_public_key: string }>(
+    `SELECT identity_public_key FROM spark_session WHERE wallet_account_id = $1`,
     [accountId],
   );
-  return rows[0];
+  if (!session) return [];
+  const client = new Client({ connectionString: SPARK_OPERATOR_PG_URL, ssl: false });
+  await client.connect();
+  try {
+    const result = await client.query(
+      `SELECT status, count(*)::int AS count, array_agg(value::int ORDER BY value DESC) AS values
+         FROM tree_nodes WHERE owner_identity_pubkey = decode($1, 'hex') GROUP BY status ORDER BY status`,
+      [session.identity_public_key],
+    );
+    return result.rows as { status: string; count: number; values: number[] }[];
+  } finally {
+    await client.end();
+  }
+}
+
+/** The number of leaves the wallet of an account can spend. */
+export async function sparkAvailableLeaves(accountId: string): Promise<number> {
+  return (await sparkLeaves(accountId)).find((entry) => entry.status === 'AVAILABLE')?.count ?? 0;
+}
+
+/**
+ * The sign requests of an account created at or after `since` with the size of what was asked and answered, and
+ * how many leaves the request names (the entries of `leaves` anywhere in its arguments).
+ */
+export async function sparkSignRequestSizes(
+  accountId: string,
+  since = new Date(0),
+): Promise<
+  {
+    job: string;
+    method: string;
+    status: string;
+    refusal_code: string | null;
+    request_bytes: number;
+    answer_bytes: number | null;
+    leaves: number;
+  }[]
+> {
+  return walletDb(
+    `SELECT job, method, status, refusal_code, octet_length(request::text) AS request_bytes,
+            octet_length(answer::text) AS answer_bytes,
+            coalesce((SELECT max(jsonb_array_length(found)) FROM jsonb_path_query(request, 'strict $.**.leaves') AS found
+                       WHERE jsonb_typeof(found) = 'array'), 0)::int AS leaves
+       FROM spark_sign_request WHERE wallet_account_id = $1 AND created_at >= $2 ORDER BY created_at`,
+    [accountId, since],
+  );
 }
 
 /** One read-only query against the Breez SDK's own state of the sync service (wallet-spark-db, SPARK_STORAGE). */

@@ -59,7 +59,8 @@ async function control(station: Station, body?: unknown): Promise<StationState> 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`${station}: ${body === undefined ? 'GET' : 'PUT'} ${url}: ${response.status} ${text}`);
+  if (!response.ok)
+    throw new Error(`${station}: ${body === undefined ? 'GET' : 'PUT'} ${url}: ${response.status} ${text}`);
   return JSON.parse(text) as StationState;
 }
 
@@ -106,14 +107,20 @@ export async function startStation(
 ): Promise<StationState> {
   const state = await control(station, { running: true, ...(options.env ? { env: options.env } : {}) });
   const timeoutMs = options.timeoutMs ?? 120_000;
-  await waitFor(`${station} to listen again`, () => stationListens(station), (listens) => listens, timeoutMs);
+  await waitFor(
+    `${station} to listen again`,
+    () => stationListens(station),
+    (listens) => listens,
+    timeoutMs,
+  );
   if (station === 'wallet-sync') {
     await waitFor(
       'the sync service to answer its health again',
-      () => walletSyncHealth().then(
-        (health) => health.status,
-        () => 'unreachable',
-      ),
+      () =>
+        walletSyncHealth().then(
+          (health) => health.status,
+          () => 'unreachable',
+        ),
       (status) => status === 'ok' || status === 'degraded',
       timeoutMs,
     );

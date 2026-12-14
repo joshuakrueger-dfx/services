@@ -141,7 +141,9 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
       statuses,
       senderSpentSats: oneBefore - (await storedBalance(one.accountId)),
       receiverGotSats: twoGot,
-      receiverPayments: (await sparkPayments(two.accountId)).map((p) => `${p.direction}:${p.method}:${p.status}:${p.amount_sats}`),
+      receiverPayments: (await sparkPayments(two.accountId)).map(
+        (p) => `${p.direction}:${p.method}:${p.status}:${p.amount_sats}`,
+      ),
     });
     expect([0, 3_000]).toContain(twoGot);
     expectOneRowPerRequestId(sends);
@@ -158,7 +160,12 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
     const offerMs = Date.now() - asked;
     const end = await confirmSparkSend(one.page);
     const confirmedAt = Date.now() - end.ms;
-    await waitFor('the transfer at the second wallet', () => storedBalance(two.accountId), (sats) => sats >= twoBefore + 4_000, 180_000);
+    await waitFor(
+      'the transfer at the second wallet',
+      () => storedBalance(two.accountId),
+      (sats) => sats >= twoBefore + 4_000,
+      180_000,
+    );
     const claimedMs = Date.now() - confirmedAt;
     await expectSparkBalance(two.page, twoBefore + 4_000);
     const sends = await newSends(one.accountId, before);

@@ -70,7 +70,14 @@ async function stage<T extends Record<string, unknown>>(
   try {
     const result = await run();
     const rows = await sparkSignRequests(wallet.accountId, since);
-    record({ delayMs, stage: name, ok: true, ms: Date.now() - started, signRequests: countSignRequests(rows), ...result });
+    record({
+      delayMs,
+      stage: name,
+      ok: true,
+      ms: Date.now() - started,
+      signRequests: countSignRequests(rows),
+      ...result,
+    });
     return { ...result, ok: true };
   } catch (error) {
     const rows = await sparkSignRequests(wallet.accountId, since);
@@ -140,7 +147,12 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
             const invoiceMs = Date.now() - asked;
             const paying = Date.now();
             await alicePay(invoice);
-            await waitFor('the claimed balance', () => storedBalance(wallet.accountId), (sats) => sats >= FUND_SATS, wait);
+            await waitFor(
+              'the claimed balance',
+              () => storedBalance(wallet.accountId),
+              (sats) => sats >= FUND_SATS,
+              wait,
+            );
             const claimedMs = Date.now() - paying;
             await expect(wallet.page.getByTestId('passkey-spark-receive-paid')).toBeVisible({ timeout: wait });
             const paidShownMs = Date.now() - paying;
@@ -218,7 +230,9 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
           delayMs,
           stage: 'end',
           balanceSats: await storedBalance(wallet.accountId),
-          sends: (await sparkSends(wallet.accountId)).map((send) => `${send.status}:${send.amount_sat}+${send.fee_sat}`),
+          sends: (await sparkSends(wallet.accountId)).map(
+            (send) => `${send.status}:${send.amount_sat}+${send.fee_sat}`,
+          ),
           answersHeld: wallet.delay?.held.length,
         });
       } finally {
@@ -236,7 +250,11 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
     try {
       const since = new Date(late.registeredAt - 5_000);
       await late.page.waitForTimeout(150_000);
-      const shown = await late.page.getByTestId('passkey-spark-sats').first().isVisible().catch(() => false);
+      const shown = await late.page
+        .getByTestId('passkey-spark-sats')
+        .first()
+        .isVisible()
+        .catch(() => false);
       record({
         delayMs,
         stage: 'session',

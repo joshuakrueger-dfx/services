@@ -136,7 +136,12 @@ test.describe('controls of the Full-Stack test for Lightning', () => {
       );
       await setPriceMockPrices({ chf: 90_000 });
       const reads = (await priceMockState()).counts.quote;
-      await waitFor('two more reads of the price source', priceMockState, (state) => state.counts.quote >= reads + 2, 180_000);
+      await waitFor(
+        'two more reads of the price source',
+        priceMockState,
+        (state) => state.counts.quote >= reads + 2,
+        180_000,
+      );
       const held = await storedQuote('chf');
       // wallet-api takes a price only with a newer source time: the price of the frozen time stays, and its sync
       // time is still refreshed, so by wallet-api's rule (60 seconds since its last read) the quote is not stale.
@@ -147,7 +152,12 @@ test.describe('controls of the Full-Stack test for Lightning', () => {
       await freezePriceMockTime(null);
       const failing = Date.now();
       const stale = await whilePriceSource('error', () =>
-        waitFor('the stored price to be older than 60 seconds', () => storedQuote('chf'), (quote) => (quote?.age_seconds ?? 0) > 60, 180_000),
+        waitFor(
+          'the stored price to be older than 60 seconds',
+          () => storedQuote('chf'),
+          (quote) => (quote?.age_seconds ?? 0) > 60,
+          180_000,
+        ),
       );
       record('price-source', {
         changedPriceStoredAfterMs: storedAfterMs,
@@ -163,7 +173,12 @@ test.describe('controls of the Full-Stack test for Lightning', () => {
       await setPriceMockPrices({});
     }
     // The fixed price is back before the next test reads a fiat value.
-    await waitFor('wallet-api to store the fixed price again', () => storedQuote('chf'), (quote) => quote?.price === fixed, 180_000);
+    await waitFor(
+      'wallet-api to store the fixed price again',
+      () => storedQuote('chf'),
+      (quote) => quote?.price === fixed,
+      180_000,
+    );
   });
 
   test('a second passkey wallet in a second browser context, funded from Alice', async ({ browser }) => {
