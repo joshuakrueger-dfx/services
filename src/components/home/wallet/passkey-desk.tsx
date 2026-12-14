@@ -99,6 +99,7 @@ import {
 import { PasskeyPasswordSheet, passkeyPasswordError } from './passkey-password';
 import PasskeySettingsSheet from './passkey-settings-sheet';
 import { PasskeySparkBalance, PasskeySparkScope, sparkOn, type SparkDestinationCheck } from './passkey-spark';
+import PasskeySparkHistory from './passkey-spark-history';
 import { askSparkOpenSends, PasskeySparkOpenHint, sparkOpenSendsAsked } from './passkey-spark-open';
 import PasskeySparkReceive from './passkey-spark-receive';
 import PasskeySparkSend from './passkey-spark-send';
@@ -1703,6 +1704,8 @@ export default function PasskeyDesk({
           />
         }
       />
+      {/* The Lightning payments wallet-api lists, a section of their own in the History view (switch walletSpark). */}
+      <PasskeySparkHistory />
       {toastView}
       {sheet === 'settings' && (
         <PasskeySettingsSheet

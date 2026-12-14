@@ -126,6 +126,11 @@ jest.mock('../components/home/wallet/passkey-spark', () => ({
   sparkOn: (config?: { families: { spark?: boolean } }) =>
     jest.requireActual('../config/feature-flags').FeatureFlags.walletSpark && config?.families.spark === true,
 }));
+// The list reads the Spark wallet of the scope (passkey-spark-history.test.tsx); here it only is there.
+jest.mock('../components/home/wallet/passkey-spark-history', () => ({
+  __esModule: true,
+  default: () => <div data-testid="spark-history" />,
+}));
 jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
   __esModule: true,
   default: (props: { currency: string }) => <div data-testid="spark-receive" data-currency={props.currency} />,
@@ -603,6 +608,12 @@ describe('PasskeyDesk', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     // The row shows wallet-api's value of the balance in the wallet's display currency.
     expect(balance).toHaveAttribute('data-currency', 'CHF');
+    // The Lightning payments are a section of the History view: inside the scope, after the history list.
+    const lightning = screen.getByTestId('spark-history');
+    expect(
+      screen.getByRole('region', { name: 'History' }).compareDocumentPosition(lightning) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     // The scope stays around the pages, so the session survives a change of page.
     await browse('/wallet/receive');

@@ -1955,6 +1955,10 @@ interface SparkFixture {
   // How a decline of a listed send answers: wallet-api closes it ('closes': the list is empty afterwards) or
   // refuses ('refused', 409 SparkRequestClosed).
   decline?: 'closes' | 'refused';
+  // The Lightning payments wallet-api lists (GET /v1/wallet/spark/payments): three of them ('list'), a full page so
+  // that older ones may follow, whose next page never answers ('more'), a read that never answers ('hold') or fails
+  // ('fails'); absent, wallet-api lists none.
+  payments?: 'list' | 'more' | 'hold' | 'fails';
 }
 
 const SPARK_FAMILIES = { families: { bitcoin: true, evm: false, spark: true }, sparkNetwork: 'regtest' };
@@ -1994,7 +1998,61 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
                 syncedAt: spark.syncedAt ?? null,
               },
             }),
-      payments: () => Promise.resolve({ payments: [] }),
+      payments: (query: { offset?: number; limit?: number } = {}) => {
+        if (spark.payments === undefined) return Promise.resolve({ payments: [] });
+        if (spark.payments === 'hold') return new Promise(() => undefined);
+        if (spark.payments === 'fails') {
+          return Promise.reject(
+            Object.assign(new Error('unavailable'), { statusCode: 503, code: 'ServiceUnavailable' }),
+          );
+        }
+        // As wallet-api answers a payment: every field is always present.
+        const received = {
+          id: '0b7c2d1e-3a4f-4b5c-8d6e-7f8091a2b3c4',
+          direction: 'in',
+          kind: 'lightning',
+          status: 'completed',
+          amountSats: 21000,
+          feeSats: 0,
+          time: '2026-12-01T10:07:30.000Z',
+          invoice,
+          address: null,
+          description: 'Coffee',
+        };
+        const sent = {
+          ...received,
+          id: '1c8d3e2f-4b5a-4c6d-9e7f-8091a2b3c4d5',
+          direction: 'out',
+          status: 'pending',
+          amountSats: 1500,
+          feeSats: 12,
+          time: '2026-12-01T09:00:00.000Z',
+          description: null,
+        };
+        const toSpark = {
+          ...sent,
+          id: '2d9e4f30-5c6b-4d7e-8f80-91a2b3c4d5e6',
+          kind: 'spark',
+          status: 'failed',
+          amountSats: 700,
+          feeSats: 3,
+          time: '2026-11-30T08:00:00.000Z',
+          invoice: null,
+          address,
+        };
+        if (spark.payments === 'list')
+          return Promise.resolve({ payments: query.offset ? [] : [received, sent, toSpark] });
+        // 'more': the first page is full, so older payments may follow; the read of the next page never answers.
+        if (query.offset) return new Promise(() => undefined);
+        return Promise.resolve({
+          payments: Array.from({ length: query.limit ?? 20 }, (_, index) => ({
+            ...received,
+            id: `3e0f5a41-6d7c-4e8f-9a91-${String(index).padStart(12, '0')}`,
+            amountSats: 21000 + index,
+            description: `Coffee ${index + 1}`,
+          })),
+        });
+      },
       sends: () => Promise.resolve({ sends: declined ? [] : (spark.openSends ?? []) }),
       declineSend: (id: string) => {
         if (spark.decline === 'refused') {
@@ -2208,6 +2266,74 @@ test.describe('Passkey Spark states', () => {
       await shot(page, `passkey-spark-home-${name}.png`);
     });
   }
+
+  // The Lightning payments of the History view (passkey-spark-history.tsx): the list wallet-api answers, as it is.
+  async function openSparkHistory(page: Page, fixture: SparkFixture): Promise<Locator> {
+    await openSparkWallet(page, fixture);
+    const history = page.getByTestId('passkey-spark-history');
+    await history.scrollIntoViewIfNeeded();
+    await expect(history.getByRole('heading', { name: 'Lightning payments', exact: true })).toBeVisible();
+    return history;
+  }
+
+  test('says that the Lightning payments are loading', async ({ page }) => {
+    const history = await openSparkHistory(page, { status: 'running', payments: 'hold' });
+    await expect(history.getByTestId('passkey-spark-history-loading')).toHaveText('Loading the Lightning payments…');
+    await shot(page, 'passkey-spark-history-loading.png');
+  });
+
+  test('says that there are no Lightning payments yet', async ({ page }) => {
+    const history = await openSparkHistory(page, SPARK_RUNNING);
+    await expect(history.getByTestId('passkey-spark-history-empty')).toHaveText('No Lightning payments yet.');
+    await shot(page, 'passkey-spark-history-empty.png');
+  });
+
+  test('says that the Lightning payments could not be updated', async ({ page }) => {
+    const history = await openSparkHistory(page, { ...SPARK_RUNNING, payments: 'fails' });
+    await expect(history.getByRole('alert')).toContainText('The Lightning payments could not be updated.');
+    await expect(history.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+    await shot(page, 'passkey-spark-history-failed.png');
+  });
+
+  test('lists the received and sent Lightning payments and opens their detail view', async ({ page }) => {
+    const history = await openSparkHistory(page, { ...SPARK_RUNNING, payments: 'list' });
+    const rows = history.getByTestId('passkey-spark-payment');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText('Received');
+    await expect(rows.nth(0)).toContainText('Coffee');
+    await expect(rows.nth(0)).toContainText('21000 sats');
+    await expect(rows.nth(1)).toContainText('Pending');
+    await expect(rows.nth(2)).toContainText('Failed');
+    await expect(history.getByTestId('passkey-spark-history-more')).toHaveCount(0);
+    await shot(page, 'passkey-spark-history-list.png');
+
+    await rows.nth(0).click();
+    const detail = page.getByTestId('passkey-spark-payment-detail');
+    await expect(detail).toContainText('Completed');
+    await expect(detail.getByRole('button', { name: 'Copy invoice', exact: true })).toBeVisible();
+    await shot(page, 'passkey-spark-history-detail-received.png');
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(detail).toHaveCount(0);
+
+    await rows.nth(2).click();
+    await expect(detail).toContainText('Spark address');
+    await expect(detail.getByRole('button', { name: 'Copy address', exact: true })).toBeVisible();
+    await shot(page, 'passkey-spark-history-detail-sent-spark.png');
+  });
+
+  test('offers older Lightning payments and says that they are loading', async ({ page }) => {
+    const history = await openSparkHistory(page, { ...SPARK_RUNNING, payments: 'more' });
+    await expect(history.getByTestId('passkey-spark-payment')).toHaveCount(20);
+    const more = history.getByTestId('passkey-spark-history-more');
+    await more.scrollIntoViewIfNeeded();
+    await expect(more).toHaveText('Show more');
+    await shot(page, 'passkey-spark-history-more.png');
+
+    await more.click();
+    await expect(more).toHaveText('Loading…');
+    await expect(more).toBeDisabled();
+    await shot(page, 'passkey-spark-history-more-loading.png');
+  });
 
   test('shows the invoice form of the Lightning family', async ({ page }) => {
     const receive = await openSparkReceive(page, SPARK_RUNNING);

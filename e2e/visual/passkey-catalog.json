@@ -2253,6 +2253,54 @@
       "description": "Lightning row after a balance read that failed"
     },
     {
+      "id": "spark-history-loading",
+      "source": "src/components/home/wallet/passkey-spark-history.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-history-loading",
+      "description": "History view, section Lightning payments, before wallet-api answered its list: Loading the Lightning payments…"
+    },
+    {
+      "id": "spark-history-empty",
+      "source": "src/components/home/wallet/passkey-spark-history.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-history-empty",
+      "description": "Section Lightning payments while wallet-api lists none: No Lightning payments yet."
+    },
+    {
+      "id": "spark-history-failed",
+      "source": "src/components/home/wallet/passkey-spark-history.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-history-failed",
+      "description": "Section Lightning payments after a read that failed, with Try again"
+    },
+    {
+      "id": "spark-history-list",
+      "source": "src/components/home/wallet/passkey-spark-history.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-history-list",
+      "description": "Section Lightning payments with a received, a pending sent and a failed payment to a Spark address: direction, counterparty, time, status, amount and fee as wallet-api answers them"
+    },
+    {
+      "id": "spark-history-more",
+      "source": "src/components/home/wallet/passkey-spark-history.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-history-more",
+      "description": "Section Lightning payments with a full page and Show more for older payments"
+    },
+    {
+      "id": "spark-history-more-loading",
+      "source": "src/components/home/wallet/passkey-spark-history.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-history-more-loading",
+      "description": "Section Lightning payments while the next page is read: the button says Loading… and is disabled"
+    },
+    {
+      "id": "spark-history-detail-received",
+      "source": "src/components/home/wallet/passkey-spark-history.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-history-detail-received",
+      "description": "Detail view of a received Lightning payment: status, amount, fee, date, description, the whole invoice and Copy invoice"
+    },
+    {
+      "id": "spark-history-detail-sent-spark",
+      "source": "src/components/home/wallet/passkey-spark-history.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-history-detail-sent-spark",
+      "description": "Detail view of a failed payment to a Spark address: status, amount, fee, date, the whole address and Copy address"
+    },
+    {
       "id": "spark-home-connecting",
       "source": "src/components/home/wallet/passkey-spark.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-connecting",

@@ -456,7 +456,7 @@ switch off, never on: `window.__dfxHandbookPortfolioOff` (`passkey-desk.tsx`) sw
 - `walletSpark` (Spark and Lightning in the passkey wallet: the device session, the Lightning balance and receiving): it
   takes effect only while `GET /v1/wallet/config` of wallet-api has the spark family on as well. When the switch is
   off, or the family is off, the wallet offers no Spark family (no Lightning choice on
-  Receive, no Lightning row on the home), builds no `SparkDeviceSession`, sends no request to `/v1/wallet/spark/*`,
+  Receive, no Lightning row on the home, no section Lightning payments in the History), builds no `SparkDeviceSession`, sends no request to `/v1/wallet/spark/*`,
   leaves the Spark family out of its own address sync and does not load the Breez signer module.
   `src/__tests__/passkey-spark.test.tsx`, `src/__tests__/passkey-spark-switch.test.tsx` (against the real packages, with
   the Breez module and `fetch` recorded), `src/__tests__/wallet-client.test.ts` and `src/__tests__/passkey-desk.test.tsx`

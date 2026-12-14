@@ -346,9 +346,30 @@ Auf **Receive** steht neben Bitcoin die Wahl **Lightning**. Sie bietet **Lightni
 
 Über beiden steht die Zeile **Lightning (Spark)** mit dem Guthaben. Die Wallet liest es alle 15 Sekunden neu: eine
 eingegangene Zahlung zeigt sich dort, sobald wallet-api sie im Guthaben führt; eine Zahlung an die Spark-Adresse
-zeigt sich nur dort. Eine Liste der Lightning-Zahlungen
-gibt es in dieser Wallet noch nicht. Läuft die Sitzung nicht, zeigt die Wahl **Lightning** nur diese Zeile mit dem
-Grund. Das Bezahlen über Lightning steht unter «Zielprüfung und Lightning».
+zeigt sich dort und in der Liste der Lightning-Zahlungen (unten). Läuft die Sitzung nicht, zeigt die Wahl
+**Lightning** nur diese Zeile mit dem Grund. Das Bezahlen über Lightning steht unter «Zielprüfung und Lightning».
+
+### Lightning-Zahlungen im Verlauf
+
+Empfangene und gesendete Lightning-Zahlungen stehen auf der Startseite im Verlauf, unter der Liste von **History**, im
+eigenen Abschnitt **Lightning payments** (Entscheid vom 14.12.2026). Die Liste kommt allein von wallet-api
+(`GET /v1/wallet/spark/payments`, gelesen vom Wallet-Paket: `payments` und `loadMorePayments()`), neueste zuerst; die
+App zeigt jeden Eintrag so, wie wallet-api ihn nennt, leitet nichts ab, sortiert und mischt nichts und hält im Browser
+nichts fest. Deshalb ist es ein eigener Abschnitt: Eine gemeinsame, zeitlich geordnete Liste mit den
+Bitcoin-Einträgen müsste die App selbst zusammenführen, und diese Logik gehört zu wallet-api.
+
+Jeder Eintrag zeigt die Richtung (**Received** oder **Sent**), die Gegenseite (die Beschreibung der Rechnung, sonst
+die gekürzte Rechnung oder Spark-Adresse), die Zeit, den Status (**Pending**, **Completed** oder **Failed**), den
+Betrag und die Gebühr in Sats. Ein Eintrag öffnet seine Detailansicht **Lightning payment** mit Status, Betrag,
+Gebühr, Datum, Art (Lightning oder Spark), Beschreibung und der ganzen Rechnung oder Spark-Adresse, die **Copy
+invoice** bzw. **Copy address** kopiert; was wallet-api nicht nennt, fehlt. Die Ansicht zeigt den Eintrag der Liste,
+wie er gerade ist: Aus **Pending** wird **Completed**, sobald wallet-api das meldet.
+
+Vor der ersten Antwort steht **Loading the Lightning payments…**, ohne Zahlungen **No Lightning payments yet.** Schlägt
+das Lesen fehl, steht **The Lightning payments could not be updated.** mit **Try again** über den zuletzt gelesenen
+Einträgen. Kann wallet-api ältere Zahlungen haben, lädt **Show more** die nächste Seite (**Loading…**, solange sie
+lädt). Läuft die Spark-Sitzung nicht und wurde noch nichts gelesen, fehlt der Abschnitt; die Zeile **Lightning
+(Spark)** nennt dann den Grund. Die Bilder heissen `passkey-spark-history-*`.
 
 Die Bilder dieser Zustände (`passkey-spark-home-*`, `passkey-spark-receive-*` unter «Passkey-Wallet: alle Zustände»)
 entstehen mit einer festen Spark-Sitzung des Handbuchs, nicht mit einer Sitzung des Geräts.
