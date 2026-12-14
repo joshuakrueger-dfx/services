@@ -16,7 +16,9 @@ import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import type { PasskeySpark } from '../components/home/wallet/passkey-spark';
 import {
+  askSparkOpenSends,
   PasskeySparkOpenHint,
+  sparkOpenSendsAsked,
   SPARK_OPEN_HINT,
   sparkSendCanBeTakenUp,
 } from '../components/home/wallet/passkey-spark-open';
@@ -67,6 +69,20 @@ describe('PasskeySparkOpenHint', () => {
     mockUsePasskeySpark.mockReturnValue(spark([]));
     view.rerender(<PasskeySparkOpenHint onShow={onShow} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('the list asked for from the wallet home', () => {
+  it('is remembered by the running page only, until it is taken back', () => {
+    expect(sparkOpenSendsAsked()).toBe(false);
+    askSparkOpenSends(true);
+    expect(sparkOpenSendsAsked()).toBe(true);
+    // Reading it does not use it up: the send page may render more than once before its Lightning view is there.
+    expect(sparkOpenSendsAsked()).toBe(true);
+    askSparkOpenSends(false);
+    expect(sparkOpenSendsAsked()).toBe(false);
+    expect(Object.keys(window.sessionStorage)).toEqual([]);
+    expect(Object.keys(window.localStorage)).toEqual([]);
   });
 });
 

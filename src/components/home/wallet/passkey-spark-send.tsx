@@ -1,4 +1,4 @@
-import type { SparkWalletSendRequest, WalletDestination } from '@dfx.swiss/core';
+import type { WalletDestination } from '@dfx.swiss/core';
 import { useWalletApi } from '@dfx.swiss/react';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
 import { useEffect, useState, type JSX } from 'react';
@@ -11,11 +11,11 @@ import { sparkStatusText, usePasskeySpark } from './passkey-spark';
 import { PasskeySparkOpenSends, sparkSendCanBeTakenUp } from './passkey-spark-open';
 import { FIELD, LABEL, PILL_OFF, PILL_ON, PRIMARY, QUIET } from './passkey-spark-receive';
 import { PASSKEY_DECLINED } from './passkey-submit';
-import { DangerNotice, DESTINATION_UNSUPPORTED } from './passkey-transfer';
+import { AMOUNT_FROM_CODE, DangerNotice, DESTINATION_UNSUPPORTED } from './passkey-transfer';
 
 // Paying over Lightning and Spark. wallet-api said what the scanned, pasted or typed text is (POST
-// /v1/wallet/destination); this screen collects the amount where the destination names none, hands the payment to
-// the Spark session of the package (`send` of useSparkWallet) and shows its stages: the prepared amount, fee and
+// /v1/wallet/destination); this screen collects the amount where the answer names none, lets the Spark wallet of
+// the package pay that answer (`sendDestination` of useSparkWallet) and shows its stages: the prepared amount, fee and
 // total the user confirms, then the signature and the final status. It decodes no invoice, converts no amount and
 // decides nothing about a payment: an amount in fiat goes to wallet-api as typed (`amountFiat`), which converts it,
 // and only `mayPayAgain` of the package's result allows a new payment. Without a destination the view shows the
@@ -40,26 +40,35 @@ const NOT_PAID: Record<string, string> = {
 type Unit = 'sats' | 'fiat';
 
 export interface SparkSendEntry {
-  // The invoice names its amount: none is entered.
+  // The destination answer names the amount (of the invoice, or of the code): none is entered.
   fixed: boolean;
   unit: Unit;
   amount: string;
   currency: WalletCurrency;
 }
 
-// The payment request of what the user entered, or undefined while the amount is missing. Sats are whole numbers as
-// on the Bitcoin send; a fiat amount goes to wallet-api as typed; an invoice with its own amount takes none. The
-// request names no upper bound: the user confirms the prepared amount, fee and total, and the package signs only
-// exactly the package it showed. Whether an amount can be paid is not decided here.
-export function sparkSendRequest(destination: string, entry: SparkSendEntry): SparkWalletSendRequest | undefined {
-  if (entry.fixed) return { destination };
+// What `sendDestination` of the Spark wallet takes as the amount the user entered.
+export type SparkSendEntered = NonNullable<Parameters<SparkWalletInterface['sendDestination']>[0]>;
+
+// What the user entered, as the package takes it, or undefined while the amount is missing. Sats are whole numbers as
+// on the Bitcoin send; a fiat amount goes to wallet-api as typed; a destination answer with an amount takes none.
+// The payment request itself is the package's (`sendDestination` builds it from wallet-api's destination answer):
+// which amount is paid, the invoice's, the code's or the entered one, is not decided here, and neither is whether
+// an amount can be paid.
+export function sparkSendEntered(entry: SparkSendEntry): SparkSendEntered | undefined {
+  if (entry.fixed) return {};
   if (entry.unit === 'fiat') {
     const amount = entry.amount.trim();
-    return amount === '' ? undefined : { destination, amountFiat: { amount, currency: fiatKey(entry.currency) } };
+    return amount === '' ? undefined : { amountFiat: { amount, currency: fiatKey(entry.currency) } };
   }
   const amount = parseSats(entry.amount);
-  return amount === undefined ? undefined : { destination, amountSats: Number(amount) };
+  return amount === undefined ? undefined : { amountSats: Number(amount) };
 }
+
+// Where wallet-api read the amount of its destination answer (`amountSource`): `uri` is the amount of the scanned or
+// pasted code around an invoice or address that names none.
+const AMOUNT_OF_CODE = 'uri';
+export const SPARK_AMOUNT_OTHER = 'The code names another amount ({{amount}} sats). The amount of the invoice is paid.';
 
 // What the confirm step must show before the payment can be confirmed: the amount, the fee and the total of the
 // prepared send, each a number of sats. The package's contract is that the screen shows all three.
@@ -171,12 +180,10 @@ function SparkSendFlow({
     // No destination to pay: the unfinished payments of the account, as wallet-api lists them.
     if (!destination) return <PasskeySparkOpenSends wallet={wallet} onBack={leave} />;
     const usedUnit: Unit = fiatOffered ? unit : 'sats';
-    const request = sparkSendRequest(destination.normalized, {
-      fixed,
-      unit: usedUnit,
-      amount,
-      currency,
-    });
+    const entered = sparkSendEntered({ fixed, unit: usedUnit, amount, currency });
+    // `sendDestination` pays the destination the Spark wallet checked last: the payment is offered only while that
+    // is the answer this page shows.
+    const checked = wallet.destination.status === 'ready' && wallet.destination.destination === destination;
     const facts: [string, string][] = [[t('To'), shortMiddle(destination.normalized, 14, 10)]];
     if (KIND_LABELS[destination.kind]) facts.unshift([t('Payment'), t(KIND_LABELS[destination.kind])]);
     if (fixed) facts.push([t('Amount'), `${destination.amountSats} ${t('sats')}`]);
@@ -184,6 +191,22 @@ function SparkSendFlow({
     return (
       <div className="grid gap-3" data-testid="passkey-spark-send-entry">
         <Rows rows={facts} />
+        {fixed && destination.amountSource === AMOUNT_OF_CODE ? (
+          // The invoice or address names no amount; the one shown is the code's, and it is what will be paid.
+          <p className="text-sm leading-[1.43] text-dfxGray-800" data-testid="passkey-spark-send-amount-from-code">
+            {t(AMOUNT_FROM_CODE)}
+          </p>
+        ) : null}
+        {destination.uriAmountSats !== undefined ? (
+          // The code around the invoice names another amount than the invoice: only a note, the invoice's is paid.
+          <p
+            role="note"
+            className="rounded-[16px] bg-[#fcf6e1] p-3 text-sm text-dfxBlue-800"
+            data-testid="passkey-spark-send-amount-other"
+          >
+            {t(SPARK_AMOUNT_OTHER, { amount: destination.uriAmountSats })}
+          </p>
+        ) : null}
         {fixed ? null : (
           <>
             {fiatOffered ? (
@@ -222,8 +245,8 @@ function SparkSendFlow({
         <button
           type="button"
           className={PRIMARY}
-          disabled={request === undefined}
-          onClick={() => void wallet.send(request as SparkWalletSendRequest)}
+          disabled={entered === undefined || !checked}
+          onClick={() => void wallet.sendDestination(entered)}
         >
           {t('Continue')}
         </button>
