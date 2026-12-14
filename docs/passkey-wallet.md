@@ -829,6 +829,17 @@ Browsers, danach die Signatur.
   danach **Sending…** Gibt die Abfrage nichts her, ist nichts signiert, und das Paket schliesst die Zahlung bei
   wallet-api; die Seite zeigt **The passkey was not confirmed** mit **The passkey was not confirmed. Nothing was
   sent.**, und **Try again** beginnt dieselbe Zahlung mit derselben Anfragekennung neu.
+- **Verkauf auf das Bankkonto:** Ein Verkauf (**To bank**) bezahlt ohne die Prüfseite der Wallet, und zwischen dem
+  Klick auf **Complete transaction in your wallet** und der Signatur liegen mehrere Anfragen. Manche Browser zeigen
+  eine Passkey-Abfrage nur kurz nach einem Klick. Ist die Einstellung an, hält die Zahlung deshalb nach der
+  Gebührenprüfung an und zeigt das Fenster **Check the payment** mit dem Betrag in Sats, **To** (der
+  Einzahlungsadresse) und **Network fee**, so wie die vorbereitete Zahlung sie nennt. Erst der Klick auf **Confirm
+  and send** führt zur Passkey-Abfrage des Browsers; zwischen diesem Klick und der Abfrage liegt nur die Anfrage der
+  Challenge. **Back**, das Schliessen des Fensters oder eine Passkey-Abfrage ohne Ergebnis senden nichts: Das Paket
+  gibt die vorbereitete Zahlung wieder frei, und der Verkaufsbildschirm bleibt auf dem Formular, wie nach einer in
+  einer anderen Wallet abgelehnten Anfrage. Ob die Einstellung an ist, liest das Paket für jede Zahlung selbst; die
+  App fragt dafür nichts zusätzlich ab. Ist die Einstellung aus, oder ist die Funktion aus, läuft der Verkauf wie
+  bisher: ohne dieses Fenster und ohne weitere Anfrage.
 
 Unter **Help** lädt **Reload data** Guthaben und Verlauf neu. Mit **Check passkey status** siehst du, wie viele
 Passkeys zum Konto gehören. Über **Use another passkey** kommst du zurück zur Passkey-Anmeldung.

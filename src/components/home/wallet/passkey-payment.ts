@@ -7,9 +7,11 @@ import {
   type PasskeyBitcoinBlockchain,
 } from './passkey-bitcoin';
 import { holdWalletLock } from './passkey-guard';
+import { PASSKEY_NOT_CONFIRMED } from './passkey-payment-prompt';
+import { confirmSellPayment } from './passkey-sell-confirm';
 import { checkPaymentFee } from './passkey-send-review';
 import { getDeskSend, getOpenPasskey, reserveSellPayment, settleSellPayment } from './passkey-session';
-import { submitFailureCode } from './passkey-submit';
+import { PASSKEY_DECLINED, submitFailureCode } from './passkey-submit';
 import type { SendFees, SendInput } from './passkey-transfer';
 import {
   createWalletClient,
@@ -23,6 +25,11 @@ export const PASSKEY_LOCKED = 'Open your passkey wallet first.';
 // its 409 PaymentUnresolved: the same situation, in the same words.
 export const PASSKEY_PAYMENT_IN_FLIGHT =
   'Another payment from your account is still being sent. Please wait until it is sent or has failed.';
+// A sell payment that was shown for its confirming click ("passkey before every payment") and not confirmed. The sell
+// screen treats it like a request the user rejected in the wallet: it stays on the form (see tx-helper.hook.ts).
+export const PASSKEY_SELL_NOT_CONFIRMED = 'sell-not-confirmed';
+// BitcoinSend.send() after confirm() answered no (its WalletError code).
+const SEND_CANCELLED = 'send-cancelled';
 // Submits the kept signed transaction of a failed payment again under its prepareId, as BitcoinSend documents
 // for both codes; it never prepares a new payment. A new BitcoinSend does not know that an earlier attempt had an
 // unknown outcome, so that is passed on (`outcomeUnknown`), as the contract asks when another instance resumes.
@@ -68,9 +75,21 @@ export async function sendPasskeyPayment(
   const fees = await loadFees(bitcoinBlockchain(session.bitcoinNetwork));
   const input: SendInput = { destination: depositAddress, amount: satsFromBtc(amountBtc), feeRate: 'normal' };
   let held = false;
+  // The account's "passkey before every payment", as the package read it for this payment directly before it asks
+  // confirm(). It stays false while the session has no PaymentConfirmation (feature off): then nothing is read.
+  let passkeyRequired = false;
+  let shown = false;
   const slot: { operation?: Promise<{ txid: string; alreadySubmitted?: boolean }> } = {};
-  const operation = passkeySend(input, async (prepared, changeAddress) => {
-    checkPaymentFee(prepared, { ...input, changeAddress }, fees);
+  const confirm: PasskeySendConfirm = async (prepared, changeAddress) => {
+    const review = checkPaymentFee(prepared, { ...input, changeAddress }, fees);
+    // The setting is on: the package asks the passkey next, and some browsers show that prompt only shortly after a
+    // click. The click on the sell screen is several requests old by now, so the checked payment is shown and a new
+    // click answers (see passkey-sell-confirm.ts). With the setting off, or the feature off, nothing is shown and the
+    // payment goes on as before.
+    if (passkeyRequired) {
+      shown = true;
+      if (!(await confirmSellPayment(review))) return false;
+    }
     // Let sendPasskeyPayment store the promise before the confirmation reserves it. No signing or
     // submission follows when another payment or a revoke took the slot in the meantime.
     await Promise.resolve();
@@ -78,11 +97,22 @@ export async function sendPasskeyPayment(
     if (!reserveSellPayment(session, reserved)) throw new Error(PASSKEY_PAYMENT_IN_FLIGHT);
     held = true;
     return true;
+  };
+  const operation = passkeySend(input, confirm, (required) => {
+    passkeyRequired = required;
   });
   slot.operation = operation;
   try {
     const result = await operation;
     return result.txid;
+  } catch (error) {
+    // The shown payment was not confirmed: the user went back (the package's `send-cancelled`) or the passkey prompt
+    // gave no assertion (`passkey-declined`). Nothing was signed and the package released the prepared payment.
+    const code = (error as { code?: unknown } | null)?.code;
+    if (shown && (code === SEND_CANCELLED || code === PASSKEY_DECLINED)) {
+      throw Object.assign(new Error(PASSKEY_NOT_CONFIRMED), { code: PASSKEY_SELL_NOT_CONFIRMED, cause: error });
+    }
+    throw error;
   } finally {
     if (held) settleSellPayment(session, operation);
   }
@@ -110,11 +140,12 @@ export function sendAmount(amount: string): bigint | 'max' {
 export async function passkeySend(
   input: Pick<SendInput, 'destination' | 'amount' | 'feeRate'>,
   confirm: PasskeySendConfirm,
+  onPasskeyRequired?: (required: boolean) => void,
 ): Promise<{ txid: string; alreadySubmitted?: boolean }> {
   const session = getOpenPasskey();
   if (!session?.keys) throw new Error(PASSKEY_LOCKED);
   const keys = session.keys;
-  const sender = createWalletClient().bitcoinSend(session, keys);
+  const sender = createWalletClient().bitcoinSend(session, keys, onPasskeyRequired);
   const answer = await sender.receiveAccount();
   const receiveIndex = answeredReceiveIndex(keys, answer) ?? session.receiveIndex;
   if (receiveIndex === undefined) throw new Error(RECEIVE_PENDING);

@@ -5,6 +5,7 @@ import { DFX_SESSION_MISMATCH, dfxLoginAddress } from '../components/home/wallet
 import {
   PASSKEY_LOCKED,
   PASSKEY_PAYMENT_IN_FLIGHT,
+  PASSKEY_SELL_NOT_CONFIRMED,
   passkeyResubmit,
   sendPasskeyPayment,
 } from '../components/home/wallet/passkey-payment';
@@ -18,6 +19,7 @@ import { useAppHandlingContext } from '../contexts/app-handling.context';
 import { AssetBalance, useBalanceContext } from '../contexts/balance.context';
 import { WalletType, useWalletContext } from '../contexts/wallet.context';
 import { TranslatedError } from '../util/translated-error';
+import { UserRejectedError } from '../util/user-rejection';
 import { useBlockchainBalance } from './blockchain-balance.hook';
 import { Eip7702AuthorizationData, useMetaMask } from './wallets/metamask.hook';
 import { usePhantom } from './wallets/phantom.hook';
@@ -189,7 +191,17 @@ export function useTxHelper(): TxHelperInterface {
         if (!session?.address || session.address !== dfxLoginAddress(keys)) throw new Error(DFX_SESSION_MISMATCH);
         // wallet-api prepares and submits; the device signs only after the fee check against
         // wallet-api's current rates (see passkey-payment.ts).
-        return sendPasskeyPayment(tx.depositAddress, tx.amount, (blockchain) => walletApi.getBitcoinFees(blockchain));
+        try {
+          return await sendPasskeyPayment(tx.depositAddress, tx.amount, (blockchain) =>
+            walletApi.getBitcoinFees(blockchain),
+          );
+        } catch (error) {
+          // With the account's "passkey before every payment" the wallet shows the payment for a confirming click.
+          // Going back there, or a passkey prompt without an assertion, is the user's no like a rejection in any
+          // other wallet: nothing was sent, and the sell screen keeps the form.
+          if ((error as { code?: unknown } | null)?.code === PASSKEY_SELL_NOT_CONFIRMED) throw new UserRejectedError();
+          throw error;
+        }
       }
 
       default:

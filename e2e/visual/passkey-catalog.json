@@ -2001,6 +2001,12 @@
       "description": "Bitcoin payment whose passkey was asked only at submit and not confirmed: the signed payment is kept, Try again submits it again"
     },
     {
+      "id": "sell-passkey-confirm",
+      "source": "src/components/home/wallet/passkey-sell-confirm-sheet.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-sell-passkey-confirm",
+      "description": "Sell to the bank account with Passkey before every payment on: Check the payment with amount, deposit address and network fee, Confirm and send and Back"
+    },
+    {
       "id": "lightning-passkey-prompt",
       "source": "src/components/home/wallet/passkey-spark-send.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-passkey-prompt",

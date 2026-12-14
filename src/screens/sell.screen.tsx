@@ -47,6 +47,7 @@ import { useWindowContext } from 'src/contexts/window.context';
 import { useLayoutOptions } from 'src/hooks/layout-config.hook';
 import { AlreadyVerifiedLink } from '../components/already-verified-link';
 import { ExchangeRate, UnavailableFeeDisclosure } from '../components/exchange-rate';
+import PasskeySellConfirmSheet from '../components/home/wallet/passkey-sell-confirm-sheet';
 import { SellCompletion } from '../components/payment/sell-completion';
 import { QuoteErrorHint } from '../components/quote-error-hint';
 import { QuoteRequestError, SESSION_EXPIRED_ERROR } from '../components/quote-request-error';
@@ -806,6 +807,8 @@ export default function SellScreen({ wallet }: { wallet?: WalletTradeMode }): JS
 
   return (
     <>
+      {/* The confirming click of a passkey wallet payment while "passkey before every payment" is on; nothing otherwise. */}
+      <PasskeySellConfirmSheet />
       {showsSwitchScreen ? (
         <AddressSwitch onClose={(r) => (r ? onAddressSwitch() : setShowsSwitchScreen(false))} />
       ) : isTxDone && confirmedPaymentInfo ? (

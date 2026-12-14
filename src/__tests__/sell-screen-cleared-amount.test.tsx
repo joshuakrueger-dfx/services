@@ -359,6 +359,10 @@ jest.mock('../components/payment/sell-completion', () => {
     ),
   };
 });
+jest.mock('../components/home/wallet/passkey-sell-confirm-sheet', () => ({
+  __esModule: true,
+  default: () => <div data-testid="passkey-sell-confirm-sheet" />,
+}));
 jest.mock('../components/private-asset-hint', () => ({
   PrivateAssetHint: () => <div data-testid="private-asset-hint" />,
 }));
@@ -1109,6 +1113,12 @@ describe('SellScreen', () => {
     });
     expect(mockHandOff).not.toHaveBeenCalled();
     expect(mockUpdateAccount).not.toHaveBeenCalled();
+  });
+
+  it('renders the sheet for the confirming click of a passkey wallet payment beside the form', async () => {
+    render(<SellScreen />);
+    await flushQuote();
+    expect(screen.getByTestId('passkey-sell-confirm-sheet')).toBeInTheDocument();
   });
 
   it('completes after a successful wallet send', async () => {
@@ -2042,6 +2052,31 @@ describe('SellScreen', () => {
       });
       expect(onDone).toHaveBeenCalledTimes(1);
       expect(mockCloseServices).not.toHaveBeenCalled();
+    });
+
+    // Owner decision Q4 on the wallet's own page: the sheet of the confirming click is part of the page, and a payment
+    // that was shown and not confirmed (tx-helper answers a user rejection) keeps the form, with nothing sent or kept.
+    it('renders the sheet for the confirming click of a payment with "passkey before every payment"', async () => {
+      renderWallet();
+      await flushQuote();
+      expect(screen.getByTestId('passkey-sell-confirm-sheet')).toBeInTheDocument();
+    });
+
+    it('keeps the form when the shown payment was not confirmed: no error, no kept payment, no completion', async () => {
+      mockCanSendTransaction.mockReturnValue(true);
+      mockSendTransaction.mockRejectedValue({ code: 4001 });
+      renderWallet();
+      await flushQuote();
+      await act(async () => {
+        screen.getByRole('button', { name: 'Complete transaction in your wallet' }).click();
+        await Promise.resolve();
+      });
+      expect(mockSendTransaction).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('error-hint')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sell-completion')).not.toBeInTheDocument();
+      expect(screen.getByTestId('wallet-sell-info')).toBeInTheDocument();
+      expect(screen.getByTestId('passkey-sell-confirm-sheet')).toBeInTheDocument();
+      expect(onDone).not.toHaveBeenCalled();
     });
 
     it('never ends in a manual transfer when the wallet cannot pay', async () => {
