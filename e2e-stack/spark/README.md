@@ -220,42 +220,37 @@ Amounts, fees (42, 30, 29, 22 sats), balances and fiat values are the same as ab
 The project took 2.2 and 2.0 minutes; the one-shot run 14 min 58 s (4 min 37 s from the chain's start to a stack that
 serves wallets, 147 s of it waiting for the Spark network); `up.sh` of run 4 took 9 min 52 s (3 min 35 s, 107 s).
 
-The off position on that state is the same as below, measured again: the strictly default `frontend` build fails
-with the same import error (the merged `package.json` still pins `@dfx.swiss/core` 1.0.0-beta.6); with
-`E2E_PACKAGE_OVERRIDES=1` the stack has 24 containers and none of the Spark network (`up.sh` 1 min 45 s with every
-image cached), the unchanged `specs/passkey-wallet*.spec.ts` gave 30 passed and 6 failed in 16.6 minutes (the same 6
-of `passkey-wallets.spec.ts`), the five Spark tables hold 0 rows after 27 registered passkeys, the traces of the two
-traced cases show no Spark route, and `GET /v1/wallet/spark/state` answers 403.
-
 ## The off position
 
 The off position is the harness without `E2E_SPARK=1`: wallet-api built from the checkout as it is (Spark off in
 `loc`), no Spark service, the existing specs unchanged.
 
-**The strictly default run cannot be built on `890063eb`.** The app at that commit imports from packages that are
-not published: with the committed `package.json` (`@dfx.swiss/core` 1.0.0-beta.6) the `frontend` image fails with
-`Attempted import error: 'sparkSendResume' is not exported from '@dfx.swiss/core' (imported as 'sparkSendResume')`.
-That is the state of the app branch, not of the harness. Until the package chain is published and pinned, the off
-position needs the tarballs too: `E2E_PACKAGE_OVERRIDES=1` joins `compose.package-overrides.yml` and nothing else.
+The app of this branch does not build against the published packages (its `package.json` keeps the published pins),
+so every run, with or without the Spark network, builds it with the package tarballs `scripts/up.sh` makes from
+`E2E_PACKAGES_REPO` (`../package-overrides/README.md`). Nothing else differs from the default harness.
 
-Measured that way (same VM and commits, wallet-api the integration without the `loc` patch):
+Measured on the rebuilt chain, 2026-12-14, one work VM (8 CPU, 16 GiB, arm64): the app on DFXswiss develop `8f08419c`
+with the chain, the packages as the chain head `52d1c180` merged locally with the commit of the published pins
+(`3c09312`), wallet-api DFXswiss develop `34f415f` unpatched, front-api `faf0e59`, the DFX API `25c096fb`:
 
-- `up.sh`: 24 containers, none of the Spark network; 1 min 25 s from the chain's start to a healthy stack (3 min
-  17 s with the Spark network); 6 min 16 s in all with the app images rebuilt.
-- `specs/passkey-wallet*.spec.ts`, unchanged, in the `chromium` project: 36 tests in 16.9 minutes, 30 passed and 6
-  failed. Passed: `passkey-wallet.spec.ts` 20 of 20 (among them "wallet-api runs in the stack and offers Bitcoin
-  only", which reads `families: { bitcoin: true, spark: false, evm: false }`), `passkey-wallet-hosted.spec.ts` 6 of
-  6, and the 4 setup cases. Failed: all 6 of `passkey-wallets.spec.ts`, each at the list "Wallets" that never
-  appears. wallet-api answers `walletManagement: false` in `loc`, in this integration and on DFXswiss develop
-  (`91b6f28`) alike; whether the cause is that switch or the newer package tarballs was not analysed, and no Spark
-  service or request is involved. The project `spark` does not exist in this run, and `chromium` ignores the
-  Lightning spec.
-- No request below `/v1/wallet/spark`: after the 30 passed cases (25 registered passkeys) wallet-api's tables
-  `spark_session`, `spark_identity_challenge`, `spark_sign_request`, `spark_receive_request` and `spark_send_request`
-  hold 0 rows; the Playwright network traces of the registration case and of the unlocked-desk case (`--trace=on`)
-  show `/v1/wallet/config`, `portfolio`, `bitcoin`, `addresses`, `register`, `authenticate`, `prices`, `assets` and
-  `seed`, and no Spark route; a direct `GET /v1/wallet/spark/state` answers 403. wallet-api, front-api and
-  wallet-link keep no request log, so the traces cover those two cases and the tables cover all of them.
+- `specs/passkey-wallet*.spec.ts` in the `chromium` project: 49 cases and the 4 setup cases; 40 cases passed, 9 failed.
+  Passed: `passkey-wallets.spec.ts` 7 of 7, `passkey-wallet-hosted.spec.ts` 6 of 6, `passkey-wallet-block.spec.ts` 4 of
+  4, `passkey-wallet-lock.spec.ts` 3 of 3, `passkey-wallet.spec.ts` 20 of 29.
+- The 9 failed cases of `passkey-wallet.spec.ts` fail the same way without the chain: a control run of that spec on
+  DFXswiss develop `8f08419c` with the published packages and the same other commits gave 20 passed and the same 9
+  failed, with the same errors (the payment to the receive address, the resubmitted payment, the four invitation
+  cases and the three cases of the wallet's own buy and sell pages). They are a state of develop at these commits, not
+  of this chain or of the switch position.
+- The 6 cases of `passkey-wallets.spec.ts` that failed on the chain before its rebuild (at the list "Wallets") pass.
+  Their cause was the base of that chain, not Spark and not the package tarballs: there the spec ran on the loc
+  build against wallet-api's `loc` environment, which keeps `walletManagement` off
+  (`src/config/environments/loc.ts`). DFXswiss/app#1891 moved the spec to the DEV build and wallet-api's `dev`
+  environment, where the feature is on; the rebuilt chain contains that change. A control run of the spec on
+  DFXswiss develop gave 7 of 7.
+- The project `spark` does not exist in this run, and `chromium` ignores the Lightning spec. That no Spark request is
+  sent and no Spark row is written with Spark off was measured on the chain before its rebuild (0 rows in the five
+  Spark tables after 27 registered passkeys, no Spark route in the two traced cases, `GET /v1/wallet/spark/state`
+  answers 403) and was not measured again.
 
 ## What is real, what is not
 
