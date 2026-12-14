@@ -18,7 +18,7 @@
 
 import { expect, test } from './fixtures';
 import {
-  aliceBalance,
+  aliceNetSats,
   aliceInvoice,
   alicePay,
   confirmSparkSend,
@@ -86,7 +86,7 @@ test.describe('leaves of a wallet on the local Spark network', () => {
 
       // One send over nearly everything: it cannot be paid without most of the leaves.
       const amount = balance - 2_000;
-      const aliceBefore = await aliceBalance();
+      const aliceBefore = await aliceNetSats();
       const since = new Date();
       let offer: Awaited<ReturnType<typeof prepareSparkSend>> | undefined;
       let end: Awaited<ReturnType<typeof confirmSparkSend>> | undefined;
@@ -99,7 +99,7 @@ test.describe('leaves of a wallet on the local Spark network', () => {
       }
       const shown = flat(await wallet.page.locator('body').innerText()).slice(0, 400);
       await wallet.page.waitForTimeout(20_000);
-      const aliceGot = (await aliceBalance()) - aliceBefore;
+      const aliceGot = (await aliceNetSats()) - aliceBefore;
       record({
         step: 'send',
         amountSats: amount,
@@ -131,7 +131,7 @@ test.describe('leaves of a wallet on the local Spark network', () => {
     const AMOUNT = 8 * (65_536 + 32_768 + 16_384 + 8_192 + 4_096 + 2_048) + 1_024;
     const wallet = await newSparkWallet(browser, 'Leaves, one payment');
     try {
-      const aliceBefore = await aliceBalance();
+      const aliceBefore = await aliceNetSats();
       const since = new Date();
       const invoice = await createSparkInvoice(wallet.page, AMOUNT);
       let paid: string | undefined;
@@ -153,7 +153,7 @@ test.describe('leaves of a wallet on the local Spark network', () => {
         alicePayError: paid,
         arrived,
         balanceSats: await storedBalance(wallet.accountId),
-        alicePaidSats: aliceBefore - (await aliceBalance()),
+        alicePaidSats: aliceBefore - (await aliceNetSats()),
         leaves: (await sparkLeaves(wallet.accountId)).map((entry) => `${entry.status}:${entry.count}`),
         walletState: await sparkWalletState(wallet.accountId),
         signRequests: summary(await sparkSignRequestSizes(wallet.accountId, since)),

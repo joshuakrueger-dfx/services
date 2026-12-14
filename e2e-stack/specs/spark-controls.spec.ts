@@ -14,6 +14,7 @@
 import { expect, test } from './fixtures';
 import {
   aliceBalance,
+  aliceNetSats,
   aliceChannelUsable,
   aliceDecode,
   aliceInvoice,
@@ -187,17 +188,17 @@ test.describe('controls of the Full-Stack test for Lightning', () => {
     const second = await newSparkWallet(browser, 'Control two');
     try {
       expect(second.accountId).not.toBe(first.accountId);
-      const aliceBefore = await aliceBalance();
+      const aliceBefore = await aliceNetSats();
       const funded = await receiveFromAlice(second.page, 20_000);
       await expectSparkBalance(second.page, 20_000);
       await expectSparkBalance(first.page, 0);
-      await expect.poll(aliceBalance, { timeout: 30_000 }).toBeLessThanOrEqual(aliceBefore - 20_000);
+      await expect.poll(aliceNetSats, { timeout: 30_000 }).toBeLessThanOrEqual(aliceBefore - 20_000);
       expect((await sparkWalletState(second.accountId))?.balance_sats).toBe('20000');
       record('second-wallet', {
         accounts: 2,
         fundedSats: 20_000,
         paidShownMs: funded.paidShownMs,
-        alicePaidSats: aliceBefore - (await aliceBalance()),
+        alicePaidSats: aliceBefore - (await aliceNetSats()),
       });
     } finally {
       await first.context.close();

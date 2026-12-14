@@ -32,7 +32,7 @@ import {
   registerWallet,
   type VirtualPasskeyDevice,
 } from './fixtures/passkey-wallet';
-import { aliceBalance, aliceInvoice, alicePay } from './fixtures/spark';
+import { aliceInvoice, alicePaidSats, alicePay, aliceReceivedSats } from './fixtures/spark';
 
 /** BTC prices of the harness's price mock (images/price-mock/server.mjs). */
 const PRICES: Record<string, number> = { CHF: 72514.31, EUR: 77810.2, USD: 90233.5 };
@@ -140,7 +140,6 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
   });
 
   test('receives a Lightning payment for an invoice of 50,000 sats', async () => {
-    const aliceBefore = await aliceBalance();
     await page.getByRole('button', { name: 'Receive', exact: true }).click();
     const receive = page.getByTestId('passkey-spark-receive');
     await page.getByRole('button', { name: 'Lightning', exact: true }).click();
@@ -175,14 +174,15 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
     await expect(fiat).toBeVisible({ timeout: 60_000 });
     const fiatText = flat(await fiat.innerText());
     const desk = flat(await page.locator('body').innerText());
-    await expect.poll(aliceBalance, { timeout: 30_000 }).toBeLessThanOrEqual(aliceBefore - 50_000);
+    // What Alice's node says about this invoice; her channel balance also moves with the channel's fee rate.
+    await expect.poll(() => alicePaidSats(invoice), { timeout: 30_000 }).toBe(50_000);
     record('receive', {
       invoiceMs,
       alicePaidMs,
       paidShownMs,
       balanceSats: balance,
       balanceFiatShows: fiatText,
-      alicePaidSats: aliceBefore - (await aliceBalance()),
+      alicePaidSats: await alicePaidSats(invoice),
       readyShows: ready.replace(invoice, '<invoice>').slice(0, 200),
       paidShows: paidText.slice(0, 200),
       deskShows: desk.slice(0, 500),
@@ -190,7 +190,6 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
   });
 
   test('pays a BOLT11 invoice of Alice typed into Send', async () => {
-    const aliceBefore = await aliceBalance();
     const invoice = await aliceInvoice(10_000, 'typed invoice');
     await enterDestination(page, invoice);
     const entry = page.getByTestId('passkey-spark-send-entry');
@@ -206,7 +205,7 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
     await page.getByRole('button', { name: 'Confirm and send', exact: true }).click();
     const doneText = await expectPublished(page);
     const sentMs = Date.now() - confirmed;
-    await expect.poll(aliceBalance, { timeout: 30_000 }).toBe(aliceBefore + 10_000);
+    await expect.poll(() => aliceReceivedSats(invoice), { timeout: 30_000 }).toBe(10_000);
     expect(requests.some((item) => item.path === '/v1/wallet/destination' && item.status === 200)).toBe(true);
     expect(requests.some((item) => item.path === '/v1/wallet/payment-confirmation/begin')).toBe(false);
     await page.getByTestId('passkey-spark-send-done').getByRole('button', { name: 'Done', exact: true }).click();
@@ -226,7 +225,6 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
   });
 
   test('pays through the destination check with a BIP21 URI that carries a Lightning invoice', async () => {
-    const aliceBefore = await aliceBalance();
     const invoice = await aliceInvoice(7_000, 'unified code');
     // An on-chain address of the wallet's own Bitcoin network next to the invoice: wallet-api must answer Lightning first.
     const address = 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080';
@@ -246,7 +244,7 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
     await page.getByRole('button', { name: 'Confirm and send', exact: true }).click();
     const doneText = await expectPublished(page);
     const sentMs = Date.now() - confirmed;
-    await expect.poll(aliceBalance, { timeout: 30_000 }).toBe(aliceBefore + 7_000);
+    await expect.poll(() => aliceReceivedSats(invoice), { timeout: 30_000 }).toBe(7_000);
     await page.getByTestId('passkey-spark-send-done').getByRole('button', { name: 'Done', exact: true }).click();
     await expectDesk(page);
     balance -= offer.total;
@@ -263,7 +261,6 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
   });
 
   test('pays an invoice without amount with an amount in fiat, at the price of the price source', async () => {
-    const aliceBefore = await aliceBalance();
     // The fiat value of the balance on the desk, in the display currency.
     const fiatBefore = flat(await page.getByTestId('passkey-spark-fiat').first().innerText());
     const invoice = await aliceInvoice(undefined, 'amount in fiat');
@@ -291,7 +288,7 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
     await page.getByRole('button', { name: 'Confirm and send', exact: true }).click();
     const doneText = await expectPublished(page);
     const sentMs = Date.now() - confirmed;
-    await expect.poll(aliceBalance, { timeout: 30_000 }).toBe(aliceBefore + offer.amount);
+    await expect.poll(() => aliceReceivedSats(invoice), { timeout: 30_000 }).toBe(offer.amount);
     await page.getByTestId('passkey-spark-send-done').getByRole('button', { name: 'Done', exact: true }).click();
     await expectDesk(page);
     balance -= offer.total;
@@ -314,7 +311,6 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
   });
 
   test('with "passkey before every payment" on, a payment asks for the passkey', async () => {
-    const aliceBefore = await aliceBalance();
     await page.getByRole('button', { name: 'Settings' }).click();
     const row = page.getByTestId('passkey-payment-confirmation');
     await expect(row).toBeVisible({ timeout: 30_000 });
@@ -364,7 +360,7 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
     expect(since.some((entry) => entry.path === '/v1/wallet/payment-confirmation/begin' && entry.status === 200)).toBe(
       true,
     );
-    await expect.poll(aliceBalance, { timeout: 30_000 }).toBe(aliceBefore + 5_000);
+    await expect.poll(() => aliceReceivedSats(invoice), { timeout: 30_000 }).toBe(5_000);
     await page.getByTestId('passkey-spark-send-done').getByRole('button', { name: 'Done', exact: true }).click();
     await expectDesk(page);
     balance -= offer.total;
@@ -382,7 +378,6 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
   });
 
   test('a declined passkey sends nothing', async () => {
-    const aliceBefore = await aliceBalance();
     const invoice = await aliceInvoice(3_000, 'declined payment');
     await enterDestination(page, invoice);
     const entry = page.getByTestId('passkey-spark-send-entry');
@@ -402,10 +397,10 @@ test.describe('Lightning in the passkey wallet, full stack on a local Spark netw
       const since = requests.slice(before);
       expect(since.some((entry) => /\/spark\/send\/.+\/signature$/.test(entry.path) && entry.status < 300)).toBe(false);
       await page.waitForTimeout(5_000);
-      expect(await aliceBalance()).toBe(aliceBefore);
+      expect(await aliceReceivedSats(invoice)).toBe(0);
       record('declined', {
         failedMs,
-        aliceReceivedSats: (await aliceBalance()) - aliceBefore,
+        aliceReceivedSats: await aliceReceivedSats(invoice),
         failedShows: failedText.slice(0, 200),
         signaturePosts: since.filter((entry) => /\/signature$/.test(entry.path)).length,
       });

@@ -19,7 +19,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
-  aliceBalance,
+  aliceNetSats,
   aliceInvoice,
   confirmSparkSend,
   createSparkInvoice,
@@ -187,7 +187,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
   });
 
   test('an expired invoice: entered after its expiry, and expired between the offer and the confirmation', async () => {
-    const aliceBefore = await aliceBalance();
+    const aliceBefore = await aliceNetSats();
     const oneBefore = await storedBalance(one.accountId);
     const before = (await sparkSendFacts(one.accountId)).length;
 
@@ -228,7 +228,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
     const statuses = await settled(one.accountId);
     await one.page.waitForTimeout(20_000);
     const sends = await newSends(one.accountId, before);
-    const aliceGot = (await aliceBalance()) - aliceBefore;
+    const aliceGot = (await aliceNetSats()) - aliceBefore;
     record('expired-invoice-after-offer', {
       end,
       failure,
@@ -244,7 +244,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
   });
 
   test('renew in the browser: an offer that ran out is renewed and paid once', async () => {
-    const aliceBefore = await aliceBalance();
+    const aliceBefore = await aliceNetSats();
     const before = (await sparkSendFacts(one.accountId)).length;
     await withSparkPackageLifetime(30, async () => {
       // The session of the wallet comes back after the restart of the sync service.
@@ -273,8 +273,8 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
       }
       const statuses = await settled(one.accountId);
       const sends = await newSends(one.accountId, before);
-      await expect.poll(aliceBalance, { timeout: 60_000 }).toBeGreaterThanOrEqual(aliceBefore);
-      const aliceGot = (await aliceBalance()) - aliceBefore;
+      await expect.poll(aliceNetSats, { timeout: 60_000 }).toBeGreaterThanOrEqual(aliceBefore);
+      const aliceGot = (await aliceNetSats()) - aliceBefore;
       record('renew', {
         lifetimeSeconds: 30,
         firstOfferShows: firstShows,
@@ -296,7 +296,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
   });
 
   test('the sync service stopped during a send: nothing is paid until it runs again, then once', async () => {
-    const aliceBefore = await aliceBalance();
+    const aliceBefore = await aliceNetSats();
     const before = (await sparkSendFacts(one.accountId)).length;
     const invoice = await aliceInvoice(2_500, 'sync service stopped');
     const offer = await prepareSparkSend(one.page, invoice);
@@ -310,7 +310,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
       await one.page.waitForTimeout(45_000);
       whileStopped = await screen(one.page);
       rowsWhileStopped = await newSends(one.accountId, before);
-      aliceWhileStopped = (await aliceBalance()) - aliceBefore;
+      aliceWhileStopped = (await aliceNetSats()) - aliceBefore;
     } finally {
       await startStation('wallet-sync');
     }
@@ -320,7 +320,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
     const end = await sparkSendEnd(one.page, 300_000).catch(() => undefined);
     await one.page.waitForTimeout(15_000);
     const sends = await newSends(one.accountId, before);
-    const aliceGot = (await aliceBalance()) - aliceBefore;
+    const aliceGot = (await aliceNetSats()) - aliceBefore;
     record('sync-service-stopped', {
       offer: { amount: offer.amount, fee: offer.fee, total: offer.total },
       whileStoppedShows: whileStopped,
@@ -346,7 +346,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
     ['spark-sspd', 'the SSP stopped at the publish of a send', 2_300],
   ] as [Station, string, number][]) {
     test(title, async () => {
-      const aliceBefore = await aliceBalance();
+      const aliceBefore = await aliceNetSats();
       const oneBefore = await storedBalance(one.accountId);
       const before = (await sparkSendFacts(one.accountId)).length;
       const invoice = await aliceInvoice(sats, `stopped: ${station}`);
@@ -382,7 +382,7 @@ test.describe('Lightning paths on the existing screens, full stack on a local Sp
       const statuses = await settled(one.accountId, 120_000);
       await one.page.waitForTimeout(30_000);
       const sends = await newSends(one.accountId, before);
-      const aliceGot = (await aliceBalance()) - aliceBefore;
+      const aliceGot = (await aliceNetSats()) - aliceBefore;
       record(`stopped-${station}`, {
         offer: { amount: offer.amount, fee: offer.fee, total: offer.total },
         end,

@@ -63,6 +63,41 @@ export async function alicePayments(): Promise<unknown> {
   return alice<unknown>('GET', '/payments');
 }
 
+/**
+ * What Alice received less what she paid, in sats, over every payment her node holds as succeeded. The difference
+ * of two reads is exactly what arrived at her (or left her) in between; her channel balance (`aliceBalance`) also
+ * moves with the fee rate of the channel, which she funds, and is no proof of a payment.
+ */
+export async function aliceNetSats(): Promise<number> {
+  const totals = await alice<{ receivedSats: number; paidSats: number }>('GET', '/totals');
+  return totals.receivedSats - totals.paidSats;
+}
+
+export type AlicePayment =
+  | { found: false }
+  | { found: true; direction: 'INBOUND' | 'OUTBOUND'; status: 'PENDING' | 'SUCCEEDED' | 'FAILED'; sats: number | null };
+
+/** What Alice's node knows about the payment of one invoice: one she issued, or one she paid. */
+export async function alicePayment(invoice: string): Promise<AlicePayment> {
+  return alice<AlicePayment>('POST', '/payment', { invoice });
+}
+
+/**
+ * The sats Alice received for an invoice of hers: its amount once her node holds the payment, 0 before. A Lightning
+ * invoice is paid at most once, so this is the exact proof of what arrived. Her channel balance is not: it also
+ * moves with the fee rate of the channel, which she funds.
+ */
+export async function aliceReceivedSats(invoice: string): Promise<number> {
+  const payment = await alicePayment(invoice);
+  return payment.found && payment.direction === 'INBOUND' && payment.status === 'SUCCEEDED' ? (payment.sats ?? 0) : 0;
+}
+
+/** The sats Alice paid for an invoice of a wallet: its amount once her payment succeeded, 0 before. */
+export async function alicePaidSats(invoice: string): Promise<number> {
+  const payment = await alicePayment(invoice);
+  return payment.found && payment.direction === 'OUTBOUND' && payment.status === 'SUCCEEDED' ? (payment.sats ?? 0) : 0;
+}
+
 /** The fields of a BOLT11 invoice as Alice's node reads them. */
 export async function aliceDecode(invoice: string): Promise<Record<string, unknown>> {
   return alice<Record<string, unknown>>('POST', '/decode', { invoice });

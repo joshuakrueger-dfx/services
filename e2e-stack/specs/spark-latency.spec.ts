@@ -23,7 +23,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
-  aliceBalance,
+  aliceNetSats,
   aliceInvoice,
   alicePay,
   confirmSparkSend,
@@ -135,7 +135,7 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
         if (!session.ok) return;
 
         // Receive and claim: an invoice of the wallet, paid by Alice; the sync service claims the transfer.
-        const aliceBefore = await aliceBalance();
+        const aliceBefore = await aliceNetSats();
         const receiveSince = new Date();
         const received = await stage(
           delayMs,
@@ -157,14 +157,14 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
             await expect(wallet.page.getByTestId('passkey-spark-receive-paid')).toBeVisible({ timeout: wait });
             const paidShownMs = Date.now() - paying;
             await leaveReceive(wallet.page);
-            return { invoiceMs, claimedMs, paidShownMs, alicePaidSats: aliceBefore - (await aliceBalance()) };
+            return { invoiceMs, claimedMs, paidShownMs, alicePaidSats: aliceBefore - (await aliceNetSats()) };
           },
           receiveSince,
         );
         if (!received.ok) return;
 
         // A payment to a BOLT11 invoice of Alice.
-        const aliceBeforeSend = await aliceBalance();
+        const aliceBeforeSend = await aliceNetSats();
         const sendSince = new Date();
         await stage(
           delayMs,
@@ -176,14 +176,14 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
             const offer = await prepareSparkSend(wallet.page, invoice, undefined, wait);
             const offerMs = Date.now() - asked;
             const end = await confirmSparkSend(wallet.page, wait);
-            await expect.poll(aliceBalance, { timeout: 60_000 }).toBe(aliceBeforeSend + INVOICE_SATS);
+            await expect.poll(aliceNetSats, { timeout: 60_000 }).toBe(aliceBeforeSend + INVOICE_SATS);
             return {
               offerMs,
               sentMs: end.ms,
               outcome: end.outcome,
               fee: offer.fee,
               total: offer.total,
-              aliceReceivedSats: (await aliceBalance()) - aliceBeforeSend,
+              aliceReceivedSats: (await aliceNetSats()) - aliceBeforeSend,
             };
           },
           sendSince,
@@ -297,7 +297,7 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
       // 2. The claim of a received payment: the invoice exists, Alice pays, every sign request waits 60 s.
       const invoice = await createSparkInvoice(wallet.page, 6_000);
       wallet.delay?.set(delayMs);
-      const aliceBefore = await aliceBalance();
+      const aliceBefore = await aliceNetSats();
       let since = new Date();
       await alicePay(invoice);
       await wallet.page.waitForTimeout(200_000);
@@ -306,7 +306,7 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
         stage: 'receive-claim',
         ok: (await storedBalance(wallet.accountId)) >= funded + 6_000,
         afterMs: 200_000,
-        alicePaidSats: aliceBefore - (await aliceBalance()),
+        alicePaidSats: aliceBefore - (await aliceNetSats()),
         balanceSats: await storedBalance(wallet.accountId),
         walletState: await sparkWalletState(wallet.accountId),
         signRequests: countSignRequests(await sparkSignRequests(wallet.accountId, since)),
@@ -332,7 +332,7 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
         ms: Date.now() - recovering,
         balanceSats: claimed,
         expectedSats: funded + 6_000,
-        alicePaidSats: aliceBefore - (await aliceBalance()),
+        alicePaidSats: aliceBefore - (await aliceNetSats()),
       });
       await leaveReceive(wallet.page).catch(() => undefined);
 
@@ -342,7 +342,7 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
         ['spark-transfer', receiverAddress, TRANSFER_SATS],
       ] as [string, string, number | undefined][]) {
         const balanceBefore = await storedBalance(wallet.accountId);
-        const aliceBeforeSend = await aliceBalance();
+        const aliceBeforeSend = await aliceNetSats();
         const receiverBefore = await storedBalance(receiver.accountId);
         const sendsBefore = (await sparkSends(wallet.accountId)).length;
         wallet.delay?.set(delayMs);
@@ -387,7 +387,7 @@ test.describe('Lightning with device latency, full stack on a local Spark networ
           signRequests: countSignRequests(await sparkSignRequests(wallet.accountId, since)),
           answersHeld: wallet.delay?.held.slice(-6).map((entry) => `${entry.kind}:${entry.status}:${entry.heldMs}`),
           walletSpentSats: balanceBefore - (await storedBalance(wallet.accountId)),
-          aliceReceivedSats: (await aliceBalance()) - aliceBeforeSend,
+          aliceReceivedSats: (await aliceNetSats()) - aliceBeforeSend,
           receiverGotSats: (await storedBalance(receiver.accountId)) - receiverBefore,
           deskBalance: await sparkBalance(wallet.page).catch(() => -1),
         });
