@@ -1,11 +1,18 @@
 import type { WalletDestination } from '@dfx.swiss/core';
 import { useWalletApi } from '@dfx.swiss/react';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { parseSats, shortMiddle } from './passkey-bitcoin';
-import { PASSKEY_ERROR_FALLBACK } from './passkey-error-text';
-import { PASSKEY_NOT_CONFIRMED, PASSKEY_NOT_CONFIRMED_TITLE, PASSKEY_PROMPT } from './passkey-payment-prompt';
+import { PASSKEY_ERROR_FEE_CHANGED, PASSKEY_ERROR_SEND_TOO_LARGE, passkeyErrorMessage } from './passkey-error-text';
+import {
+  PASSKEY_NOT_CONFIRMED,
+  PASSKEY_NOT_CONFIRMED_TITLE,
+  PASSKEY_PROMPT,
+  PASSKEY_REQUIRED_HINT,
+  PASSKEY_RESTART,
+  PAYMENT_CONFIRMATION_RESTART,
+} from './passkey-payment-prompt';
 import { fiatKey, type WalletCurrency } from './passkey-price';
 import { sparkStatusText, usePasskeySpark } from './passkey-spark';
 import { PasskeySparkOpenSends, sparkSendCanBeTakenUp } from './passkey-spark-open';
@@ -29,6 +36,14 @@ export const SPARK_SEND_RENEWED = 'The amount or the fee has changed. Please che
 
 // What the destination is, in the words of the wallet; a kind wallet-api adds later shows without a name.
 const KIND_LABELS: Record<string, string> = { bolt11: 'Lightning invoice', sparkAddress: 'Spark address' };
+
+// After a payment whose fee changed: prepares the payment again, which shows the fee that holds now.
+export const SPARK_NEW_OFFER = 'Show the new offer';
+
+// wallet-api's codes of a send that is too large to sign (`errorCode` of the send).
+function sparkSendTooLarge(code: unknown): boolean {
+  return code === 'leaf-limit' || code === 'answer-too-large';
+}
 
 // The final status of a send that was not paid (`outcome` of the package's result).
 const NOT_PAID: Record<string, string> = {
@@ -160,6 +175,35 @@ function SparkSendFlow({
       current = false;
     };
   }, [destination, fixed, currency]);
+
+  // wallet-api closed the send because the account asks for the passkey and it carried none (the setting was switched
+  // on meanwhile; the hook's code `payment-confirmation-restart`): nothing was sent. The payment is started again
+  // once, as the package asks (`retrySend()`), and it then asks the passkey first; the page says so as a step of the
+  // payment. A second such end is shown like any other failure.
+  const restartPending =
+    sending.stage === 'failed' && sending.code === PAYMENT_CONFIRMATION_RESTART && sending.request !== undefined;
+  const restarted = useRef(false);
+  // The payment that was started again has left the failed state (it is being prepared or confirmed).
+  const underWay = useRef(false);
+  const [passkeyRestart, setPasskeyRestart] = useState(false);
+  const [restartEnded, setRestartEnded] = useState(false);
+  const retrySend = wallet.retrySend;
+  useEffect(() => {
+    if (sending.stage === 'idle' || sending.stage === 'done') {
+      restarted.current = false;
+      underWay.current = false;
+      setPasskeyRestart(false);
+      setRestartEnded(false);
+    } else if (!restartPending) {
+      underWay.current = restarted.current;
+    } else if (!restarted.current) {
+      restarted.current = true;
+      setPasskeyRestart(true);
+      void retrySend();
+    } else if (underWay.current) {
+      setRestartEnded(true);
+    }
+  }, [sending.stage, restartPending, retrySend]);
 
   const leave = (): void => {
     wallet.resetSend();
@@ -297,6 +341,16 @@ function SparkSendFlow({
           <DangerNotice title={t(SPARK_SEND_INCOMPLETE)} />
         )}
         <Rows rows={rows} />
+        {passkeyRestart || sending.passkeyRequired ? (
+          <p
+            role="status"
+            className="text-sm leading-[1.43] text-dfxBlue-800"
+            data-testid={passkeyRestart ? 'passkey-spark-send-passkey-restart' : 'passkey-spark-send-passkey-asked'}
+          >
+            {t(passkeyRestart ? PASSKEY_RESTART : PASSKEY_REQUIRED_HINT)}
+          </p>
+        ) : null}
+        {/* The hook's confirmSend is the click handler itself: it has opened the passkey prompt when it returns. */}
         <button type="button" className={PRIMARY} disabled={!shown} onClick={wallet.confirmSend}>
           {t('Confirm and send')}
         </button>
@@ -334,7 +388,10 @@ function SparkSendFlow({
               <span role="status">{t('Payment sent')}</span>
             </h2>
           ) : (
-            <DangerNotice title={t(notPaid)} />
+            <DangerNotice
+              title={t(notPaid)}
+              hint={sparkSendTooLarge(result.send.errorCode) ? t(PASSKEY_ERROR_SEND_TOO_LARGE) : undefined}
+            />
           )}
           {sent.length > 0 ? <Rows rows={sent} /> : null}
           {result.mayPayAgain ? (
@@ -385,13 +442,36 @@ function SparkSendFlow({
     // "Passkey before every payment": the prompt gave no assertion, so the package signed nothing and closed the
     // send; Try again starts the same payment intent again and asks the passkey after the new confirmation.
     const declined = sending.code === PASSKEY_DECLINED;
+    // The first restart is on its way (see above): a step of the payment, not a failure.
+    if (restartPending && passkeyRestart && !restartEnded) return status(PASSKEY_RESTART, 'passkey-spark-send-restart');
+    // The confirmed fee is binding: a package that costs more was not signed. A new payment shows the fee that holds.
+    const feeChanged = sending.code === 'spark-fee-increased' || sending.code === 'confirmed-payment-changed';
+    const again = sending.request;
     return (
-      <div className="grid gap-3" data-testid="passkey-spark-send-failed">
+      <div className="grid gap-3" data-testid="passkey-spark-send-failed" data-code={sending.code}>
         <DangerNotice
           title={t(declined ? PASSKEY_NOT_CONFIRMED_TITLE : SPARK_SEND_FAILED)}
-          hint={t(declined ? PASSKEY_NOT_CONFIRMED : (sending.userMessage ?? PASSKEY_ERROR_FALLBACK))}
+          hint={t(
+            declined
+              ? PASSKEY_NOT_CONFIRMED
+              : feeChanged
+                ? PASSKEY_ERROR_FEE_CHANGED
+                : (sending.userMessage ?? passkeyErrorMessage({ code: sending.code })),
+          )}
         />
-        {openSendId !== undefined ? (
+        {feeChanged && again ? (
+          <button
+            type="button"
+            className={PRIMARY}
+            onClick={() => {
+              // A new payment intent: the same request without the id of the one that ended.
+              const { clientRequestId: _ended, ...request } = again;
+              void wallet.send(request);
+            }}
+          >
+            {t(SPARK_NEW_OFFER)}
+          </button>
+        ) : openSendId !== undefined ? (
           <button type="button" className={PRIMARY} onClick={() => void wallet.followSend(openSendId)}>
             {t('Show the payment that is on its way')}
           </button>

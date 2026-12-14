@@ -75,6 +75,21 @@ export const PASSKEY_ERROR_PAYMENT_CANCELLED = 'This payment was cancelled. The 
 export const PASSKEY_ERROR_CANCEL_MISMATCH =
   'The prepared cancellation does not pay back to this wallet. Nothing was signed.';
 
+// A payment whose confirmed fee no longer holds: the package signs only exactly what the user confirmed.
+export const PASSKEY_ERROR_FEE_CHANGED = 'The fee changed. Nothing was sent. Check the new offer.';
+// A Lightning payment that is too large for one signature, and an incoming one that is too large to claim.
+export const PASSKEY_ERROR_SEND_TOO_LARGE = 'This amount is too large to send in one payment. Enter a smaller amount.';
+export const PASSKEY_ERROR_CLAIM_TOO_LARGE = 'An incoming payment is too large to be added to your balance right now.';
+export const PASSKEY_ERROR_SEND_RATE_LIMITED =
+  'Too many payments in a short time. Nothing was sent. Please try again in a minute.';
+export const PASSKEY_ERROR_SEND_GONE = 'This payment is no longer stored. Nothing is open.';
+// "Passkey before every payment": the passkey request of a payment or of the setting.
+export const PASSKEY_ERROR_PASSKEY_EXPIRED = 'The passkey request has run out. Nothing was sent. Please start again.';
+export const PASSKEY_ERROR_PASSKEY_NOT_READY = 'The passkey request is not ready yet. Please try again in a moment.';
+export const PASSKEY_ERROR_PASSKEY_NOT_STARTED = 'The passkey was not asked. Nothing was sent. Please try again.';
+export const PASSKEY_ERROR_PASSKEY_RESTART =
+  'Your account asks for your passkey before every payment. Nothing was sent. Please start the payment again.';
+
 // Texts the wallet modules throw as `new Error(text)` themselves. Only these messages reach the screen as they are.
 export const PASSKEY_APP_ERROR_TEXTS: readonly string[] = [
   PASSKEY_ERROR_SEED_MISMATCH,
@@ -287,6 +302,9 @@ export const WALLET_API_ERROR_TEXTS: Readonly<Record<string, string | null>> = {
   SparkAmountInvalid: PASSKEY_ERROR_AMOUNT,
   SparkInvoiceExpired: PASSKEY_ERROR_REQUEST_EXPIRED,
   SparkRequestIdConflict: null,
+  // Watch-only descriptors of further wallets (wallet management): the form that adds one shows its own sentence.
+  DescriptorChecksumInvalid: null,
+  DescriptorKindNotSupported: null,
 };
 
 // Every `WalletError.code` of @dfx.swiss/wallet (DFXswiss/packages, packages/wallet/src/util/errors.ts and its
@@ -466,6 +484,30 @@ export const WALLET_PACKAGE_ERROR_TEXTS: Readonly<Record<string, string | null>>
   'spark-send-expired': PASSKEY_ERROR_EXPIRED,
   'spark-send-open': PASSKEY_ERROR_INVOICE_OPEN,
   'spark-signer-timeout': PASSKEY_ERROR_UNREACHABLE,
+  // The binding fee (owner decision Q5): a package or transaction that is no longer the confirmed one is not signed.
+  'confirmed-payment-changed': PASSKEY_ERROR_FEE_CHANGED,
+  'spark-fee-increased': PASSKEY_ERROR_FEE_CHANGED,
+  // Size limits of a Lightning payment: the device's own (`spark-send-too-large`), wallet-api's for a send
+  // (`leaf-limit`, `answer-too-large`, the `errorCode` of the send) and for an incoming transfer (`claim-leaf-limit`,
+  // `claim-answer-too-large`, the `errorCode` of the wallet state).
+  'spark-send-too-large': PASSKEY_ERROR_SEND_TOO_LARGE,
+  'leaf-limit': PASSKEY_ERROR_SEND_TOO_LARGE,
+  'answer-too-large': PASSKEY_ERROR_SEND_TOO_LARGE,
+  'claim-leaf-limit': PASSKEY_ERROR_CLAIM_TOO_LARGE,
+  'claim-answer-too-large': PASSKEY_ERROR_CLAIM_TOO_LARGE,
+  'spark-send-rate-limited': PASSKEY_ERROR_SEND_RATE_LIMITED,
+  'spark-send-gone': PASSKEY_ERROR_SEND_GONE,
+  // "Passkey before every payment" (owner decision E6): the passkey request of the click.
+  'passkey-challenge-expired': PASSKEY_ERROR_PASSKEY_EXPIRED,
+  'passkey-challenge-used': PASSKEY_ERROR_PASSKEY_EXPIRED,
+  'passkey-challenge-not-ready': PASSKEY_ERROR_PASSKEY_NOT_READY,
+  'passkey-not-started': PASSKEY_ERROR_PASSKEY_NOT_STARTED,
+  'payment-confirmation-restart': PASSKEY_ERROR_PASSKEY_RESTART,
+  // The app asked the package's explicit "feature off" for a change of the setting: an app error.
+  'payment-confirmation-disabled': null,
+  // Watch-only descriptors of further wallets: the form that adds one shows its own sentence.
+  'descriptor-checksum': null,
+  'descriptor-not-supported': null,
 };
 
 // A wrapper whose cause names the reason better: `submit-refused` carries wallet-api's refusal (for example

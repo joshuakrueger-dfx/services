@@ -7,14 +7,21 @@ import {
   type PasskeyBitcoinBlockchain,
 } from './passkey-bitcoin';
 import { holdWalletLock } from './passkey-guard';
-import { PASSKEY_NOT_CONFIRMED } from './passkey-payment-prompt';
+import { PASSKEY_NOT_CONFIRMED, paymentConfirmationRestart } from './passkey-payment-prompt';
 import { confirmSellPayment } from './passkey-sell-confirm';
 import { checkPaymentFee } from './passkey-send-review';
-import { getDeskSend, getOpenPasskey, reserveSellPayment, settleSellPayment } from './passkey-session';
+import {
+  getDeskSend,
+  getOpenPasskey,
+  reserveSellPayment,
+  settleSellPayment,
+  type OpenPasskey,
+} from './passkey-session';
 import { PASSKEY_DECLINED, submitFailureCode } from './passkey-submit';
 import type { SendFees, SendInput } from './passkey-transfer';
 import {
   createWalletClient,
+  type BitcoinSendApproval,
   type BitcoinSendParams,
   type BitcoinSubmitFailure,
   type PreparedBitcoinSend,
@@ -30,6 +37,7 @@ export const PASSKEY_PAYMENT_IN_FLIGHT =
 export const PASSKEY_SELL_NOT_CONFIRMED = 'sell-not-confirmed';
 // BitcoinSend.send() after confirm() answered no (its WalletError code).
 const SEND_CANCELLED = 'send-cancelled';
+
 // Submits the kept signed transaction of a failed payment again under its prepareId, as BitcoinSend documents
 // for both codes; it never prepares a new payment. A new BitcoinSend does not know that an earlier attempt had an
 // unknown outcome, so that is passed on (`outcomeUnknown`), as the contract asks when another instance resumes.
@@ -74,23 +82,40 @@ export async function sendPasskeyPayment(
   if (getDeskSend()?.operation) throw new Error(PASSKEY_PAYMENT_IN_FLIGHT);
   const fees = await loadFees(bitcoinBlockchain(session.bitcoinNetwork));
   const input: SendInput = { destination: depositAddress, amount: satsFromBtc(amountBtc), feeRate: 'normal' };
+  // A payment wallet-api closed because the account asks for the passkey and it carried none (the setting was switched
+  // on meanwhile, the package's `payment-confirmation-restart`): nothing was sent, and the payment is started again
+  // once, which asks the passkey first.
+  let restarted = false;
+  for (;;) {
+    try {
+      return await sellPaymentAttempt(session, input, fees);
+    } catch (error) {
+      if (restarted || !paymentConfirmationRestart(error)) throw error;
+      restarted = true;
+    }
+  }
+}
+
+function codeOf(error: unknown): unknown {
+  return (error as { code?: unknown } | null)?.code;
+}
+
+async function sellPaymentAttempt(session: OpenPasskey, input: SendInput, fees: SendFees): Promise<string> {
   let held = false;
-  // The account's "passkey before every payment", as the package read it for this payment directly before it asks
-  // confirm(). It stays false while the session has no PaymentConfirmation (feature off): then nothing is read.
-  let passkeyRequired = false;
   let shown = false;
   const slot: { operation?: Promise<{ txid: string; alreadySubmitted?: boolean }> } = {};
-  const confirm: PasskeySendConfirm = async (prepared, changeAddress) => {
+  const confirm: PasskeySendConfirm = async (prepared, changeAddress, approval) => {
     const review = checkPaymentFee(prepared, { ...input, changeAddress }, fees);
-    // The setting is on: the package asks the passkey next, and some browsers show that prompt only shortly after a
-    // click. The click on the sell screen is several requests old by now, so the checked payment is shown and a new
-    // click answers (see passkey-sell-confirm.ts). With the setting off, or the feature off, nothing is shown and the
-    // payment goes on as before.
-    if (passkeyRequired) {
+    // The account asks for the passkey before this payment (the package read the setting and prepared the prompt;
+    // the app reads nothing itself). A passkey prompt opens only inside a click, and the click on the sell screen is
+    // several requests old by now, so the checked payment is shown and a new click answers: its handler opens the
+    // prompt first (`approval.approve()`, see passkey-sell-confirm.ts). With the setting off, or the feature off,
+    // nothing is shown and the payment goes on as before.
+    if (approval.passkeyRequired) {
       shown = true;
-      if (!(await confirmSellPayment(review))) return false;
+      if (!(await confirmSellPayment(review, () => approval.approve()))) return false;
     }
-    // Let sendPasskeyPayment store the promise before the confirmation reserves it. No signing or
+    // Let the caller store the promise before the confirmation reserves it. No signing or
     // submission follows when another payment or a revoke took the slot in the meantime.
     await Promise.resolve();
     const reserved = slot.operation as Promise<{ txid: string; alreadySubmitted?: boolean }>;
@@ -98,9 +123,7 @@ export async function sendPasskeyPayment(
     held = true;
     return true;
   };
-  const operation = passkeySend(input, confirm, (required) => {
-    passkeyRequired = required;
-  });
+  const operation = passkeySend(input, confirm);
   slot.operation = operation;
   try {
     const result = await operation;
@@ -108,7 +131,7 @@ export async function sendPasskeyPayment(
   } catch (error) {
     // The shown payment was not confirmed: the user went back (the package's `send-cancelled`) or the passkey prompt
     // gave no assertion (`passkey-declined`). Nothing was signed and the package released the prepared payment.
-    const code = (error as { code?: unknown } | null)?.code;
+    const code = codeOf(error);
     if (shown && (code === SEND_CANCELLED || code === PASSKEY_DECLINED)) {
       throw Object.assign(new Error(PASSKEY_NOT_CONFIRMED), { code: PASSKEY_SELL_NOT_CONFIRMED, cause: error });
     }
@@ -119,8 +142,14 @@ export async function sendPasskeyPayment(
 }
 
 // confirm() of passkeySend: the prepared payment and the own change address the request named, so the
-// review can tell the change outputs from the payment (see sendReview).
-export type PasskeySendConfirm = (prepared: PreparedBitcoinSend, changeAddress: string) => Promise<boolean>;
+// review can tell the change outputs from the payment (see sendReview), and the approval of this payment: the handler
+// of the confirming click calls `approval.approve()` as its first statement, which opens the passkey prompt inside
+// the click while the account asks for the passkey (owner decision E6).
+export type PasskeySendConfirm = (
+  prepared: PreparedBitcoinSend,
+  changeAddress: string,
+  approval: BitcoinSendApproval,
+) => Promise<boolean>;
 
 // The app carries amounts as a decimal string of sats (or 'max'); BitcoinSend takes sats as
 // bigint so no precision is lost. Anything other than plain digits is rejected, because BigInt()
@@ -140,12 +169,11 @@ export function sendAmount(amount: string): bigint | 'max' {
 export async function passkeySend(
   input: Pick<SendInput, 'destination' | 'amount' | 'feeRate'>,
   confirm: PasskeySendConfirm,
-  onPasskeyRequired?: (required: boolean) => void,
 ): Promise<{ txid: string; alreadySubmitted?: boolean }> {
   const session = getOpenPasskey();
   if (!session?.keys) throw new Error(PASSKEY_LOCKED);
   const keys = session.keys;
-  const sender = createWalletClient().bitcoinSend(session, keys, onPasskeyRequired);
+  const sender = createWalletClient().bitcoinSend(session, keys);
   const answer = await sender.receiveAccount();
   const receiveIndex = answeredReceiveIndex(keys, answer) ?? session.receiveIndex;
   if (receiveIndex === undefined) throw new Error(RECEIVE_PENDING);
@@ -161,8 +189,8 @@ export async function passkeySend(
   // From the confirmed review to the end of the payment no lock wipes the key ring (passkey-guard.ts).
   let release: (() => void) | undefined;
   try {
-    return await sender.send(params, async (prepared) => {
-      const confirmed = await confirm(prepared, own.changeAddress);
+    return await sender.send(params, async (prepared, approval) => {
+      const confirmed = await confirm(prepared, own.changeAddress, approval);
       if (confirmed) release = holdWalletLock();
       return confirmed;
     });

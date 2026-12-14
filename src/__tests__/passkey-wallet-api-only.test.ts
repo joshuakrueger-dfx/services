@@ -259,6 +259,9 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
       // "Passkey before every payment" of the account on the same WalletApi (switch walletPaymentConfirmation): it
       // reads and changes the setting below /v1/wallet/payment-confirmation and asks the passkey of this page.
       'PaymentConfirmation',
+      // The package's explicit "feature off" of the option `paymentConfirmation`, which every payment object
+      // requires: it reads nothing and asks nothing.
+      'PAYMENT_CONFIRMATION_DISABLED',
     ]),
   },
   // The guards of the open wallet (M-07): the idle timer and the one-tab claim. Both run only in this browser (a timer,

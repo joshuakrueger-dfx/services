@@ -8,6 +8,7 @@ import {
   KeyRing,
   PasskeyCeremonies,
   PasswordWallet,
+  PAYMENT_CONFIRMATION_DISABLED,
   PaymentConfirmation,
   RP_IDS,
   SparkDeviceSession,
@@ -85,6 +86,8 @@ export type BitcoinSendParams = Parameters<BitcoinSend['send']>[0];
 export type BitcoinSendConfirm = NonNullable<Parameters<BitcoinSend['send']>[1]>;
 // What BitcoinSend hands to confirm(): the wallet-api prepare response plus the verified summary.
 export type PreparedBitcoinSend = Parameters<BitcoinSendConfirm>[0];
+// The approval of one payment: `approve()` in the confirming click opens the passkey prompt when one is required.
+export type BitcoinSendApproval = Parameters<BitcoinSendConfirm>[1];
 // What a BitcoinSubmitError keeps after a failed submit: its code and the payment to submit() again.
 export interface BitcoinSubmitFailure {
   code: 'submit-unknown' | 'submit-refused';
@@ -396,8 +399,8 @@ export function createWalletClient() {
         network: sparkNetworkOf(config, { env }),
         env,
         ...(localSsp === undefined ? {} : { localSspIdentityPublicKey: localSsp }),
-        // "Passkey before every payment": the package asks before the device signs a send.
-        ...(session.paymentConfirmation ? { paymentConfirmation: session.paymentConfirmation } : {}),
+        // "Passkey before every payment": the package prepares the passkey before a send is confirmed.
+        paymentConfirmation: paymentConfirmationOf(session),
       });
     },
     // "Passkey before every payment" of the session's account, on the same wallet-api and with the passkey
@@ -415,40 +418,29 @@ export function createWalletClient() {
     exportMnemonic: (session: OpenPasskey) => auth.exportMnemonic(credentialBytesOf(session)),
     diagnostics: (session: OpenPasskey, payload: DiagnosticPayload) => api.diagnostics(payload, session.token),
     // Prepare, verify, confirm, sign and submit run inside the SDK; the seed never leaves this ring.
-    // With the session's "passkey before every payment" the package asks the passkey before the key signs and reports
-    // its prompt (`onPasskeyPrompt`: 'open', then 'closed'), which the send page shows. Without it the payment is built
-    // exactly as before.
-    // The package reads the account's setting once per payment, directly before it asks confirm(). With
-    // `onPasskeyRequired` the caller learns that answer from the package's own read, without a request of its own: the
-    // sell flow then knows inside confirm() whether a passkey prompt follows (see passkey-payment.ts). The setting is
-    // read and the passkey is asked by the session's PaymentConfirmation, unchanged.
-    bitcoinSend: (session: OpenPasskey, keys: KeyRing, onPasskeyRequired?: (required: boolean) => void) => {
-      const confirmation = session.paymentConfirmation;
-      return new BitcoinSend({
+    // "Passkey before every payment": the option is required. The package reads the account's setting for each
+    // payment and prepares the passkey before it asks confirm(); the confirming click opens the prompt
+    // (`approval.approve()`), and the package reports the prompt (`onPasskeyPrompt`: 'open', then 'closed'), which
+    // the send page shows. While the feature is off the explicit "off" of the package stands in and nothing is read.
+    bitcoinSend: (session: OpenPasskey, keys: KeyRing) =>
+      new BitcoinSend({
         api,
         keys,
         token: session.token,
-        ...(confirmation
-          ? {
-              paymentConfirmation: onPasskeyRequired
-                ? {
-                    required: async () => {
-                      const required = await confirmation.required();
-                      onPasskeyRequired(required);
-                      return required;
-                    },
-                    confirm: (kind, paymentId) => confirmation.confirm(kind, paymentId),
-                  }
-                : confirmation,
-              onPasskeyPrompt: (state) => setPaymentPrompt(state === 'open'),
-            }
-          : {}),
-      });
-    },
+        paymentConfirmation: paymentConfirmationOf(session),
+        onPasskeyPrompt: (state) => setPaymentPrompt(state === 'open'),
+      }),
     // The same send for an opened import: its own ring, its own BIP-84 addresses (the caller passes them), and the
     // wider key search an existing wallet may need.
     importSend: (session: OpenPasskey, opened: OpenedImportedWallet) =>
-      new BitcoinSend({ api, keys: opened.keys, token: session.token, scan: IMPORT_SEND_SCAN }),
+      new BitcoinSend({
+        api,
+        keys: opened.keys,
+        token: session.token,
+        scan: IMPORT_SEND_SCAN,
+        paymentConfirmation: paymentConfirmationOf(session),
+        onPasskeyPrompt: (state) => setPaymentPrompt(state === 'open'),
+      }),
     // Signs out: wallet-api ends this session, so its token is refused from then on.
     logout: (session: OpenPasskey) => api.logout(session.token),
     // The balance of one further wallet of the list, as wallet-api answers it for that wallet (`importId`).
@@ -460,3 +452,23 @@ export function createWalletClient() {
 }
 
 export type WalletClient = ReturnType<typeof createWalletClient>;
+
+// "Passkey before every payment" of an unlocked wallet, as every payment object of the package requires it: the
+// session's PaymentConfirmation while the switch walletPaymentConfirmation and wallet-api's feature are on (see
+// passkey-desk.tsx), else the package's explicit "feature off", which reads nothing and asks nothing.
+export function paymentConfirmationOf(session: Pick<OpenPasskey, 'paymentConfirmation'>) {
+  return session.paymentConfirmation ?? PAYMENT_CONFIRMATION_OFF;
+}
+
+// The package's explicit "feature off", member by member, so the package's own object stays in this file (wallet
+// client rule): it reads nothing, prepares nothing, and a payment built with it asks no passkey.
+const PAYMENT_CONFIRMATION_OFF = {
+  get disabled() {
+    return PAYMENT_CONFIRMATION_DISABLED.disabled;
+  },
+  required: () => PAYMENT_CONFIRMATION_DISABLED.required(),
+  prepare: (...payment: Parameters<PaymentConfirmation['prepare']>) =>
+    PAYMENT_CONFIRMATION_DISABLED.prepare(...payment),
+  setting: () => PAYMENT_CONFIRMATION_DISABLED.setting(),
+  prepareChange: () => PAYMENT_CONFIRMATION_DISABLED.prepareChange(),
+};

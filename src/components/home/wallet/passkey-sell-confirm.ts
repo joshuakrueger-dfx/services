@@ -11,6 +11,9 @@ import type { SendReview } from './passkey-transfer';
 export interface SellConfirmRequest {
   // What the device signs, read from the prepared payment (sendReview): destination, amount and fee.
   review: SendReview;
+  // Opens the passkey prompt of this payment (the package's `approval.approve()`). The handler of the confirming
+  // click calls it as its first statement, before anything else runs (owner decision E6).
+  approve: () => void;
   decide: (confirmed: boolean) => void;
 }
 
@@ -30,11 +33,12 @@ export function subscribeSellConfirm(listener: () => void): () => void {
 
 // Shows the payment and answers with the user's click. Without a screen that shows it (no sheet is mounted) and while
 // another payment is shown, the answer is no: nothing is confirmed that was not seen. An answer counts once.
-export function confirmSellPayment(review: SendReview): Promise<boolean> {
+export function confirmSellPayment(review: SendReview, approve: () => void): Promise<boolean> {
   if (pending || listeners.size === 0) return Promise.resolve(false);
   return new Promise<boolean>((resolve) => {
     const request: SellConfirmRequest = {
       review,
+      approve,
       decide: (confirmed) => {
         if (pending !== request) return;
         pending = undefined;

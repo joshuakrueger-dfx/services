@@ -4,10 +4,14 @@ const mockSparkSession = jest.fn();
 jest.mock('@dfx.swiss/react', () => ({
   useSparkWallet: (session: unknown, options: unknown) => mockUseSparkWallet(session, options),
 }));
+const mockPaymentConfirmationDisabled = { disabled: true };
 jest.mock('../components/home/wallet/wallet-client', () => ({
   createWalletClient: () => ({
     sparkSession: (session: unknown, config: unknown) => mockSparkSession(session, config),
   }),
+  // The session's PaymentConfirmation, or the package's explicit "feature off".
+  paymentConfirmationOf: (session: { paymentConfirmation?: unknown }) =>
+    session.paymentConfirmation ?? mockPaymentConfirmationDisabled,
 }));
 jest.mock('../contexts/settings.context', () => ({
   useSettingsContext: () => ({
@@ -22,6 +26,7 @@ import type { WalletCurrency } from '../components/home/wallet/passkey-price';
 import type { OpenPasskey } from '../components/home/wallet/passkey-session';
 import {
   PasskeySparkBalance,
+  sparkClaimBlocked,
   PasskeySparkScope,
   SPARK_BALANCE_FAILED,
   SPARK_CONNECTING,
@@ -169,6 +174,7 @@ describe('PasskeySparkScope', () => {
     expect(mockUseSparkWallet).toHaveBeenLastCalledWith(session, {
       sessionToken: 'wallet-token',
       blockchain: BLOCKCHAIN,
+      paymentConfirmation: mockPaymentConfirmationDisabled,
     });
     expect(seen).toEqual({ status: 'open', wallet });
     expect(session.disconnect).not.toHaveBeenCalled();
@@ -179,12 +185,14 @@ describe('PasskeySparkScope', () => {
     const first = device();
     const second = device();
     mockSparkSession.mockReturnValueOnce(first).mockReturnValueOnce(second);
-    // Without one, as while the feature is off: the hook gets no such option.
+    // Without one, as while the feature is off: the hook gets the package's explicit "feature off" (the option is
+    // required).
     const view = render(scope(passkey(), SPARK_ON));
     await settle();
     expect(mockUseSparkWallet).toHaveBeenLastCalledWith(first, {
       sessionToken: 'wallet-token',
       blockchain: BLOCKCHAIN,
+      paymentConfirmation: mockPaymentConfirmationDisabled,
     });
 
     // The confirmation of the unlocked wallet: the device session is built anew with it, so every send asks it.
@@ -350,6 +358,7 @@ describe('PasskeySparkScope', () => {
     expect(mockUseSparkWallet).toHaveBeenLastCalledWith(second, {
       sessionToken: 'other-token',
       blockchain: BLOCKCHAIN,
+      paymentConfirmation: mockPaymentConfirmationDisabled,
     });
 
     // Another network in wallet-api's config is another session as well.
@@ -528,6 +537,7 @@ describe('PasskeySparkScope', () => {
       expect(mockUseSparkWallet).toHaveBeenLastCalledWith(shown, {
         sessionToken: 'wallet-token',
         blockchain: BLOCKCHAIN,
+        paymentConfirmation: mockPaymentConfirmationDisabled,
       });
       view.unmount();
     });
@@ -554,6 +564,7 @@ describe('PasskeySparkScope', () => {
       expect(mockUseSparkWallet).toHaveBeenLastCalledWith(session, {
         sessionToken: 'wallet-token',
         blockchain: BLOCKCHAIN,
+        paymentConfirmation: mockPaymentConfirmationDisabled,
       });
     });
   });
@@ -620,6 +631,29 @@ describe('PasskeySparkBalance', () => {
   it('renders nothing outside the Spark scope', () => {
     const { container } = render(<PasskeySparkBalance currency="CHF" />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  // wallet-api's word (the `errorCode` of the wallet state) that an incoming transfer is too large to claim.
+  it.each(['claim-leaf-limit', 'claim-answer-too-large'])(
+    'says that an incoming payment cannot be added to the balance while wallet-api reports %s',
+    async (code) => {
+      await renderBalance(walletState({ balance: { walletStatus: 'error', walletErrorCode: code } as never }));
+
+      expect(screen.getByTestId('passkey-spark-claim')).toHaveTextContent(
+        'An incoming payment is too large to be added to your balance right now.',
+      );
+      expect(screen.getByRole('alert')).not.toHaveTextContent(code);
+      // The balance wallet-api holds still shows.
+      expect(screen.getByTestId('passkey-spark-sats')).toHaveTextContent('2100 sats');
+    },
+  );
+
+  it('says nothing of that for any other state of the wallet', async () => {
+    await renderBalance(walletState({ balance: { walletErrorCode: 'something-else' } as never }));
+
+    expect(screen.queryByTestId('passkey-spark-claim')).not.toBeInTheDocument();
+    expect(sparkClaimBlocked(null)).toBe(false);
+    expect(sparkClaimBlocked(undefined)).toBe(false);
   });
 
   it("shows wallet-api's sats and how fresh they are there", async () => {

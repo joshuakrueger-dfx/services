@@ -46,7 +46,11 @@ export default function PasskeySellConfirmSheet(): JSX.Element | null {
           <button
             type="button"
             className="min-h-[52px] w-full rounded-[12px] border border-[transparent] bg-dfxBlue-800 px-4 py-2 text-base font-semibold leading-[1.5] text-white"
-            onClick={() => request.decide(true)}
+            onClick={() => {
+              // First statement of the click: the passkey prompt opens inside the user's gesture.
+              request.approve();
+              request.decide(true);
+            }}
           >
             {t('Confirm and send')}
           </button>

@@ -728,7 +728,8 @@ function ImportDetail(props: {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [destination, setDestination] = useState('');
   const [amount, setAmount] = useState('');
-  const [review, setReview] = useState<Review & { resolve: (ok: boolean) => void }>();
+  // `approve` opens the passkey prompt of the shown payment (the package's `approval.approve()`).
+  const [review, setReview] = useState<Review & { resolve: (ok: boolean) => void; approve: () => void }>();
   const [payment, setPayment] = useState<StoredPayment | undefined>(() => paymentsOf(imports).get(props.id));
   const [busy, setBusy] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
@@ -881,7 +882,7 @@ function ImportDetail(props: {
             amount: btcToSats(amount) as number,
             feeRate: 'normal',
           },
-          (prepared) =>
+          (prepared, approval) =>
             new Promise<boolean>((resolve) => {
               // A review that arrives after the screen closed is answered with no at once: nothing is signed.
               if (closed.current) return resolve(false);
@@ -897,7 +898,7 @@ function ImportDetail(props: {
                 resolve(ok);
               };
               reviewRef.current = answer;
-              setReview({ ...shown, resolve: answer });
+              setReview({ ...shown, resolve: answer, approve: () => approval.approve() });
             }),
         );
         finish({ txid: result.txid }, sender, shown as Review);
@@ -1037,7 +1038,14 @@ function ImportDetail(props: {
               <button className={button} onClick={() => review.resolve(false)}>
                 {t('Cancel')}
               </button>
-              <button className={`${button} bg-dfxBlue-800 text-white`} onClick={() => review.resolve(true)}>
+              <button
+                className={`${button} bg-dfxBlue-800 text-white`}
+                onClick={() => {
+                  // First statement of the click: the passkey prompt opens inside the user's gesture (decision E6).
+                  review.approve();
+                  review.resolve(true);
+                }}
+              >
                 {t('Confirm and send')}
               </button>
             </div>

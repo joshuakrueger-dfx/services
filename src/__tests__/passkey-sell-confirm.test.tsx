@@ -15,6 +15,8 @@ import PasskeySellConfirmSheet from '../components/home/wallet/passkey-sell-conf
 // and the sheet the sell screen renders for it.
 
 const DEPOSIT = `bcrt1q${'d'.repeat(38)}`;
+// Opens the passkey prompt of the payment (the package's approval.approve()).
+const approve = jest.fn();
 const review = { destination: DEPOSIT, amount: '12345', fee: '141', feeRate: '1', change: '7514' };
 
 describe('the confirming click of a sell payment', () => {
@@ -22,7 +24,7 @@ describe('the confirming click of a sell payment', () => {
 
   describe('without a screen that shows the payment', () => {
     it('answers no at once and shows nothing: nothing is confirmed that was not seen', async () => {
-      await expect(confirmSellPayment(review)).resolves.toBe(false);
+      await expect(confirmSellPayment(review, approve)).resolves.toBe(false);
       expect(pendingSellConfirm()).toBeUndefined();
     });
   });
@@ -39,7 +41,7 @@ describe('the confirming click of a sell payment', () => {
       render(<PasskeySellConfirmSheet />);
       let answer: Promise<boolean> | undefined;
       act(() => {
-        answer = confirmSellPayment(review);
+        answer = confirmSellPayment(review, approve);
       });
 
       const dialog = screen.getByRole('dialog', { name: 'Check the payment' });
@@ -57,7 +59,7 @@ describe('the confirming click of a sell payment', () => {
       render(<PasskeySellConfirmSheet />);
       let answered: boolean | undefined;
       act(() => {
-        void confirmSellPayment(review).then((confirmed) => {
+        void confirmSellPayment(review, approve).then((confirmed) => {
           answered = confirmed;
         });
       });
@@ -69,11 +71,19 @@ describe('the confirming click of a sell payment', () => {
         once: true,
       });
 
+      // Owner decision E6: the first thing the click does is to open the passkey prompt of this payment, while the
+      // payment is still the one shown.
+      const order: string[] = [];
+      approve.mockImplementation(() => order.push(pendingSellConfirm() ? 'approve' : 'approve after the answer'));
+      document.addEventListener('click', () => order.push('handler returned'), { once: true });
+
       await act(async () => {
         fireEvent.click(button);
+        expect(order).toEqual(['approve', 'handler returned']);
         await Promise.resolve();
       });
 
+      expect(approve).toHaveBeenCalledTimes(1);
       expect(settled).toEqual([true]);
       expect(pendingSellConfirm()).toBeUndefined();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -87,7 +97,7 @@ describe('the confirming click of a sell payment', () => {
       render(<PasskeySellConfirmSheet />);
       let answer: Promise<boolean> | undefined;
       act(() => {
-        answer = confirmSellPayment(review);
+        answer = confirmSellPayment(review, approve);
       });
 
       act(() => leave());
@@ -100,7 +110,7 @@ describe('the confirming click of a sell payment', () => {
       const { unmount } = render(<PasskeySellConfirmSheet />);
       let answer: Promise<boolean> | undefined;
       act(() => {
-        answer = confirmSellPayment(review);
+        answer = confirmSellPayment(review, approve);
       });
 
       unmount();
@@ -120,7 +130,7 @@ describe('the confirming click of a sell payment', () => {
       render(<PasskeySellConfirmSheet />);
       let first: Promise<boolean> | undefined;
       act(() => {
-        first = confirmSellPayment(review);
+        first = confirmSellPayment(review, approve);
       });
       const shown = pendingSellConfirm();
 
@@ -135,7 +145,7 @@ describe('the confirming click of a sell payment', () => {
     it('counts an answer once', async () => {
       const listener = jest.fn();
       const unsubscribe = subscribeSellConfirm(listener);
-      const answer = confirmSellPayment(review);
+      const answer = confirmSellPayment(review, approve);
       const request = pendingSellConfirm();
       expect(listener).toHaveBeenCalledTimes(1);
 
@@ -145,7 +155,7 @@ describe('the confirming click of a sell payment', () => {
       await expect(answer).resolves.toBe(false);
       expect(listener).toHaveBeenCalledTimes(2);
       unsubscribe();
-      await expect(confirmSellPayment(review)).resolves.toBe(false);
+      await expect(confirmSellPayment(review, approve)).resolves.toBe(false);
       expect(listener).toHaveBeenCalledTimes(2);
     });
   });

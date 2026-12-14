@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import {
+  paymentConfirmationRestart,
   paymentPromptOpen,
   setPaymentPrompt,
   subscribePaymentPrompt,
@@ -45,5 +46,17 @@ describe('the passkey prompt of a Bitcoin payment', () => {
 
     act(() => setPaymentPrompt(false));
     expect(screen.getByTestId('prompt')).toHaveTextContent('closed');
+  });
+});
+
+describe('a payment wallet-api closed for want of the passkey', () => {
+  it("is known by the package's code payment-confirmation-restart, and by nothing else", () => {
+    expect(paymentConfirmationRestart(Object.assign(new Error('x'), { code: 'payment-confirmation-restart' }))).toBe(
+      true,
+    );
+    expect(paymentConfirmationRestart(Object.assign(new Error('x'), { code: 'passkey-declined' }))).toBe(false);
+    expect(paymentConfirmationRestart(new Error('payment-confirmation-restart'))).toBe(false);
+    expect(paymentConfirmationRestart(null)).toBe(false);
+    expect(paymentConfirmationRestart(undefined)).toBe(false);
   });
 });

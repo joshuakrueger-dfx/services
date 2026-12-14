@@ -16,6 +16,8 @@ import {
   PASSKEY_NOT_CONFIRMED_KEPT,
   PASSKEY_NOT_CONFIRMED_TITLE,
   PASSKEY_PROMPT,
+  PASSKEY_REQUIRED_HINT,
+  PASSKEY_RESTART,
   setPaymentPrompt,
 } from '../components/home/wallet/passkey-payment-prompt';
 import {
@@ -221,5 +223,140 @@ describe('Bitcoin send with passkey before every payment', () => {
 
     await act(async () => resubmitted.resolve({ txid: 'b'.repeat(64) }));
     expect(screen.getByText('Payment sent')).toBeInTheDocument();
+  });
+
+  // Owner decision E6: the passkey prompt of a payment opens inside the click, so the click on Confirm and send opens
+  // it (the package's approval.approve()) before it answers the package and before anything else runs.
+  describe('the confirming click', () => {
+    const approve = jest.fn();
+    const approved = (passkeyRequired: boolean, outcomes: Array<() => Promise<SendResult>>) =>
+      jest.fn(async (_input, confirm) => {
+        const accepted = await confirm(REVIEW, { passkeyRequired, approve: () => approve() });
+        if (!accepted) throw new Error('cancelled');
+        return (outcomes.shift() as () => Promise<SendResult>)();
+      }) as jest.MockedFunction<SendPayment>;
+
+    beforeEach(() => approve.mockReset());
+
+    it('opens the passkey prompt as the first thing it does, before the handler returns', async () => {
+      const outcome = deferred<SendResult>();
+      await openReview(approved(true, [() => outcome.promise]));
+      const order: string[] = [];
+      approve.mockImplementation(() =>
+        order.push(screen.queryByRole('button', { name: 'Confirm and send' }) ? 'approve' : 'approve after the review'),
+      );
+      const button = screen.getByRole('button', { name: 'Confirm and send' });
+      // The document hears the click after the button's handler has returned.
+      document.addEventListener('click', () => order.push('handler returned'), { once: true });
+      expect(approve).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.click(button);
+        expect(order).toEqual(['approve', 'handler returned']);
+      });
+
+      expect(approve).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+    });
+
+    it('says on the review that the passkey is asked when the click opens a prompt, and nothing otherwise', async () => {
+      const view = await openReview(approved(true, [() => new Promise(() => undefined)]));
+      expect(screen.getByTestId('passkey-send-passkey-asked')).toHaveTextContent(PASSKEY_REQUIRED_HINT);
+      view.unmount();
+
+      await openReview(approved(false, [() => new Promise(() => undefined)]));
+      expect(screen.queryByTestId('passkey-send-passkey-asked')).not.toBeInTheDocument();
+    });
+
+    it('opens no prompt when the user goes back', async () => {
+      await openReview(approved(true, [() => new Promise(() => undefined)]));
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      });
+
+      expect(approve).not.toHaveBeenCalled();
+    });
+  });
+
+  // A late 403: the account asks for the passkey and wallet-api closed the payment without it (the setting was
+  // switched on meanwhile). Nothing was sent; the page prepares the payment again, once, with the passkey first.
+  describe('a payment wallet-api closed for want of the passkey (payment-confirmation-restart)', () => {
+    const restart = () => Object.assign(new Error('restart'), { code: 'payment-confirmation-restart' });
+
+    it('prepares the payment again by itself and says on the review that the passkey confirms it', async () => {
+      const outcome = deferred<SendResult>();
+      const send = sender([() => Promise.reject(restart()), () => outcome.promise]);
+      await openReview(send);
+      expect(screen.queryByTestId('passkey-send-passkey-restart')).not.toBeInTheDocument();
+
+      await confirmPayment();
+
+      // Not an error: the review of the payment prepared anew, with its own note.
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+      expect(screen.queryByTestId('passkey-send-review-error')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('passkey-send-confirmed-error')).not.toBeInTheDocument();
+      expect(screen.getByTestId('passkey-send-passkey-restart')).toHaveTextContent(PASSKEY_RESTART);
+      expect(screen.getByRole('button', { name: 'Confirm and send' })).toBeEnabled();
+
+      await confirmPayment();
+      await act(async () => outcome.resolve({ txid: 'a'.repeat(64) }));
+      expect(screen.getByText('Payment sent')).toBeInTheDocument();
+    });
+
+    it('shows a second such end with its sentence and prepares nothing a third time', async () => {
+      const send = sender([() => Promise.reject(restart()), () => Promise.reject(restart())]);
+      await openReview(send);
+
+      await confirmPayment();
+      await confirmPayment();
+
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('passkey-send-confirmed-error')).toHaveTextContent(
+        'Your account asks for your passkey before every payment. Nothing was sent. Please start the payment again.',
+      );
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    });
+
+    it('drops the note when the user prepares the payment anew', async () => {
+      const send = sender([() => Promise.reject(restart()), () => new Promise(() => undefined)]);
+      await openReview(send);
+      await confirmPayment();
+      expect(screen.getByTestId('passkey-send-passkey-restart')).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      });
+
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(screen.queryByTestId('passkey-send-passkey-restart')).not.toBeInTheDocument();
+    });
+
+    it('prepares the payment again as well when the kept signed payment is closed that way on Try again', async () => {
+      const kept = Object.assign(new Error('unknown'), {
+        code: 'submit-unknown',
+        prepared: { prepare: { prepareId: 'p1' } },
+        signed: { txid: 'b'.repeat(64) },
+      });
+      const send = sender([() => Promise.reject(kept), () => new Promise(() => undefined)]);
+      const resubmit = jest.fn(() => Promise.reject(restart()));
+      await openReview(send, { resubmit });
+      await confirmPayment();
+      expect(screen.getByTestId('passkey-send-confirmed-error')).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      });
+
+      // The package discarded the kept payment: a new payment is prepared and shown for its confirmation.
+      expect(resubmit).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('passkey-send-confirmed-error')).not.toBeInTheDocument();
+      expect(screen.getByTestId('passkey-send-passkey-restart')).toHaveTextContent(PASSKEY_RESTART);
+    });
   });
 });

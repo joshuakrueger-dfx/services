@@ -10,6 +10,7 @@ import PasskeyPaymentConfirmation, {
   PAYMENT_PASSKEY_DECLINED,
   PAYMENT_PASSKEY_LOADING,
   PAYMENT_PASSKEY_LOAD_FAILED,
+  PAYMENT_PASSKEY_NOT_READY,
   PAYMENT_PASSKEY_OFF,
   PAYMENT_PASSKEY_ON,
   PAYMENT_PASSKEY_TITLE,
@@ -28,12 +29,30 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
 
 const setting = jest.fn();
 const change = jest.fn();
-const control = { setting: () => setting(), change: (value: boolean) => change(value) };
+// The package's prepareChange(): it fetches the challenge of a change and answers the change that is ready for the
+// click, whose change(value) opens the passkey prompt at once.
+const prepareChange = jest.fn();
+const control = { setting: () => setting(), prepareChange: () => prepareChange() };
+const LIFETIME_MS = 300_000;
+
+function ready() {
+  return { expiresAt: Date.now() + LIFETIME_MS, change: (value: boolean) => change(value) };
+}
+
+beforeEach(() => {
+  // CRA's Jest config resets mock implementations before each test.
+  prepareChange.mockImplementation(async () => ready());
+});
+
+async function settle() {
+  await act(async () => undefined);
+  await act(async () => undefined);
+}
 
 async function show(stored: boolean) {
   setting.mockResolvedValue(stored);
   const view = render(<PasskeyPaymentConfirmation control={control} />);
-  await act(async () => undefined);
+  await settle();
   return view;
 }
 
@@ -58,8 +77,127 @@ describe('PasskeyPaymentConfirmation', () => {
     expect(toggle()).toHaveAttribute('aria-checked', 'false');
     expect(change).not.toHaveBeenCalled();
 
+    // Nothing is prepared before the value is known.
+    expect(prepareChange).not.toHaveBeenCalled();
+
     await act(async () => answer.resolve(true));
+    await settle();
     expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(toggle()).toBeEnabled();
+    expect(screen.getByRole('status')).toHaveTextContent(PAYMENT_PASSKEY_ON);
+  });
+
+  // Owner decision E6: a passkey prompt opens only inside the click, so the challenge of a change is fetched before
+  // the switch is offered.
+  it('offers the switch only while a change is ready for the click', async () => {
+    const prepared = deferred<ReturnType<typeof ready>>();
+    prepareChange.mockReturnValue(prepared.promise);
+    setting.mockResolvedValue(false);
+    render(<PasskeyPaymentConfirmation control={control} />);
+    await settle();
+
+    // The value is known, the challenge is not there yet: the switch shows the value and takes no click.
+    expect(row()).toHaveAttribute('data-status', 'ready');
+    expect(prepareChange).toHaveBeenCalledTimes(1);
+    expect(toggle()).toBeDisabled();
+    expect(toggle()).toHaveAttribute('data-change-ready', 'false');
+    fireEvent.click(toggle());
+    expect(change).not.toHaveBeenCalled();
+
+    await act(async () => prepared.resolve(ready()));
+    expect(toggle()).toBeEnabled();
+    expect(toggle()).toHaveAttribute('data-change-ready', 'true');
+  });
+
+  it('opens the passkey prompt as the first thing the click on the switch does', async () => {
+    await show(false);
+    const order: string[] = [];
+    const stored = deferred<boolean>();
+    change.mockImplementation(() => {
+      // What the package's change() has done when it returns: the browser's passkey request is open.
+      order.push(`change while ${row().getAttribute('data-status')}`);
+      return stored.promise;
+    });
+
+    fireEvent.click(toggle());
+
+    // The handler has returned and nothing asynchronous has run: change() was called, before the row changed.
+    expect(order).toEqual(['change while ready']);
+    expect(change).toHaveBeenCalledWith(true);
+    expect(row()).toHaveAttribute('data-status', 'changing');
+    await act(async () => stored.resolve(true));
+  });
+
+  it('fetches a new change after each one, because a change uses its challenge up', async () => {
+    await show(false);
+    expect(prepareChange).toHaveBeenCalledTimes(1);
+    change.mockResolvedValue(true);
+
+    fireEvent.click(toggle());
+    await settle();
+
+    expect(prepareChange).toHaveBeenCalledTimes(2);
+    expect(toggle()).toBeEnabled();
+    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('fetches a new change 60 seconds before the challenge at hand runs out', async () => {
+    jest.useFakeTimers();
+    try {
+      await show(false);
+      expect(prepareChange).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        jest.advanceTimersByTime(LIFETIME_MS - 60_000 - 1);
+      });
+      expect(prepareChange).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      await settle();
+      expect(prepareChange).toHaveBeenCalledTimes(2);
+      expect(toggle()).toBeEnabled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('waits at least a second before it asks again for a challenge that is about to run out', async () => {
+    jest.useFakeTimers();
+    try {
+      prepareChange.mockImplementation(async () => ({ ...ready(), expiresAt: Date.now() + 1_000 }));
+      await show(false);
+      expect(prepareChange).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        jest.advanceTimersByTime(999);
+      });
+      expect(prepareChange).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(prepareChange).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('says that the setting cannot be changed while no challenge could be fetched, and tries again on request', async () => {
+    prepareChange.mockRejectedValue(new Error('offline'));
+    await show(true);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(PAYMENT_PASSKEY_NOT_READY);
+    // The value wallet-api holds still shows; the switch takes no click.
+    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(toggle()).toBeDisabled();
+
+    prepareChange.mockImplementation(async () => ready());
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+
+    // Only the challenge is fetched again, not the setting.
+    expect(setting).toHaveBeenCalledTimes(1);
+    expect(prepareChange).toHaveBeenCalledTimes(2);
     expect(toggle()).toBeEnabled();
     expect(screen.getByRole('status')).toHaveTextContent(PAYMENT_PASSKEY_ON);
   });
@@ -193,6 +331,19 @@ describe('PasskeyPaymentConfirmation', () => {
     const failed = render(<PasskeyPaymentConfirmation control={control} />);
     failed.unmount();
     await act(async () => failing.reject(new Error('late')));
+
+    // A challenge that arrives, or fails, after the settings were closed.
+    const lateChange = deferred<ReturnType<typeof ready>>();
+    prepareChange.mockReturnValue(lateChange.promise);
+    const preparing = await show(false);
+    preparing.unmount();
+    await act(async () => lateChange.resolve(ready()));
+    const failedChange = deferred<ReturnType<typeof ready>>();
+    prepareChange.mockReturnValue(failedChange.promise);
+    const refusing = await show(false);
+    refusing.unmount();
+    await act(async () => failedChange.reject(new Error('late')));
+    prepareChange.mockImplementation(async () => ready());
 
     const stored = deferred<boolean>();
     const view = await show(false);

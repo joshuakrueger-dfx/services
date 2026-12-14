@@ -475,13 +475,23 @@ switch off, never on: `window.__dfxHandbookPortfolioOff` (`passkey-desk.tsx`) sw
   and the passkey that the package asks before a payment is signed): it takes effect only while wallet-api reports
   its own feature (`features.paymentConfirmation` of `GET /v1/wallet/config`).
   When the switch is off, or wallet-api reports the feature off, the wallet builds no `PaymentConfirmation`, the
-  settings show no group Payments, no request goes to `/v1/wallet/payment-confirmation`, and `BitcoinSend` and the
-  Spark session are built without it, so both sends run exactly as before. `src/__tests__/passkey-desk.test.tsx` and
-  `src/__tests__/wallet-client.test.ts` test both positions. The setting itself is stored in wallet-api, per account,
+  settings show no group Payments, no request goes to `/v1/wallet/payment-confirmation`, and `BitcoinSend`, the Spark
+  session and `useSparkWallet` get the package's explicit "feature off" (`PAYMENT_CONFIRMATION_DISABLED`; the option
+  is required by the package), which reads nothing and asks nothing, so the sends run exactly as before.
+  `src/__tests__/passkey-desk.test.tsx` and `src/__tests__/wallet-client.test.ts` test both positions. The passkey
+  prompt starts in the click (owner decision E6): the package prepares the passkey before a confirm step is offered,
+  and the handler of every confirming click calls the package's `approval.approve()`, `wallet.confirmSend()` or the
+  prepared `change(value)` of the setting as its first statement, with nothing awaited before it; a unit test per
+  click handler checks that (`passkey-send-passkey.test.tsx`, `passkey-cancel-payment.test.tsx`,
+  `passkey-imports-sheet.test.tsx`, `passkey-sell-confirm.test.tsx`, `passkey-spark-send.test.tsx`,
+  `passkey-payment-confirmation.test.tsx`). The switch of the setting is offered only while a change is ready for the
+  click. A payment wallet-api closes because the account asks for the passkey and it carried none
+  (`payment-confirmation-restart`) is started again once, with the confirmation first. The setting itself is stored in wallet-api, per account,
   and is off by default; no file here and nothing on the device holds it. While the account's setting is on, a DFX
   sell paid from the wallet shows the prepared payment for a confirming click directly before the passkey prompt
   (`passkey-sell-confirm.ts`, rendered by the sell screen); the package reads the setting for each payment, and the
-  sell flow takes the answer from that read. With the switch, wallet-api's feature or the setting off, the sell runs
+  sell flow takes the answer from the approval the package hands to its confirm step (`approval.passkeyRequired`);
+  the app reads the setting nowhere itself. With the switch, wallet-api's feature or the setting off, the sell runs
   as before and sends no further request; `src/__tests__/passkey-payment.test.ts` tests both positions.
 - The destination check of the send page has no switch in these files: it follows wallet-api's own switch
   (`features.destinationCheck` of `GET /v1/wallet/config`). While wallet-api
@@ -1430,7 +1440,8 @@ wrap the DFX API; `wallet-client.ts` may also import what it builds its `WalletA
 `WalletApi`), the device store of a password wallet (`createDefaultKeyValueStore`), the Spark session of the device on that same `WalletApi`, the check of the Spark network wallet-api names and the
 check of the SSP a local wallet-api names for its own Spark regtest (`SparkDeviceSession`, `sparkNetworkOf`,
 `sparkLocalSspOf`; switch `walletSpark`), the account's "passkey before every payment" on that
-same `WalletApi` (`PaymentConfirmation`; switch `walletPaymentConfirmation`), `passkey-spark.tsx` the screen state of that session
+same `WalletApi` and the package's explicit "feature off" of it (`PaymentConfirmation`,
+`PAYMENT_CONFIRMATION_DISABLED`; switch `walletPaymentConfirmation`), `passkey-spark.tsx` the screen state of that session
 (`useSparkWallet` of `@dfx.swiss/react`), the key ring of the words a reload
 kept (`KeyRing`, see [Reload of the passkey wallet](#reload-of-the-passkey-wallet)), `passkey-guard.ts` the guards of
 the open wallet (`IdleLock`, `TabLock`: a timer, activity and visibility events and a Web Lock of this browser, no

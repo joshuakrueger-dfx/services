@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ImportedWalletEntry } from '@dfx.swiss/wallet';
 
 const mockSend = jest.fn();
+// The approval the package hands to confirm(): the confirming click calls approve() first (owner decision E6).
+const approve = jest.fn();
+const APPROVAL = { passkeyRequired: false, approve: () => approve() };
 const mockSubmit = jest.fn();
 const mockOpenImportsWithPassword = jest.fn();
 // The lock hold of a payment (passkey-guard.ts): plain counters, which the Jest setup does not reset.
@@ -181,6 +184,7 @@ afterAll(() => {
 describe('imported wallets sheet (M-03 part B)', () => {
   beforeEach(() => {
     mockSend.mockReset();
+    approve.mockReset();
     mockSubmit.mockReset();
     mockHold.held = 0;
     mockHold.taken = 0;
@@ -527,6 +531,30 @@ describe('imported wallets sheet (M-03 part B)', () => {
     expect(screen.queryByText('wpkh-0-late')).toBeNull();
   });
 
+  // Owner decision E6: the passkey prompt of a payment opens inside the click, so the click handler opens it before it
+  // answers the package and before anything else can run.
+  it('opens the passkey prompt as the first thing the click on Confirm and send does', async () => {
+    const order: string[] = [];
+    approve.mockImplementation(() => order.push('approve'));
+    mockSend.mockImplementation(async (_params, confirm) => {
+      const ok = await confirm(PREPARED, { passkeyRequired: true, approve: () => approve() });
+      order.push(`answered ${String(ok)}`);
+      return { txid: 'c'.repeat(64) };
+    });
+    await openSavings(fakeImports());
+    await reviewPayment();
+    expect(approve).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Confirm and send'));
+      // The handler has returned and nothing asynchronous has run: the prompt is open already.
+      expect(approve).toHaveBeenCalledTimes(1);
+      expect(order).toEqual(['approve']);
+    });
+    expect(order).toEqual(['approve', 'answered true']);
+    expect(await screen.findByText(`Sent. Transaction: ${'c'.repeat(64)}`)).toBeTruthy();
+  });
+
   it('sends from the BIP-84 coins of an import after a review of the device-checked payment', async () => {
     const imports = fakeImports();
     mockSend.mockImplementation(async (params, confirm) => {
@@ -538,7 +566,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
         feeRate: 'normal',
       });
       expect(mockHold.held).toBe(0);
-      const ok = await confirm(PREPARED);
+      const ok = await confirm(PREPARED, APPROVAL);
       if (!ok) throw Object.assign(new Error('no'), { code: 'send-cancelled' });
       // From the confirmation to its end the payment holds every lock off, as a payment of the passkey wallet does.
       expect(mockHold.held).toBe(1);
@@ -560,7 +588,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('cancels at the review without sending, and closes the review after a failure', async () => {
     mockSend.mockImplementation(async (_params, confirm) => {
-      const ok = await confirm(PREPARED);
+      const ok = await confirm(PREPARED, APPROVAL);
       if (!ok) throw Object.assign(new Error('no'), { code: 'send-cancelled' });
       throw new Error('signing failed');
     });
@@ -585,7 +613,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('drops the message of a cancelled review when the next payment is sent', async () => {
     mockSend.mockImplementationOnce(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       throw Object.assign(new Error('no'), { code: 'send-cancelled' });
     });
     await openSavings(fakeImports());
@@ -595,7 +623,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
     });
     expect(await screen.findByText('The payment was not sent.')).toBeTruthy();
     mockSend.mockImplementationOnce(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       return { txid: 'd'.repeat(64) };
     });
     await reviewPayment();
@@ -609,7 +637,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('keeps a payment whose outcome is unknown and submits that same payment again, never a new one', async () => {
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       throw submitFailure('submit-unknown');
     });
     const second = later<{ txid: string }>();
@@ -642,7 +670,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('shows a final refusal with wallet-api words and offers only to drop it', async () => {
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       throw submitFailure('submit-refused', { userMessage: 'The network refused this payment.', retryable: false });
     });
     await openSavings(fakeImports());
@@ -659,7 +687,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('shows wallet-api words next to a payment whose outcome is unknown, and offers to submit it again', async () => {
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       throw submitFailure('submit-unknown', { userMessage: 'Another payment is still being sent.', retryable: true });
     });
     await openSavings(fakeImports());
@@ -674,7 +702,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('offers no new submit of a refusal without retry hint, and shows no raw text of the node', async () => {
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       throw submitFailure('submit-refused');
     });
     await openSavings(fakeImports());
@@ -689,7 +717,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('shows why a payment was refused, submits it again on request, or drops it', async () => {
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       throw submitFailure('submit-refused', { userMessage: 'Another payment is still being sent.', retryable: true });
     });
     mockSubmit.mockRejectedValueOnce(new Error('offline'));
@@ -714,7 +742,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
     const onClose = jest.fn();
     let answer: Promise<boolean> | undefined;
     mockSend.mockImplementation(async (_params, confirm) => {
-      answer = confirm(PREPARED);
+      answer = confirm(PREPARED, APPROVAL);
       const ok = await answer;
       if (!ok) throw Object.assign(new Error('no'), { code: 'send-cancelled' });
       return { txid: 'x' };
@@ -734,7 +762,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
   it('shows a payment still being sent on the next screen, and its result, never a second payment', async () => {
     const gate = later<{ txid: string }>();
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       return gate.promise;
     });
     const imports = fakeImports();
@@ -763,7 +791,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
   it('shows a payment sent after its screen closed once on the next screen', async () => {
     const gate = later<{ txid: string }>();
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       return gate.promise;
     });
     const imports = fakeImports();
@@ -787,7 +815,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
   it('leaves a payment sent after two screens closed for the third screen to show once', async () => {
     const gate = later<{ txid: string }>();
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       return gate.promise;
     });
     const imports = fakeImports();
@@ -812,7 +840,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
   it('follows a payment that fails after its screen closed into the kept payment on the next screen', async () => {
     const gate = later<{ txid: string }>();
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       return gate.promise;
     });
     const imports = fakeImports();
@@ -833,7 +861,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
   it('offers a new payment on the next screen when a followed payment fails before it was submitted', async () => {
     const gate = later<{ txid: string }>();
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       return gate.promise;
     });
     const imports = fakeImports();
@@ -854,7 +882,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('keeps a payment with an unknown outcome when the screen closes and shows it again, never a new send', async () => {
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       throw submitFailure('submit-unknown');
     });
     mockSubmit.mockResolvedValueOnce({ txid: 'e'.repeat(64) });
@@ -883,7 +911,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
 
   it('closes an open remove confirmation when a payment is kept', async () => {
     mockSend.mockImplementation(async (_params, confirm) => {
-      await confirm(PREPARED);
+      await confirm(PREPARED, APPROVAL);
       throw submitFailure('submit-unknown');
     });
     await openSavings(fakeImports());
@@ -948,7 +976,7 @@ describe('imported wallets sheet (M-03 part B)', () => {
     let answer: Promise<boolean> | undefined;
     mockSend.mockImplementation(async (_params, confirm) => {
       await preparing.promise;
-      answer = confirm(PREPARED);
+      answer = confirm(PREPARED, APPROVAL);
       if (!(await answer)) throw Object.assign(new Error('no'), { code: 'send-cancelled' });
       return { txid: 'c'.repeat(64) };
     });

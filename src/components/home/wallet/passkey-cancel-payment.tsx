@@ -2,6 +2,7 @@ import type { BitcoinSend, PreparedBitcoinCancel } from '@dfx.swiss/wallet';
 import { useEffect, useRef, useState } from 'react';
 import { formatBtc } from './passkey-bitcoin';
 import { passkeyErrorCode, passkeyErrorMessage } from './passkey-error-text';
+import { PASSKEY_RESTART, paymentConfirmationRestart } from './passkey-payment-prompt';
 
 export const CANCEL_REVIEW_TITLE = 'Cancel this payment?';
 export const CANCEL_REVIEW_BODY =
@@ -62,7 +63,9 @@ function submitFailure(error: unknown): SubmitFailure | undefined {
 
 type Step =
   | { status: 'preparing' }
-  | { status: 'review'; prepared: PreparedBitcoinCancel }
+  // `passkey`: wallet-api closed the first attempt because the account asks for the passkey, and this is the
+  // cancellation prepared again; the review says that the passkey confirms it.
+  | { status: 'review'; prepared: PreparedBitcoinCancel; passkey?: boolean }
   | { status: 'sending'; prepared: PreparedBitcoinCancel }
   | { status: 'submit-failed'; failure: SubmitFailure; message: string; retry: boolean }
   | { status: 'error'; message: string };
@@ -94,6 +97,8 @@ export default function PasskeyCancelPayment({
   onSentRef.current = onSent;
   // The answer to the SDK's confirm callback while the review is shown.
   const decision = useRef<(confirmed: boolean) => void>();
+  // Opens the passkey prompt of the reviewed cancellation (the package's `approval.approve()`).
+  const approve = useRef<() => void>();
 
   function failed(error: unknown): void {
     const failure = submitFailure(error);
@@ -111,24 +116,37 @@ export default function PasskeyCancelPayment({
 
   useEffect(() => {
     let alive = true;
-    sendRef.current
-      .cancelPayment(
-        txid,
-        (prepared) =>
-          new Promise<boolean>((resolve) => {
-            if (!alive) return resolve(false);
-            decision.current = resolve;
-            setStep({ status: 'review', prepared });
-          }),
-      )
-      .then(() => {
-        if (alive) onSentRef.current();
-      })
-      .catch((error: unknown) => {
-        // Keep payment or leaving the page declined it; the SDK released it.
-        if (!alive || (error as { code?: string } | null)?.code === 'send-cancelled') return;
-        failed(error);
-      });
+    // wallet-api closed the cancellation because the account asks for the passkey and it carried none (the setting
+    // was switched on meanwhile): nothing was sent, and it is prepared again once, with the passkey first.
+    let restarted = false;
+    const run = (): void => {
+      sendRef.current
+        .cancelPayment(
+          txid,
+          (prepared, approval) =>
+            new Promise<boolean>((resolve) => {
+              if (!alive) return resolve(false);
+              decision.current = resolve;
+              approve.current = () => approval.approve();
+              setStep({ status: 'review', prepared, passkey: restarted });
+            }),
+        )
+        .then(() => {
+          if (alive) onSentRef.current();
+        })
+        .catch((error: unknown) => {
+          // Keep payment or leaving the page declined it; the SDK released it.
+          if (!alive || (error as { code?: string } | null)?.code === 'send-cancelled') return;
+          if (paymentConfirmationRestart(error) && !restarted) {
+            restarted = true;
+            setStep({ status: 'preparing' });
+            run();
+            return;
+          }
+          failed(error);
+        });
+    };
+    run();
     return () => {
       alive = false;
       // Leaving the page while the review is shown declines it: the SDK releases the prepared cancellation.
@@ -147,7 +165,10 @@ export default function PasskeyCancelPayment({
     resolve?.(confirmed);
   }
 
+  // The click on the confirming button. Its first statement opens the passkey prompt where the account asks for one
+  // (owner decision E6): nothing may run between the click and the prompt.
   function confirm(prepared: PreparedBitcoinCancel): void {
+    approve.current?.();
     setStep({ status: 'sending', prepared });
     answer(true);
   }
@@ -212,6 +233,11 @@ export default function PasskeyCancelPayment({
       {prepared && (
         <>
           <p className="py-3 text-dfxGray-800">{t(CANCEL_REVIEW_BODY)}</p>
+          {step.status === 'review' && step.passkey ? (
+            <p role="status" className="pb-3 text-dfxBlue-800" data-testid="passkey-cancel-passkey-restart">
+              {t(PASSKEY_RESTART)}
+            </p>
+          ) : null}
           <dl className="overflow-hidden rounded-[16px] bg-dfxGray-300">
             {[
               [CANCEL_REFUND_LABEL, formatBtc(prepared.prepare.refund)],

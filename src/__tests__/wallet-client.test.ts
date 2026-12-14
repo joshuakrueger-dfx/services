@@ -37,6 +37,9 @@ const mockSendCreated = jest.fn((_deps: unknown) => undefined);
 const mockImportsCreated = jest.fn((_deps: unknown, _session: unknown) => undefined);
 const mockSparkCreated = jest.fn((_options: unknown) => undefined);
 const mockConfirmationCreated = jest.fn((_options: unknown) => undefined);
+// The explicit "feature off" of the required option paymentConfirmation, as the client hands it on: the package's
+// own, member by member (the mock below).
+const paymentConfirmationOff = expect.objectContaining({ disabled: true });
 const mockSparkNetworkOf = jest.fn((_config: unknown, _gate: unknown): unknown => 'regtest');
 const mockSparkLocalSspOf = jest.fn((_config: unknown, _gate: unknown): unknown => undefined);
 const mockNetwork = jest.fn((_env: unknown) => 'regtest');
@@ -89,6 +92,13 @@ jest.mock('@dfx.swiss/wallet', () => ({
   },
   sparkNetworkOf: (config: unknown, gate: unknown) => mockSparkNetworkOf(config, gate),
   sparkLocalSspOf: (config: unknown, gate: unknown) => mockSparkLocalSspOf(config, gate),
+  PAYMENT_CONFIRMATION_DISABLED: {
+    disabled: true,
+    required: () => Promise.resolve(false),
+    prepare: (kind: string, paymentId: string) => Promise.reject(new Error(`off ${kind} ${paymentId}`)),
+    setting: () => Promise.resolve(false),
+    prepareChange: () => Promise.reject(new Error('off')),
+  },
   PaymentConfirmation: function PaymentConfirmation(options: unknown) {
     mockConfirmationCreated(options);
     return { confirmation: true };
@@ -121,7 +131,12 @@ jest.mock('../components/home/wallet/passkey-host', () => ({
 import { credentialBytes } from '../components/home/wallet/passkey-bytes';
 import { paymentPromptOpen, setPaymentPrompt } from '../components/home/wallet/passkey-payment-prompt';
 import type { OpenPasskey } from '../components/home/wallet/passkey-session';
-import { createWalletApi, createWalletClient, reloadDevice } from '../components/home/wallet/wallet-client';
+import {
+  createWalletApi,
+  createWalletClient,
+  paymentConfirmationOf,
+  reloadDevice,
+} from '../components/home/wallet/wallet-client';
 import { Api } from '../config/api';
 import { FeatureFlags } from '../config/feature-flags';
 
@@ -807,11 +822,13 @@ describe('createWalletClient', () => {
       api: mockWalletApiCreated.mock.calls[0][1],
       keys,
       token: 'wallet-token',
+      paymentConfirmation: paymentConfirmationOff,
+      onPasskeyPrompt: expect.any(Function),
     });
   });
 
   describe('passkey before every payment', () => {
-    const passkey = { required: jest.fn(), confirm: jest.fn() };
+    const passkey = { required: jest.fn(), prepare: jest.fn() };
     const withPasskey = { ...session, paymentConfirmation: passkey } as unknown as OpenPasskey;
     type Built = { paymentConfirmation?: unknown; onPasskeyPrompt?: (state: 'open' | 'closed') => void };
     const built = () => mockSendCreated.mock.calls[0][0] as Built;
@@ -831,16 +848,18 @@ describe('createWalletClient', () => {
       });
     });
 
-    it('gives a Bitcoin payment no confirmation while the session has none: the payment is built as before', () => {
+    // The option is required by the package: without a confirmation of the session the app says "feature off"
+    // explicitly, which reads nothing and asks nothing.
+    it("gives a Bitcoin payment the package's explicit feature-off while the session has no confirmation", () => {
       createWalletClient().bitcoinSend(session, keys);
 
       expect(mockSendCreated.mock.calls[0][0]).toEqual({
         api: mockWalletApiCreated.mock.calls[0][1],
         keys,
         token: 'wallet-token',
+        paymentConfirmation: paymentConfirmationOff,
+        onPasskeyPrompt: expect.any(Function),
       });
-      expect(mockSendCreated.mock.calls[0][0]).not.toHaveProperty('paymentConfirmation');
-      expect(mockSendCreated.mock.calls[0][0]).not.toHaveProperty('onPasskeyPrompt');
     });
 
     it("gives a Bitcoin payment the session's confirmation itself: nothing of the app stands between the package and it", () => {
@@ -848,51 +867,37 @@ describe('createWalletClient', () => {
 
       expect(built().paymentConfirmation).toBe(passkey);
       expect(passkey.required).not.toHaveBeenCalled();
-      expect(passkey.confirm).not.toHaveBeenCalled();
+      expect(passkey.prepare).not.toHaveBeenCalled();
     });
 
-    // The sell flow (passkey-payment.ts) learns the setting from the package's own read: no request of its own.
-    it("reports the setting the package reads through the session's confirmation, and adds no read of its own", async () => {
-      const onRequired = jest.fn();
-      const assertion = { challengeId: 'c', response: {} };
-      passkey.required.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-      passkey.confirm.mockResolvedValue(assertion);
-      createWalletClient().bitcoinSend(withPasskey, keys, onRequired);
-      const given = built().paymentConfirmation as {
-        required: () => Promise<boolean>;
-        confirm: (kind: string, paymentId: string) => Promise<unknown>;
-      };
+    it('gives the payment of an imported wallet the same confirmation, or the explicit feature-off', () => {
+      const opened = { keys: { opened: true } } as never;
+      const client = createWalletClient();
 
-      // Building it reads and asks nothing.
-      expect(passkey.required).not.toHaveBeenCalled();
-      expect(onRequired).not.toHaveBeenCalled();
+      client.importSend(withPasskey, opened);
+      client.importSend(session, opened);
 
-      await expect(given.required()).resolves.toBe(true);
-      expect(onRequired).toHaveBeenLastCalledWith(true);
-      await expect(given.required()).resolves.toBe(false);
-      expect(onRequired).toHaveBeenLastCalledWith(false);
-      // One read of the account's setting per read of the package.
-      expect(passkey.required).toHaveBeenCalledTimes(2);
-      expect(onRequired).toHaveBeenCalledTimes(2);
-
-      // The passkey is asked by the session's confirmation, for exactly the payment the package names.
-      await expect(given.confirm('bitcoin', 'prepare-1')).resolves.toBe(assertion);
-      expect(passkey.confirm).toHaveBeenCalledTimes(1);
-      expect(passkey.confirm).toHaveBeenCalledWith('bitcoin', 'prepare-1');
-      expect(built().onPasskeyPrompt).toEqual(expect.any(Function));
-    });
-
-    it('reports nothing and reads nothing while the session has no confirmation', () => {
-      const onRequired = jest.fn();
-
-      createWalletClient().bitcoinSend(session, keys, onRequired);
-
-      expect(mockSendCreated.mock.calls[0][0]).toEqual({
-        api: mockWalletApiCreated.mock.calls[0][1],
-        keys,
-        token: 'wallet-token',
+      expect(mockSendCreated.mock.calls[0][0]).toMatchObject({ keys: { opened: true }, paymentConfirmation: passkey });
+      expect(mockSendCreated.mock.calls[1][0]).toMatchObject({
+        keys: { opened: true },
+        paymentConfirmation: paymentConfirmationOff,
       });
-      expect(onRequired).not.toHaveBeenCalled();
+      const report = (mockSendCreated.mock.calls[0][0] as Built).onPasskeyPrompt as (state: 'open' | 'closed') => void;
+      report('open');
+      expect(paymentPromptOpen()).toBe(true);
+      report('closed');
+      expect(paymentPromptOpen()).toBe(false);
+    });
+
+    it('names the confirmation every payment object of a session gets', async () => {
+      expect(paymentConfirmationOf(withPasskey)).toBe(passkey);
+      // Without one: the package's explicit "feature off", which reads nothing and prepares nothing.
+      const off = paymentConfirmationOf(session);
+      expect(off.disabled).toBe(true);
+      await expect(off.required()).resolves.toBe(false);
+      await expect(off.setting()).resolves.toBe(false);
+      await expect(off.prepare('bitcoin', 'prepare-1')).rejects.toThrow('off bitcoin prepare-1');
+      await expect(off.prepareChange()).rejects.toThrow('off');
     });
 
     it("tells the send page what the package reports of the payment's passkey prompt: open, then closed", () => {
@@ -905,10 +910,10 @@ describe('createWalletClient', () => {
       report('closed');
       expect(paymentPromptOpen()).toBe(false);
       // The report asks nothing itself: the package owns the prompt.
-      expect(passkey.confirm).not.toHaveBeenCalled();
+      expect(passkey.prepare).not.toHaveBeenCalled();
     });
 
-    it("gives the Spark session the session's confirmation, and none while the session has none", () => {
+    it("gives the Spark session the session's confirmation, and the explicit feature-off while the session has none", () => {
       const client = createWalletClient();
       const config = { families: { spark: true }, sparkNetwork: 'regtest' };
 
@@ -918,7 +923,9 @@ describe('createWalletClient', () => {
       expect((mockSparkCreated.mock.calls[0][0] as { paymentConfirmation?: unknown }).paymentConfirmation).toBe(
         passkey,
       );
-      expect(mockSparkCreated.mock.calls[1][0]).not.toHaveProperty('paymentConfirmation');
+      expect((mockSparkCreated.mock.calls[1][0] as { paymentConfirmation?: unknown }).paymentConfirmation).toEqual(
+        paymentConfirmationOff,
+      );
     });
   });
 
@@ -940,6 +947,7 @@ describe('createWalletClient', () => {
         accountId: 'account-1',
         network: 'regtest',
         env: 'stg',
+        paymentConfirmation: paymentConfirmationOff,
       });
       expect(built).toEqual({ spark: true });
     });
@@ -999,6 +1007,7 @@ describe('createWalletClient', () => {
           accountId: 'account-1',
           network: 'regtest',
           env: 'stg',
+          paymentConfirmation: paymentConfirmationOff,
         });
         expect(mockSparkCreated.mock.calls[0][0]).not.toHaveProperty('localSspIdentityPublicKey');
       });
@@ -1007,7 +1016,11 @@ describe('createWalletClient', () => {
         mockWalletEnvForHost.mockReturnValue('loc');
         mockSparkLocalSspOf.mockReturnValue(SSP);
         const client = createWalletClient();
-        const config = { families: { spark: true }, sparkNetwork: 'regtest', sparkLocalSsp: { identityPublicKey: SSP } };
+        const config = {
+          families: { spark: true },
+          sparkNetwork: 'regtest',
+          sparkLocalSsp: { identityPublicKey: SSP },
+        };
 
         client.sparkSession(unlocked, config);
 
@@ -1022,6 +1035,7 @@ describe('createWalletClient', () => {
           network: 'regtest',
           env: 'loc',
           localSspIdentityPublicKey: SSP,
+          paymentConfirmation: paymentConfirmationOff,
         });
       });
 

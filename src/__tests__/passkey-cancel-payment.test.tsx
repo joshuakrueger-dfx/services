@@ -4,6 +4,8 @@ const mockPrepare = jest.fn();
 const mockSend = jest.fn();
 const mockSubmit = jest.fn();
 const mockRelease = jest.fn();
+// The approval the package hands to confirm(): approve() opens the passkey prompt of the cancellation.
+const mockApprove = jest.fn();
 
 jest.mock('@dfx.swiss/react', () => ({
   useWalletApi: () => ({ getConfig: mockGetConfig }),
@@ -15,9 +17,9 @@ jest.mock('../components/home/wallet/wallet-client', () => ({
   createWalletClient: () => ({
     bitcoinSend: () => ({
       receiveAccount: mockReceiveAccount,
-      cancelPayment: async (txid: string, confirm: (prepared: unknown) => Promise<boolean>) => {
+      cancelPayment: async (txid: string, confirm: (prepared: unknown, approval: unknown) => Promise<boolean>) => {
         const prepared = (await mockPrepare(txid)) as { prepare: { prepareId: string } };
-        const confirmed = await confirm(prepared);
+        const confirmed = await confirm(prepared, { passkeyRequired: true, approve: () => mockApprove() });
         if (!confirmed) {
           await mockRelease(prepared.prepare.prepareId);
           throw Object.assign(new Error('declined'), { code: 'send-cancelled' });
@@ -38,6 +40,7 @@ jest.mock('../contexts/settings.context', () => ({
 }));
 
 import { ApiException } from '@dfx.swiss/core';
+import { PASSKEY_RESTART } from '../components/home/wallet/passkey-payment-prompt';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import {
   CANCEL_CONFIRM,
@@ -194,6 +197,59 @@ describe('Cancel payment on the transaction page', () => {
     expect(screen.getByText(CANCEL_SENT)).toBeInTheDocument();
     expect(screen.getByTestId('passkey-cancellation')).toHaveTextContent(CANCELLATION_TEXTS.pending);
     expect(screen.queryByRole('button', { name: CANCEL_PAYMENT })).not.toBeInTheDocument();
+  });
+
+  // Owner decision E6: the passkey prompt of the cancellation opens inside the click, so the click handler opens it
+  // before it answers the package and before anything else runs.
+  it('opens the passkey prompt as the first thing the click on the confirming button does', async () => {
+    await renderPage();
+    await openReview();
+    const order: string[] = [];
+    mockApprove.mockImplementation(() =>
+      order.push(screen.queryByRole('button', { name: CANCEL_CONFIRM }) ? 'approve' : 'approve after the review'),
+    );
+    mockSend.mockImplementation(async () => {
+      order.push('signed and submitted');
+      return { txid: SIGNED.txid };
+    });
+    expect(mockApprove).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: CANCEL_CONFIRM }));
+      // The handler has returned and nothing asynchronous has run: the prompt is open already.
+      expect(order).toEqual(['approve']);
+    });
+    await settle();
+
+    expect(mockApprove).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['approve', 'signed and submitted']);
+  });
+
+  // A late 403: the account asks for the passkey and wallet-api closed the cancellation without it. Nothing was sent;
+  // the cancellation is prepared again, once, and the review says that the passkey confirms it.
+  it('prepares the cancellation again when wallet-api closed it for want of the passkey, and says what confirms it', async () => {
+    const restart = Object.assign(new Error('restart'), { code: 'payment-confirmation-restart' });
+    await renderPage();
+    await openReview();
+    expect(screen.queryByTestId('passkey-cancel-passkey-restart')).not.toBeInTheDocument();
+    mockSend.mockRejectedValueOnce(restart);
+
+    fireEvent.click(screen.getByRole('button', { name: CANCEL_CONFIRM }));
+    await settle();
+
+    // Not an error: the same cancellation, prepared anew, with the note that the passkey confirms it.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mockPrepare).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('passkey-cancel-passkey-restart')).toHaveTextContent(PASSKEY_RESTART);
+
+    // A second such end is shown as the refusal it is, and nothing is prepared a third time.
+    mockSend.mockRejectedValueOnce(restart);
+    fireEvent.click(screen.getByRole('button', { name: CANCEL_CONFIRM }));
+    await settle();
+    expect(mockPrepare).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your account asks for your passkey before every payment. Nothing was sent. Please start the payment again.',
+    );
   });
 
   it('Keep payment closes the review at once and releases the prepared cancellation', async () => {

@@ -1149,11 +1149,11 @@ export default function PasskeyDesk({
     clearDeskSendProgress(paymentSession);
     let held: { review: SendReview } | undefined;
     const slot: { operation?: Promise<SendResult> } = {};
-    const operation = passkeySend(input, async (prepared, changeAddress) => {
+    const operation = passkeySend(input, async (prepared, changeAddress, approval) => {
       const checked = sendReview(prepared, { ...input, changeAddress });
       // Switch walletFiatValues: wallet-api's values of the amount and the fee ride along for display only.
       const review = FeatureFlags.walletFiatValues ? withPrepareFiat(checked, prepared.prepare) : checked;
-      const accepted = await confirm(review);
+      const accepted = await confirm(review, approval);
       if (!accepted) return false;
       // Reserve synchronously once this session is still the open one. A second confirmation sees the
       // promise and does not submit another payment. Review always yields, so the assignment below

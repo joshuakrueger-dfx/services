@@ -84,7 +84,12 @@ const keys = {
 
 const session: OpenPasskey = { token: 'wallet-token', credentialId: 'cred', keys, bitcoinNetwork: 'regtest' };
 
-type Confirm = (prepared: unknown) => Promise<boolean>;
+type Confirm = (prepared: unknown, approval: unknown) => Promise<boolean>;
+// The approval the package hands to confirm(): whether the account asks for the passkey before this payment, and
+// approve(), which the confirming click calls first (owner decision E6).
+const approve = jest.fn();
+const NO_PASSKEY = { passkeyRequired: false, approve: () => approve() };
+const PASSKEY = { passkeyRequired: true, approve: () => approve() };
 
 describe('passkey payment', () => {
   beforeEach(() => {
@@ -116,7 +121,7 @@ describe('passkey payment', () => {
       return () => events.push('release');
     });
     mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-      expect(await confirm({})).toBe(true);
+      expect(await confirm({}, NO_PASSKEY)).toBe(true);
       events.push('signed and submitted');
       return { txid: 'txid-1' };
     });
@@ -129,7 +134,7 @@ describe('passkey payment', () => {
   it('ends the hold when the payment fails, and holds nothing for a declined review', async () => {
     setOpenPasskey(session);
     mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-      await confirm({});
+      await confirm({}, NO_PASSKEY);
       throw new Error('submit failed');
     });
     await expect(passkeySend({ destination: 'x', amount: '1', feeRate: 'fast' }, async () => true)).rejects.toThrow(
@@ -139,7 +144,7 @@ describe('passkey payment', () => {
 
     mockHold.mockClear();
     mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-      expect(await confirm({})).toBe(false);
+      expect(await confirm({}, NO_PASSKEY)).toBe(false);
       return { txid: '' };
     });
     await passkeySend({ destination: 'x', amount: '1', feeRate: 'fast' }, async () => false);
@@ -163,7 +168,7 @@ describe('passkey payment', () => {
     const loadFees = jest.fn(async () => ({ rates: { fast: 5, normal: 3, slow: 1 } }));
     mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
       expect(getDeskSend()).toBeUndefined();
-      expect(await confirm(prepared([20000], 141, 3))).toBe(true);
+      expect(await confirm(prepared([20000], 141, 3), NO_PASSKEY)).toBe(true);
       expect(getDeskSend()).toMatchObject({ kind: 'sell', session });
       return { txid: 'txid-1', prepareId: 'p', alreadySubmitted: false };
     });
@@ -172,7 +177,7 @@ describe('passkey payment', () => {
     expect(getDeskSend()).toBeUndefined();
 
     expect(loadFees).toHaveBeenCalledWith('BitcoinRegtest');
-    expect(mockBitcoinSend).toHaveBeenCalledWith(session, keys, expect.any(Function));
+    expect(mockBitcoinSend).toHaveBeenCalledWith(session, keys);
     expect(mockSend.mock.calls[0][0]).toEqual({
       addresses: [own(0), own(1), own(2), own(3), own(4)],
       changeAddress: own(0),
@@ -190,7 +195,7 @@ describe('passkey payment', () => {
     // MAX_FEE_SHARE of 12345 sats.
     let sample = prepared([20000], 1000, 3);
     mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-      await confirm(sample);
+      await confirm(sample, NO_PASSKEY);
       return { txid: 'sent' };
     });
 
@@ -214,7 +219,7 @@ describe('passkey payment', () => {
     const loadFees = jest.fn(async () => ({ rates: { fast: 5, normal: 3, slow: 1 } }));
     const signAndSubmit = jest.fn(async () => ({ txid: 'unexpected' }));
     mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-      await confirm(prepared([20000], 1000, 3));
+      await confirm(prepared([20000], 1000, 3), NO_PASSKEY);
       return signAndSubmit();
     });
     const published: ReturnType<typeof getDeskSend>[] = [];
@@ -240,7 +245,7 @@ describe('passkey payment', () => {
     setOpenPasskey(session);
     const loadFees = jest.fn(async () => ({ rates: { fast: 5, normal: 3, slow: 1 } }));
     mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-      expect(await confirm(prepared([20000], 141, 3))).toBe(true);
+      expect(await confirm(prepared([20000], 141, 3), NO_PASSKEY)).toBe(true);
       expect(getDeskSend()).toMatchObject({ kind: 'sell', session });
       throw new Error('Submit failed');
     });
@@ -273,7 +278,7 @@ describe('passkey payment', () => {
     );
     const loadFees = jest.fn(async () => ({ rates: { fast: 5, normal: 3, slow: 1 } }));
     mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) =>
-      confirm(prepared([20000], 141, 3)).then(() => ({ txid: 'unexpected' })),
+      confirm(prepared([20000], 141, 3), NO_PASSKEY).then(() => ({ txid: 'unexpected' })),
     );
 
     await expect(sendPasskeyPayment(DEPOSIT, 0.00012345, loadFees)).rejects.toThrow(PASSKEY_PAYMENT_IN_FLIGHT);
@@ -312,7 +317,7 @@ describe('passkey payment', () => {
     const confirmed: boolean[] = [];
     for (const sample of samples) {
       mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-        confirmed.push(await confirm(sample));
+        confirmed.push(await confirm(sample, NO_PASSKEY));
         return { txid: 'never' };
       });
       await expect(sendPasskeyPayment(DEPOSIT, 0.00012345, loadFees)).rejects.toThrow(PAYMENT_MISMATCH);
@@ -326,7 +331,7 @@ describe('passkey payment', () => {
     const loadFees = jest.fn(async () => ({ rates: { fast: 2, normal: 2, slow: 1 } }));
     mockSend.mockImplementation(async (params: { feeRate: string }, confirm: Confirm) => {
       expect(params.feeRate).toBe('normal');
-      expect(await confirm(prepared([20000], 2 * 141, 2))).toBe(true);
+      expect(await confirm(prepared([20000], 2 * 141, 2), NO_PASSKEY)).toBe(true);
       return { txid: 'sent-normal' };
     });
 
@@ -339,7 +344,7 @@ describe('passkey payment', () => {
     const confirm = jest.fn(async () => false);
     const sample = { summary: 'psbt' };
     mockSend.mockImplementation(async (_params: unknown, check: Confirm) => {
-      expect(await check(sample)).toBe(false);
+      expect(await check(sample, NO_PASSKEY)).toBe(false);
       return { txid: 'txid-2' };
     });
 
@@ -355,7 +360,7 @@ describe('passkey payment', () => {
     // BitcoinSend derives the blockchain from the ring; the request carries none.
     expect(mockSend.mock.calls[0][0]).not.toHaveProperty('blockchain');
     expect(mockSend.mock.calls[0][0].addresses).toHaveLength(7);
-    expect(confirm).toHaveBeenCalledWith(sample, own(2));
+    expect(confirm).toHaveBeenCalledWith(sample, own(2), NO_PASSKEY);
   });
 
   it('sends a custom fee rate as feeRateSatPerVb, unchecked, and a choice as feeRate (switch walletCustomFee)', async () => {
@@ -486,20 +491,20 @@ describe('passkey payment', () => {
   });
 
   // Owner decision Q4: with the account's "passkey before every payment" on, a sell shows the prepared payment and
-  // waits for a click directly before the passkey prompt. The package reads the setting itself, directly before it
-  // asks confirm(), and reports the answer through the function BitcoinSend was built with.
+  // waits for a click directly before the passkey prompt. The package reads the setting itself and prepares the
+  // prompt before it asks confirm(); the approval it hands to confirm() says whether a prompt follows, and the app
+  // reads nothing itself.
   describe('a sell with "passkey before every payment"', () => {
     type Outcome = { txid: string; prepareId: string; alreadySubmitted: boolean };
     const sent: Outcome = { txid: 'txid-1', prepareId: 'p', alreadySubmitted: false };
     const loadFees = jest.fn();
-    const wait =() => new Promise((resolve) => setTimeout(resolve, 0));
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 0));
     // What the package does in send(): it reads the setting (`required`; undefined: the feature is off and nothing is
-    // read), asks confirm(), and after a yes goes on with `afterConfirm` (the passkey prompt, signature and submit).
+    // read), asks confirm() with the approval of this payment, and after a yes goes on with `afterConfirm` (the
+    // assertion of the prompt the click opened, signature and submit).
     function packageSend(required: boolean | undefined, afterConfirm: () => Promise<Outcome> = async () => sent) {
       mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-        const report = mockBitcoinSend.mock.calls[0][2] as (required: boolean) => void;
-        if (required !== undefined) report(required);
-        if (!(await confirm(prepared([20000], 141, 3)))) {
+        if (!(await confirm(prepared([20000], 141, 3), required === true ? PASSKEY : NO_PASSKEY))) {
           throw Object.assign(new Error('The payment was not confirmed'), { code: 'send-cancelled' });
         }
         return afterConfirm();
@@ -511,6 +516,7 @@ describe('passkey payment', () => {
       // CRA's Jest config resets mock implementations before each test.
       loadFees.mockReset();
       loadFees.mockImplementation(async () => ({ rates: { fast: 5, normal: 3, slow: 1 } }));
+      approve.mockReset();
       mockBitcoinSend.mockClear();
       setOpenPasskey(session);
       // The sell screen's sheet is mounted.
@@ -571,6 +577,10 @@ describe('passkey payment', () => {
       expect(getDeskSend()).toBeUndefined();
       expect(stages).toEqual([]);
 
+      // The click of the sheet: it opens the passkey prompt of this payment first, then answers.
+      expect(approve).not.toHaveBeenCalled();
+      pendingSellConfirm()?.approve();
+      expect(approve).toHaveBeenCalledTimes(1);
       pendingSellConfirm()?.decide(true);
 
       await expect(payment).resolves.toBe('txid-1');
@@ -581,8 +591,7 @@ describe('passkey payment', () => {
 
     it('shows no payment that fails the fee check', async () => {
       mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
-        (mockBitcoinSend.mock.calls[0][2] as (required: boolean) => void)(true);
-        await confirm(prepared([20000], 800, 3));
+        await confirm(prepared([20000], 800, 3), PASSKEY);
         return sent;
       });
 
@@ -647,12 +656,69 @@ describe('passkey payment', () => {
       expect(getDeskSend()).toBeUndefined();
     });
 
-    it('gives a desk payment no such report: its BitcoinSend is built as before', async () => {
-      mockSend.mockResolvedValue(sent);
+    it("hands the package's approval of the payment on to the confirm step of a desk payment", async () => {
+      const seen: unknown[] = [];
+      mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
+        await confirm(prepared([20000], 141, 3), PASSKEY);
+        return sent;
+      });
 
-      await passkeySend({ destination: DEPOSIT, amount: '5', feeRate: 'fast' }, async () => true);
+      await passkeySend(
+        { destination: DEPOSIT, amount: '5', feeRate: 'fast' },
+        async (_prepared, _change, approval) => {
+          seen.push(approval);
+          return true;
+        },
+      );
 
-      expect(mockBitcoinSend).toHaveBeenCalledWith(session, keys, undefined);
+      expect(seen).toEqual([PASSKEY]);
+      expect(mockBitcoinSend).toHaveBeenCalledWith(session, keys);
+    });
+
+    // A late 403: the account asks for the passkey and wallet-api closed the payment without it. The package ends it
+    // with `payment-confirmation-restart`; nothing was sent, and the sell starts the payment again, once.
+    it('starts the payment again with the confirmation first when wallet-api closed it for want of the passkey', async () => {
+      const restart = Object.assign(new Error('restart'), { code: 'payment-confirmation-restart' });
+      const shown = jest.fn();
+      const stop = subscribeSellConfirm(shown);
+      mockSend
+        .mockImplementationOnce(async (_params: unknown, confirm: Confirm) => {
+          await confirm(prepared([20000], 141, 3), NO_PASSKEY);
+          throw restart;
+        })
+        .mockImplementationOnce(async (_params: unknown, confirm: Confirm) => {
+          if (!(await confirm(prepared([20000], 141, 3), PASSKEY))) throw new Error('declined');
+          return sent;
+        });
+
+      const payment = sendPasskeyPayment(DEPOSIT, 0.00012345, loadFees);
+      await wait();
+      await wait();
+
+      // The first attempt showed nothing; the second one is shown for its confirming click.
+      expect(mockSend).toHaveBeenCalledTimes(2);
+      expect(pendingSellConfirm()?.review).toMatchObject({ destination: DEPOSIT, amount: '12345' });
+      expect(getDeskSend()).toBeUndefined();
+      pendingSellConfirm()?.approve();
+      pendingSellConfirm()?.decide(true);
+
+      await expect(payment).resolves.toBe('txid-1');
+      expect(approve).toHaveBeenCalledTimes(1);
+      // The fee rates are read once for both attempts.
+      expect(loadFees).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    it('passes a second such end on instead of starting a third payment', async () => {
+      const restart = Object.assign(new Error('restart'), { code: 'payment-confirmation-restart' });
+      mockSend.mockImplementation(async (_params: unknown, confirm: Confirm) => {
+        await confirm(prepared([20000], 141, 3), NO_PASSKEY);
+        throw restart;
+      });
+
+      await expect(sendPasskeyPayment(DEPOSIT, 0.00012345, loadFees)).rejects.toBe(restart);
+      expect(mockSend).toHaveBeenCalledTimes(2);
+      expect(getDeskSend()).toBeUndefined();
     });
   });
 });

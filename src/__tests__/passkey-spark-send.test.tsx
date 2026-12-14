@@ -46,8 +46,10 @@ import PasskeySparkSend, {
   SPARK_SEND_RENEWED,
   SPARK_SEND_UNKNOWN,
   SPARK_AMOUNT_OTHER,
+  SPARK_NEW_OFFER,
   sparkSendEntered,
 } from '../components/home/wallet/passkey-spark-send';
+import { PASSKEY_REQUIRED_HINT, PASSKEY_RESTART } from '../components/home/wallet/passkey-payment-prompt';
 
 type Wallet = Extract<PasskeySpark, { status: 'open' }>['wallet'];
 type Sending = Wallet['sending'];
@@ -591,7 +593,45 @@ describe('PasskeySparkSend: the stages of the payment', () => {
   });
 });
 
+// Owner decision E6: the passkey prompt of a payment opens inside the click. The hook's confirmSend() has opened it
+// when it returns, so the button calls it as the click handler itself.
+describe('PasskeySparkSend: the confirming click and the passkey', () => {
+  it('calls confirmSend of the wallet before the click handler returns, with nothing in between', async () => {
+    await show(spark({ ...confirming(), passkeyRequired: true } as Sending), invoice);
+    const order: string[] = [];
+    actions.confirmSend.mockImplementation(() => order.push('confirmSend'));
+    const button = screen.getByRole('button', { name: 'Confirm and send' });
+    // The document hears the click after the button's handler has returned.
+    document.addEventListener('click', () => order.push('handler returned'), { once: true });
+
+    fireEvent.click(button);
+
+    expect(order).toEqual(['confirmSend', 'handler returned']);
+    expect(actions.confirmSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('says on the confirm step that the passkey is asked when the click opens a prompt, and nothing otherwise', async () => {
+    const view = await show(spark({ ...confirming(), passkeyRequired: true } as Sending), invoice);
+    expect(screen.getByTestId('passkey-spark-send-passkey-asked')).toHaveTextContent(PASSKEY_REQUIRED_HINT);
+
+    rerender(view, spark({ ...confirming(), passkeyRequired: false } as Sending), invoice);
+    expect(screen.queryByTestId('passkey-spark-send-passkey-asked')).not.toBeInTheDocument();
+  });
+});
+
 describe('PasskeySparkSend: the final status', () => {
+  // wallet-api's code of a send that was too large to sign.
+  it.each(['leaf-limit', 'answer-too-large'])(
+    'says that the amount was too large for a send that ended with %s',
+    async (code) => {
+      await show(spark(done('failed', { errorCode: code })), invoice);
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'This amount is too large to send in one payment. Enter a smaller amount.',
+      );
+    },
+  );
+
   it('shows a published send as paid, with what was sent, and offers no new payment of it', async () => {
     await show(spark(done('published')), invoice);
 
@@ -691,13 +731,143 @@ describe('PasskeySparkSend: a failed payment', () => {
     expect(actions.retrySend).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the general sentence for a failure without one', async () => {
-    await show(spark(failed({ code: 'spark-send-mismatch', detail: 'amount' })), invoice);
+  it("shows the wallet's sentence for the code of a failure without one, and the general sentence for a code it does not know", async () => {
+    const view = await show(spark(failed({ code: 'spark-send-mismatch', detail: 'amount' })), invoice);
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Something went wrong. Your bitcoin is safe. Please try again.');
+    expect(alert).toHaveTextContent('The prepared payment does not match your request. Nothing was signed.');
     expect(alert).not.toHaveTextContent('spark-send-mismatch');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+
+    rerender(view, spark(failed({ code: 'something-new' })), invoice);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Something went wrong. Your bitcoin is safe. Please try again.',
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('something-new');
+  });
+
+  // The codes of a send that ended without a payment, each with its own sentence.
+  it.each([
+    ['spark-send-too-large', 'This amount is too large to send in one payment. Enter a smaller amount.'],
+    ['spark-send-rate-limited', 'Too many payments in a short time. Nothing was sent. Please try again in a minute.'],
+    ['spark-send-gone', 'This payment is no longer stored. Nothing is open.'],
+    ['passkey-challenge-expired', 'The passkey request has run out. Nothing was sent. Please start again.'],
+    ['passkey-challenge-not-ready', 'The passkey request is not ready yet. Please try again in a moment.'],
+    ['passkey-not-started', 'The passkey was not asked. Nothing was sent. Please try again.'],
+  ])('says in its own sentence why a payment ended with %s', async (code, sentence) => {
+    await show(spark(failed({ code })), invoice);
+
+    expect(screen.getByTestId('passkey-spark-send-failed')).toHaveAttribute('data-code', code);
+    expect(screen.getByRole('alert')).toHaveTextContent(sentence);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(code);
+  });
+
+  it("shows wallet-api's sentence of a rate-limited send and repeats the same intent on Try again", async () => {
+    await show(
+      spark(failed({ code: 'spark-send-rate-limited', userMessage: 'Please wait a minute.', retryable: true })),
+      invoice,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Please wait a minute.');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(actions.retrySend).toHaveBeenCalledTimes(1);
+  });
+
+  // Owner decision Q5: the confirmed fee is binding. A package that costs more is not signed; the page says that the
+  // fee changed and offers a new payment, which shows the fee that holds now.
+  it.each(['spark-fee-increased', 'confirmed-payment-changed'])(
+    'says that the fee changed and nothing was sent for %s, and prepares a new offer on request',
+    async (code) => {
+      await show(
+        spark(
+          failed({
+            code,
+            userMessage: 'another sentence',
+            request: { destination: INVOICE, amountSats: 21000, clientRequestId: ID },
+          }),
+        ),
+        invoice,
+      );
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('The fee changed. Nothing was sent. Check the new offer.');
+      expect(alert).not.toHaveTextContent('another sentence');
+      // Not the same intent again: its package is the one that was refused.
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: SPARK_NEW_OFFER }));
+
+      // A new payment intent: the same request without the id of the one that ended.
+      expect(actions.send).toHaveBeenCalledTimes(1);
+      expect(actions.send).toHaveBeenCalledWith({ destination: INVOICE, amountSats: 21000 });
+      expect(actions.retrySend).not.toHaveBeenCalled();
+    },
+  );
+
+  it('offers no new offer for a fee change of a send that was only followed', async () => {
+    await show(spark(failed({ code: 'spark-fee-increased', request: undefined })), invoice);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The fee changed. Nothing was sent. Check the new offer.');
+    expect(screen.queryByRole('button', { name: SPARK_NEW_OFFER })).not.toBeInTheDocument();
+  });
+
+  // A late 403: the account asks for the passkey and wallet-api closed the send without it. Nothing was sent; the
+  // payment starts again by itself, once, and then asks the passkey first.
+  describe('a send wallet-api closed for want of the passkey (payment-confirmation-restart)', () => {
+    const restart = () => failed({ code: 'payment-confirmation-restart', retryable: true });
+
+    it('starts the payment again by itself and says so as a step of the payment, not as an error', async () => {
+      const view = await show(spark(restart()), invoice);
+
+      expect(actions.retrySend).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('passkey-spark-send-restart')).toHaveTextContent(PASSKEY_RESTART);
+
+      // The same state again starts nothing more, also when the hook hands out its functions anew.
+      rerender(view, spark(restart()), invoice);
+      const again = spark(restart());
+      const other = jest.fn();
+      (again as unknown as { wallet: { retrySend: unknown } }).wallet.retrySend = other;
+      rerender(view, again, invoice);
+      await act(async () => undefined);
+      expect(actions.retrySend).toHaveBeenCalledTimes(1);
+      expect(other).not.toHaveBeenCalled();
+      expect(screen.getByTestId('passkey-spark-send-restart')).toBeInTheDocument();
+
+      // The payment is prepared again and asks for the passkey: the confirm step says what the click does.
+      rerender(view, spark(confirming({ passkeyRequired: true })), invoice);
+      expect(screen.getByTestId('passkey-spark-send-passkey-restart')).toHaveTextContent(PASSKEY_RESTART);
+      expect(actions.confirmSend).not.toHaveBeenCalled();
+    });
+
+    it('shows a second such end as a failure with its sentence and starts no third payment', async () => {
+      const view = await show(spark(restart()), invoice);
+      rerender(view, spark(confirming()), invoice);
+      rerender(view, spark(restart()), invoice);
+      await act(async () => undefined);
+
+      expect(actions.retrySend).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Your account asks for your passkey before every payment. Nothing was sent. Please start the payment again.',
+      );
+    });
+
+    it('starts a later payment again as well, once the one before has ended', async () => {
+      const view = await show(spark(restart()), invoice);
+      rerender(view, spark(done('published')), invoice);
+      await act(async () => undefined);
+      rerender(view, spark(restart()), invoice);
+      await act(async () => undefined);
+
+      expect(actions.retrySend).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts nothing for a send that was only followed: there is no request to repeat', async () => {
+      await show(spark(failed({ code: 'payment-confirmation-restart', request: undefined })), invoice);
+
+      expect(actions.retrySend).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
   });
 
   it('offers no Try again for a refusal wallet-api calls final', async () => {

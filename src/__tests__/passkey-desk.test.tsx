@@ -340,7 +340,7 @@ type SendPanelProps = {
 };
 
 // passkeySend's confirm is (prepared, changeAddress); the desk forwards that address into sendReview.
-type ReviewCheck = (prepared: unknown, changeAddress: string) => Promise<boolean>;
+type ReviewCheck = (prepared: unknown, changeAddress: string, approval?: unknown) => Promise<boolean>;
 
 // One passkeySend that waits on review, then on an explicit broadcast, matching the real sender's pauses.
 function installPendingSend(): {
@@ -627,10 +627,15 @@ describe('PasskeyDesk', () => {
       features: { paymentConfirmation: true },
     };
     const switchDefault = FeatureFlags.walletPaymentConfirmation;
-    const confirmation = () => ({
-      setting: jest.fn().mockResolvedValue(false),
-      change: jest.fn().mockResolvedValue(true),
-    });
+    // The session's PaymentConfirmation: the setting, and a change whose challenge is fetched before the click.
+    const confirmation = () => {
+      const change = jest.fn().mockResolvedValue(true);
+      return {
+        setting: jest.fn().mockResolvedValue(false),
+        prepareChange: jest.fn(async () => ({ expiresAt: Date.now() + 300_000, change })),
+        change,
+      };
+    };
 
     beforeEach(() => {
       FeatureFlags.walletPaymentConfirmation = true;
@@ -2685,13 +2690,16 @@ describe('PasskeyDesk', () => {
     expect(page('Send')).toBeInTheDocument();
     const props = mockSendPanel.mock.calls.at(-1)?.[0] as {
       loadFees: () => Promise<unknown>;
-      send: (input: unknown, confirm: (review: unknown) => Promise<boolean>) => Promise<unknown>;
+      send: (input: unknown, confirm: (review: unknown, approval?: unknown) => Promise<boolean>) => Promise<unknown>;
       onDone: () => void;
     };
     mockGetFees.mockResolvedValue({ rates: { fast: 3, normal: 2, slow: 1 } });
     await expect(props.loadFees()).resolves.toEqual({ rates: { fast: 3, normal: 2, slow: 1 } });
     expect(mockGetFees).toHaveBeenCalledWith('BitcoinRegtest');
 
+    // The approval of the payment, as the package hands it to confirm(): it reaches the send page unchanged, so the
+    // confirming click can open the passkey prompt.
+    const APPROVAL = { passkeyRequired: true, approve: jest.fn() };
     const confirm = jest.fn(async () => true);
     mockPasskeySend.mockImplementation(async (_input: unknown, check: ReviewCheck) => {
       await check(
@@ -2713,6 +2721,7 @@ describe('PasskeyDesk', () => {
           },
         },
         CHANGE,
+        APPROVAL,
       );
       return { txid: 'tx' };
     });
@@ -2724,13 +2733,16 @@ describe('PasskeyDesk', () => {
     expect(sent).toEqual({ txid: 'tx' });
     // The confirm screen gets the verified request and PSBT. The fee rate is the PSBT's own, not the
     // prepare response's 2 sat/vB: 141 sats over the 209 vB of two P2WPKH inputs and two P2WPKH outputs.
-    expect(confirm).toHaveBeenCalledWith({
-      destination: PAY,
-      amount: '1',
-      fee: '141',
-      feeRate: '0.7',
-      change: '500',
-    });
+    expect(confirm).toHaveBeenCalledWith(
+      {
+        destination: PAY,
+        amount: '1',
+        fee: '141',
+        feeRate: '0.7',
+        change: '500',
+      },
+      APPROVAL,
+    );
     expect(mockGetAccount).toHaveBeenCalled();
 
     // A reload that fails after the payment neither turns the sent payment into an error nor shows a toast.

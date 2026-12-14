@@ -36,6 +36,9 @@ import {
   PASSKEY_NOT_CONFIRMED,
   PASSKEY_NOT_CONFIRMED_TITLE,
   PASSKEY_PROMPT,
+  PASSKEY_REQUIRED_HINT,
+  PASSKEY_RESTART,
+  paymentConfirmationRestart,
   usePaymentPrompt,
 } from './passkey-payment-prompt';
 import { useSendPageStep } from './passkey-wallet-page';
@@ -110,7 +113,16 @@ export interface SendResult {
   alreadySubmitted?: boolean;
 }
 
-export type SendPayment = (input: SendInput, confirm: (review: SendReview) => Promise<boolean>) => Promise<SendResult>;
+// The approval of one payment (the package's): the handler of the confirming click calls `approve()` as its first
+// statement, which opens the passkey prompt inside the click while the account asks for the passkey.
+export interface SendApproval {
+  passkeyRequired: boolean;
+  approve: () => void;
+}
+export type SendPayment = (
+  input: SendInput,
+  confirm: (review: SendReview, approval?: SendApproval) => Promise<boolean>,
+) => Promise<SendResult>;
 // Submits the signed transaction of a payment that failed after signing again (passkeyResubmit).
 export type ResubmitPayment = (failure: unknown, input: SendInput, review: SendReview) => Promise<SendResult>;
 
@@ -967,6 +979,13 @@ export function PasskeySendPanel({
   const [refreshingReview, setRefreshingReview] = useState(false);
   const decideRef = useRef<((accepted: boolean) => void) | undefined>(undefined);
   const confirmedRef = useRef(false);
+  // The approval of the payment the review shows, and whether its click opens a passkey prompt.
+  const approveRef = useRef<(() => void) | undefined>(undefined);
+  const [passkeyAsked, setPasskeyAsked] = useState(false);
+  // wallet-api closed the payment because the account asks for the passkey: it is prepared again once, and the review
+  // says that the passkey confirms it.
+  const restartedRef = useRef(false);
+  const [passkeyRestart, setPasskeyRestart] = useState(false);
   const sendGenerationRef = useRef(0);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const feeHelpId = useId();
@@ -1162,17 +1181,26 @@ export function PasskeySendPanel({
     if (isCustomFeeRate(rate)) setCustomEntry(String(rate.custom));
   }
 
-  async function prepareSend(choice: SendFeeRate, requested: string, keepReview = false): Promise<void> {
+  async function prepareSend(
+    choice: SendFeeRate,
+    requested: string,
+    keepReview = false,
+    restart = false,
+  ): Promise<void> {
     const generation = ++sendGenerationRef.current;
     confirmedRef.current = false;
+    restartedRef.current = restart;
+    setPasskeyRestart(restart);
     setSendError(undefined);
     setSubmitFailure(undefined);
     setRefreshingReview(keepReview);
     if (!keepReview) setStage('preparing');
     try {
       const input: SendInput = { destination: destination.trim(), amount: requested, feeRate: choice, ...unitInput };
-      const sent = await send(input, (prepared) => {
+      const sent = await send(input, (prepared, approval) => {
         if (generation !== sendGenerationRef.current) return Promise.resolve(false);
+        approveRef.current = approval ? () => approval.approve() : undefined;
+        setPasskeyAsked(approval?.passkeyRequired === true);
         setReview(prepared);
         setRefreshingReview(false);
         setStage('review');
@@ -1186,6 +1214,12 @@ export function PasskeySendPanel({
     } catch (caught) {
       if (generation !== sendGenerationRef.current) return;
       setRefreshingReview(false);
+      // The account asks for the passkey and wallet-api closed this payment without it: nothing was sent, and the
+      // payment is prepared again, once, with the passkey first. A second such answer is shown like any refusal.
+      if (paymentConfirmationRestart(caught) && !restartedRef.current) {
+        void prepareSend(choice, requested, false, true);
+        return;
+      }
       const text = paymentErrorText(caught);
       setSendError(text);
       // "Passkey before every payment": a prompt that gave nothing before the signature left nothing signed, and the
@@ -1219,6 +1253,13 @@ export function PasskeySendPanel({
     resolve?.(accepted);
   }
 
+  // The click on Confirm and send. Its first statement opens the passkey prompt of this payment where the account
+  // asks for one (owner decision E6): nothing may run between the click and the prompt.
+  function confirmPayment(): void {
+    approveRef.current?.();
+    decide(true);
+  }
+
   function backToAmount(): void {
     decide(false);
   }
@@ -1242,6 +1283,13 @@ export function PasskeySendPanel({
       setStage('done');
     } catch (caught) {
       if (generation !== sendGenerationRef.current) return;
+      // wallet-api closed the kept payment because the account asks for the passkey: the package discarded it, so the
+      // payment is prepared again with the passkey first.
+      if (paymentConfirmationRestart(caught)) {
+        setSubmitFailure(undefined);
+        void prepareSend(feeRate, satsAmount as string, false, true);
+        return;
+      }
       setSendError(paymentErrorText(caught));
       setSubmitFailure(submitFailureCode(caught) ? caught : undefined);
       setStage('send-failed');
@@ -1711,6 +1759,15 @@ export function PasskeySendPanel({
             extra={passkeyRefused ? undefined : checkMessage}
           />
         ) : null}
+        {stage === 'review' && (passkeyRestart || passkeyAsked) ? (
+          <p
+            role="status"
+            className="text-sm leading-[1.43] text-dfxBlue-800"
+            data-testid={passkeyRestart ? 'passkey-send-passkey-restart' : 'passkey-send-passkey-asked'}
+          >
+            {t(passkeyRestart ? PASSKEY_RESTART : PASSKEY_REQUIRED_HINT)}
+          </p>
+        ) : null}
         {stage === 'send-failed' ? (
           <DangerNotice
             testId="passkey-send-confirmed-error"
@@ -1880,7 +1937,7 @@ export function PasskeySendPanel({
               className={primary}
               disabled={busyReview || customPending}
               aria-describedby={customPending ? applyHintId : undefined}
-              onClick={() => decide(true)}
+              onClick={confirmPayment}
             >
               {t(stage === 'submitting' ? (passkeyPrompt ? PASSKEY_PROMPT : 'Sending…') : 'Confirm and send')}
             </button>

@@ -816,15 +816,27 @@ Gruppe nicht, schickt keine Anfrage an `/v1/wallet/payment-confirmation`, und be
 Die Einstellung gehört zum Wallet-Konto und liegt bei wallet-api, nicht auf dem Gerät; ohne Änderung ist sie aus.
 Beim Öffnen der Einstellungen liest die Wallet den Wert (**Loading…**); schlägt das fehl, steht **The setting could
 not be loaded.** mit **Try again**. Aus heisst **Payments are confirmed with the button.**, an **Every payment needs
-your passkey.** Ein Klick auf den Schalter fragt den Passkey, in beide Richtungen: Währenddessen steht **Confirm with
-your passkey…**, und der Schalter zeigt weiter den Wert von wallet-api. Erst mit der Antwort von wallet-api wechselt
+your passkey.** Den Schalter kannst du erst bedienen, wenn die Passkey-Abfrage vorbereitet ist (das geschieht von
+selbst, sobald der Wert gelesen ist); gelingt das nicht, steht **The setting cannot be changed right now.** mit **Try
+again**. Ein Klick auf den Schalter öffnet die Passkey-Abfrage sofort, in beide Richtungen: Währenddessen steht
+**Confirm with your passkey…**, und der Schalter zeigt weiter den Wert von wallet-api. Erst mit der Antwort von wallet-api wechselt
 er. Gibt die Passkey-Abfrage nichts her (abgebrochen, abgelaufen, vom Browser abgelehnt), bleibt der Wert, und es
 steht **The passkey was not confirmed. The setting is unchanged.**; lehnt wallet-api ab, steht sein Satz.
 
 Solange die Einstellung an ist, fragt das Paket vor jeder Zahlung den Passkey, bevor der Schlüssel signiert: für
 Bitcoin und für Lightning. Die App verdrahtet das nur; die Prüfung läuft im Paket, und wallet-api nimmt eine Zahlung
 ohne frische Passkey-Bestätigung nicht an. Der Ablauf bleibt: **Confirm and send**, danach die Passkey-Abfrage des
-Browsers, danach die Signatur.
+Browsers, danach die Signatur. Die Abfrage öffnet sich direkt mit deinem Klick; darum steht auf der Prüfseite
+**Your passkey is asked when you confirm.**, wenn dein Konto den Passkey verlangt. Hast du die Einstellung
+eingeschaltet, während eine Zahlung schon vorbereitet war, schliesst wallet-api diese Zahlung, ohne dass etwas
+gesendet wird. Die Wallet bereitet sie dann von selbst noch einmal vor und zeigt **Nothing was sent yet. Confirm this
+payment with your passkey.**
+
+Hat sich die Gebühr einer Lightning-Zahlung nach deiner Bestätigung erhöht, wird nichts signiert: Es steht **The fee
+changed. Nothing was sent. Check the new offer.** mit **Show the new offer**. Ist ein Betrag für eine einzelne
+Lightning-Zahlung zu gross, steht **This amount is too large to send in one payment. Enter a smaller amount.**; kann
+eine eingehende Zahlung noch nicht gutgeschrieben werden, steht bei der Lightning-Zeile **An incoming payment is too
+large to be added to your balance right now.**
 
 - **Bitcoin:** Nach **Confirm and send** steht auf der Schaltfläche **Confirm with your passkey…**, solange die
   Abfrage offen ist, danach **Sending…** Gibt die Abfrage nichts her, ist nichts signiert, und das Paket gibt die

@@ -12,6 +12,17 @@ export const PASSKEY_PROMPT = 'Confirm with your passkey…';
 export const PASSKEY_NOT_CONFIRMED_TITLE = 'The passkey was not confirmed';
 export const PASSKEY_NOT_CONFIRMED = 'The passkey was not confirmed. Nothing was sent.';
 export const PASSKEY_NOT_CONFIRMED_KEPT = 'The passkey was not confirmed. The payment was not sent yet.';
+// wallet-api closed a payment because the account asks for the passkey before every payment and this one carried none
+// (the setting was switched on meanwhile; the package's `payment-confirmation-restart`). Nothing was sent. The app
+// starts the payment again, which asks the passkey first, and says so as a step of the payment, not as an error.
+export const PAYMENT_CONFIRMATION_RESTART = 'payment-confirmation-restart';
+export const PASSKEY_RESTART = 'Nothing was sent yet. Confirm this payment with your passkey.';
+// On a confirm step whose click opens the passkey prompt.
+export const PASSKEY_REQUIRED_HINT = 'Your passkey is asked when you confirm.';
+
+export function paymentConfirmationRestart(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === PAYMENT_CONFIRMATION_RESTART;
+}
 
 let open = false;
 const listeners = new Set<() => void>();
