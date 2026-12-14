@@ -1,10 +1,13 @@
 // Alice, the second Lightning node of the local Spark network, for the tests: she pays the wallet's invoice and
 // issues the invoices the wallet pays. Every route runs the node's own CLI (ldk-server-cli) against Alice's node.
 //   GET  /health                         200 once Alice's channel with the SSP's node carries payments
-//   POST /invoice {sats?, description?}  -> {invoice}; without sats an invoice that names no amount
+//   POST /invoice {sats?, description?, expirySeconds?}  -> {invoice}; without sats an invoice that names no
+//                                        amount, without expirySeconds one that is valid for a day
 //   POST /pay {invoice}                  -> the node's answer
 //   GET  /balance                        -> {sats}: Alice's Lightning balance
 //   GET  /payments                       -> the node's list of payments
+//   GET  /channels                       -> the node's list of channels
+//   POST /decode {invoice}               -> the fields of a BOLT11 invoice
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import http from 'node:http';
@@ -72,13 +75,24 @@ http
           : json(res, 503, { status: 'the channel does not carry payments yet' });
       }
       if (req.method === 'POST' && url.pathname === '/invoice') {
-        const { sats, description } = await readBody(req);
+        const { sats, description, expirySeconds } = await readBody(req);
         // Without `sats` the invoice names no amount: the payer chooses it.
         if (sats !== undefined && (!Number.isSafeInteger(sats) || sats <= 0)) {
           return json(res, 400, { error: 'sats must be a positive integer' });
         }
+        // Without `expirySeconds` the node's default (a day); a short one for the expired-invoice cases.
+        if (expirySeconds !== undefined && (!Number.isSafeInteger(expirySeconds) || expirySeconds <= 0)) {
+          return json(res, 400, { error: 'expirySeconds must be a positive integer' });
+        }
         const amount = sats === undefined ? [] : [`${sats * 1000}msat`];
-        const answer = await cli('bolt11-receive', ...amount, '-d', String(description ?? 'full-stack test'));
+        const expiry = expirySeconds === undefined ? [] : ['-e', String(expirySeconds)];
+        const answer = await cli(
+          'bolt11-receive',
+          ...amount,
+          '-d',
+          String(description ?? 'full-stack test'),
+          ...expiry,
+        );
         return json(res, 200, { invoice: answer.invoice });
       }
       if (req.method === 'POST' && url.pathname === '/pay') {
@@ -96,6 +110,19 @@ http
       }
       if (req.method === 'GET' && url.pathname === '/payments') {
         return json(res, 200, await cli('list-payments'));
+      }
+      // Her channels as her node lists them: after a Lightning node was stopped and started, the tests wait here
+      // until the channel with the SSP's node is usable again.
+      if (req.method === 'GET' && url.pathname === '/channels') {
+        return json(res, 200, await cli('list-channels'));
+      }
+      // The fields of a BOLT11 invoice as her node reads them (amount, expiry, timestamp).
+      if (req.method === 'POST' && url.pathname === '/decode') {
+        const { invoice } = await readBody(req);
+        if (typeof invoice !== 'string' || !/^ln[a-z0-9]+$/.test(invoice)) {
+          return json(res, 400, { error: 'invoice must be a BOLT11 invoice' });
+        }
+        return json(res, 200, await cli('decode-invoice', invoice));
       }
       json(res, 404, { error: 'not found' });
     } catch (error) {

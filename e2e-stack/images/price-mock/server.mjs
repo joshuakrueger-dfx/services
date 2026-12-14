@@ -15,6 +15,12 @@ const CONTROL_PORT = Number(process.env.PRICE_MOCK_CONTROL_PORT ?? 8081);
 
 // The BTC price per currency the wallet values its balance with. Placeholder values, not market data.
 export const PRICES = Object.freeze({ chf: 72514.31, eur: 77810.2, usd: 90233.5 });
+// The prices answered now: PRICES until the control port sets others (PUT /prices), for a price that changes
+// between two requests.
+let prices = { ...PRICES };
+// `last_updated_at` of the current price in Unix seconds, or null for the time of the request (PUT /clock): a
+// frozen source time is a source that keeps answering its last price update.
+let frozenAt = null;
 
 const MODES = ['ok', 'malformed', 'error', 'rate-limited'];
 let mode = 'ok';
@@ -46,8 +52,10 @@ function quote(url, res) {
   if (mode === 'malformed') return json(res, 200, { bitcoin: { chf: 'not a number' } });
   if (url.searchParams.get('ids') !== 'bitcoin') return json(res, 200, {});
   const currencies = (url.searchParams.get('vs_currencies') ?? '').split(',').filter((c) => c in PRICES);
-  const bitcoin = Object.fromEntries(currencies.map((c) => [c, PRICES[c]]));
-  if (url.searchParams.get('include_last_updated_at') === 'true') bitcoin.last_updated_at = Math.floor(Date.now() / 1000);
+  const bitcoin = Object.fromEntries(currencies.map((c) => [c, prices[c]]));
+  if (url.searchParams.get('include_last_updated_at') === 'true') {
+    bitcoin.last_updated_at = frozenAt ?? Math.floor(Date.now() / 1000);
+  }
   json(res, 200, { bitcoin });
 }
 
@@ -108,12 +116,46 @@ function readBody(req) {
 }
 
 // Control: GET /health, GET /state, PUT /mode {"mode": "ok" | "malformed" | "error" | "rate-limited"},
-// PUT /history-modes {"<days>": <mode>, ...} (replaces the earlier ones; {} removes them).
+// PUT /history-modes {"<days>": <mode>, ...} (replaces the earlier ones; {} removes them), PUT /prices and
+// PUT /clock (below).
 http
   .createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://price-mock');
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { status: 'ok' });
-    if (req.method === 'GET' && url.pathname === '/state') return json(res, 200, { mode, historyModes, counts, prices: PRICES });
+    if (req.method === 'GET' && url.pathname === '/state') {
+      return json(res, 200, { mode, historyModes, counts, prices, frozenAt });
+    }
+    // PUT /prices {"chf"?: n, "eur"?: n, "usd"?: n} sets the current price of the named currencies; {} restores the
+    // fixed prices. The price series stay around the fixed prices.
+    if (req.method === 'PUT' && url.pathname === '/prices') {
+      let next;
+      try {
+        next = Object.entries(JSON.parse(await readBody(req)));
+      } catch {
+        return json(res, 400, { error: 'body must be a JSON object' });
+      }
+      if (!next.every(([currency, value]) => currency in PRICES && Number.isFinite(value) && value > 0)) {
+        return json(res, 400, { error: 'prices: positive numbers for chf, eur, usd' });
+      }
+      prices = next.length === 0 ? { ...PRICES } : { ...prices, ...Object.fromEntries(next) };
+      return json(res, 200, { prices });
+    }
+    // PUT /clock {"frozenAt": <Unix seconds> | "now" | null}: `last_updated_at` of every following price answer;
+    // "now" freezes it at this moment, null lets it follow the clock again.
+    if (req.method === 'PUT' && url.pathname === '/clock') {
+      let next;
+      try {
+        next = JSON.parse(await readBody(req)).frozenAt;
+      } catch {
+        return json(res, 400, { error: 'body must be JSON' });
+      }
+      if (next === 'now') next = Math.floor(Date.now() / 1000);
+      if (next !== null && !(Number.isSafeInteger(next) && next > 0)) {
+        return json(res, 400, { error: 'frozenAt must be Unix seconds, "now" or null' });
+      }
+      frozenAt = next;
+      return json(res, 200, { frozenAt });
+    }
     if (req.method === 'PUT' && url.pathname === '/mode') {
       let next;
       try {

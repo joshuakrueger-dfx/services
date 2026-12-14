@@ -79,8 +79,16 @@ x-spark-operator: &spark-operator
     spark-migrations-2:
       condition: service_completed_successfully
 
+# The stations the tests can stop and start (specs/fixtures/stations.ts): wallet-sync, spark-sspd, spark-ldk-ssp
+# and spark-ldk-alice run their own command below a supervisor with a control port (spark/images/station), built
+# as an image of its own on top of the station's image. No Docker socket and no bind mount is involved.
 x-spark-ldk-node: &spark-ldk-node
-  image: ${E2E_SPARK_LDK_IMAGE:-dfx-e2e-spark-ldk:e2e}
+  image: dfx-e2e-spark-station-ldk:e2e
+  build:
+    context: ./spark/images/station
+    args:
+      BASE_IMAGE: ${E2E_SPARK_LDK_IMAGE:-dfx-e2e-spark-ldk:e2e}
+  entrypoint: [/station/run.sh, ldk-server]
   networks:
     - sandbox
   restart: unless-stopped
@@ -223,6 +231,8 @@ services:
   spark-ldk-ssp:
     <<: *spark-ldk-node
     command: [/local/ldk-ssp.toml]
+    environment:
+      STATION_NAME: spark-ldk-ssp
     volumes:
       - e2e-spark-local:/local:ro
       - e2e-spark-ldk-ssp:/data
@@ -231,6 +241,8 @@ services:
   spark-ldk-alice:
     <<: *spark-ldk-node
     command: [/local/ldk-alice.toml]
+    environment:
+      STATION_NAME: spark-ldk-alice
     volumes:
       - e2e-spark-local:/local:ro
       - e2e-spark-ldk-alice:/data
@@ -262,11 +274,17 @@ services:
 
   # The Spark service provider: swaps between Spark and Lightning through its node.
   spark-sspd:
-    image: ${E2E_SPARK_SSPD_IMAGE:-dfx-e2e-spark-sspd:e2e}
+    image: dfx-e2e-spark-station-sspd:e2e
+    build:
+      context: ./spark/images/station
+      args:
+        BASE_IMAGE: ${E2E_SPARK_SSPD_IMAGE:-dfx-e2e-spark-sspd:e2e}
+    entrypoint: [/station/run.sh, sspd]
     networks:
       - sandbox
     restart: unless-stopped
     environment:
+      STATION_NAME: spark-sspd
       SSPD_DB_URL: postgres://postgres:postgres@spark-postgres:5432/sspd
       SSPD_BITCOIND_RPC_PASSWORD: ${E2E_SPARK_BITCOIND_RPC_PASSWORD:-}
       SSPD_WALLET_SEED: ${E2E_SPARK_SSP_WALLET_SEED:-}
@@ -369,8 +387,19 @@ services:
       SPARK_LOCAL_SSP_IDENTITY_PUBLIC_KEY: ${E2E_SPARK_SSP_IDENTITY_PUBLIC_KEY:-}
 
   # Its sync service: the Breez SDK with the proxy signers, built with the configuration of the local network.
+  # A station (see above): the image of wallet-api with the supervisor, the same start command below it. The
+  # supervisor may start the sync service with another SPARK_PACKAGE_LIFETIME_SECONDS (the renew path of one spec).
   wallet-sync:
+    image: dfx-e2e-spark-station-wallet-sync:e2e
+    build:
+      context: ./spark/images/station
+      args:
+        BASE_IMAGE: ${E2E_WALLET_API_IMAGE:-dfx-wallet-api:e2e}
+        STATION_USER: node
+    entrypoint: [/station/run.sh, /entrypoint.sh]
     environment:
+      STATION_NAME: wallet-sync
+      STATION_ENV_ALLOW: SPARK_PACKAGE_LIFETIME_SECONDS
       SPARK_NETWORK: regtest
       SPARK_CONFIG_FILE: /spark/spark-config.json
       SPARK_STORAGE: postgres://wallet_spark:wallet_spark@wallet-spark-db:5432/sparksdk
@@ -390,6 +419,8 @@ services:
       # Adds the project `spark` (playwright.config.ts); the default run has no such project.
       E2E_SPARK: "1"
       E2E_SPARK_ALICE_URL: ${E2E_SPARK_ALICE_URL:-http://spark-alice:8080}
+      # The Breez SDK's own state of wallet-sync, read only (leaf counts, specs/fixtures/spark.ts).
+      E2E_WALLET_SPARK_PG_URL: ${E2E_WALLET_SPARK_PG_URL:-postgres://wallet_spark:wallet_spark@wallet-spark-db:5432/sparksdk}
     depends_on:
       spark-funder:
         condition: service_healthy

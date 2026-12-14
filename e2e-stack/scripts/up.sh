@@ -241,6 +241,10 @@ compose build wallet-link wallet-link-dev price-mock wallet-db proxy
 if spark_enabled; then
   log_info "Building the small images of the Spark network (its database, its proxy, Alice's control service)..."
   compose build spark-postgres spark-proxy spark-alice
+  # The stations the tests stop and start: the supervisor image on top of wallet-api's (the sync service), the
+  # SSP's and the Lightning node's (spark/images/station). Rebuilt here because their base images were.
+  log_info "Building the station images (wallet-sync, spark-sspd, the two Lightning nodes)..."
+  compose build wallet-sync spark-sspd spark-ldk-ssp spark-ldk-alice
 fi
 
 # The hosted relying parties (compose.yml, specs/passkey-wallet-hosted.spec.ts; the DEV build also for

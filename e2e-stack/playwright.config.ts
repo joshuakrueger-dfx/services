@@ -23,6 +23,12 @@ import { defineConfig, devices } from '@playwright/test';
  * The gate also lives in its own `coverage-gate` project (see below) so it never runs twice.
  */
 const SPARK_SPECS = /passkey-wallet-spark\.spec\.ts/;
+// The other Lightning specs, each in a project of its own (below): the controls of the error-path specs, the
+// transfer measurement with device latency, and the paths that need no new app screen.
+const SPARK_CONTROL_SPECS = /spark-controls\.spec\.ts/;
+const SPARK_LATENCY_SPECS = /spark-latency\.spec\.ts/;
+const SPARK_PATH_SPECS = /spark-paths\.spec\.ts/;
+const SPARK_LEAF_SPECS = /spark-leaves\.spec\.ts/;
 
 export default defineConfig({
   testDir: './specs',
@@ -64,7 +70,14 @@ export default defineConfig({
       // route-coverage.spec.ts belongs to its own project below, not to chromium, so the
       // default run (which selects every project) does not attempt it twice. The Lightning spec belongs to the
       // `spark` project, which exists only in a run with the local Spark network.
-      testIgnore: [/route-coverage\.spec\.ts/, SPARK_SPECS],
+      testIgnore: [
+        /route-coverage\.spec\.ts/,
+        SPARK_SPECS,
+        SPARK_CONTROL_SPECS,
+        SPARK_LATENCY_SPECS,
+        SPARK_PATH_SPECS,
+        SPARK_LEAF_SPECS,
+      ],
     },
     {
       name: 'coverage-gate',
@@ -87,6 +100,41 @@ export default defineConfig({
             testMatch: SPARK_SPECS,
             // A Lightning payment crosses the sync service, three operators and the SSP; the steps wait for it.
             timeout: 240_000,
+            expect: { timeout: 30_000 },
+          },
+          // The controls of the error-path specs, each with a small test of its own (fixtures/stations.ts,
+          // fixtures/spark.ts, the price controls of fixtures/wallet-api.ts).
+          {
+            name: 'spark-controls',
+            use: { ...devices['Desktop Chrome'] },
+            testMatch: SPARK_CONTROL_SPECS,
+            timeout: 240_000,
+            expect: { timeout: 30_000 },
+          },
+          // The transfer measurement with artificial device latency (spark/README.md, "Device latency"). It waits
+          // out the proxy's limits on purpose and takes a long time; run it alone.
+          {
+            name: 'spark-latency',
+            use: { ...devices['Desktop Chrome'] },
+            testMatch: SPARK_LATENCY_SPECS,
+            timeout: 1_800_000,
+            expect: { timeout: 30_000 },
+          },
+          // The paths that need no new app screen: two Spark wallets, a Spark address, renew, stopped stations,
+          // an expired invoice.
+          {
+            name: 'spark-paths',
+            use: { ...devices['Desktop Chrome'] },
+            testMatch: SPARK_PATH_SPECS,
+            timeout: 900_000,
+            expect: { timeout: 30_000 },
+          },
+          // How many leaves a wallet gets and whether the leaf cap or the size limit can be reached here.
+          {
+            name: 'spark-leaves',
+            use: { ...devices['Desktop Chrome'] },
+            testMatch: SPARK_LEAF_SPECS,
+            timeout: 3_600_000,
             expect: { timeout: 30_000 },
           },
         ]
