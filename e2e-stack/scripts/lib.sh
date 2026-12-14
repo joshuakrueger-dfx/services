@@ -6,10 +6,31 @@ set -euo pipefail
 STACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 E2E_PROJECT="${E2E_PROJECT:-dfx-e2e-stack}"
 
+# True for a run with the local Spark network: E2E_SPARK=1 in the environment of the caller.
+spark_enabled() {
+  [[ "${E2E_SPARK:-}" == "1" ]]
+}
+
+# True when the app images are built with the package tarballs of package-overrides/: E2E_PACKAGE_OVERRIDES=1, or
+# a run with the local Spark network.
+package_overrides_enabled() {
+  [[ "${E2E_PACKAGE_OVERRIDES:-}" == "1" ]] || spark_enabled
+}
+
 compose() {
   local files=(-f "$STACK_DIR/compose.yml")
   if [[ -f "$STACK_DIR/compose.tests.yml" ]]; then
     files+=(-f "$STACK_DIR/compose.tests.yml")
+  fi
+  # The app images with the package tarballs of package-overrides/ (compose.package-overrides.yml): only with
+  # E2E_PACKAGE_OVERRIDES=1, and for a run with the local Spark network, which needs them.
+  if package_overrides_enabled; then
+    files+=(-f "$STACK_DIR/compose.package-overrides.yml")
+  fi
+  # The local Spark network of the Full-Stack test for Lightning (compose.spark.yml, spark/README.md): joined only
+  # for a run started with E2E_SPARK=1. The default run starts none of its services.
+  if spark_enabled; then
+    files+=(-f "$STACK_DIR/compose.spark.yml")
   fi
   # up.sh writes STACK_DIR/.env.generated with the values it resolved at build time. Naming it explicitly
   # rather than relying on Compose picking it up keeps every invocation on the same values no

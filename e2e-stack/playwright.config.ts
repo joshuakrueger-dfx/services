@@ -22,6 +22,8 @@ import { defineConfig, devices } from '@playwright/test';
  *     run --rm tests --grep @coverage-gate
  * The gate also lives in its own `coverage-gate` project (see below) so it never runs twice.
  */
+const SPARK_SPECS = /passkey-wallet-spark\.spec\.ts/;
+
 export default defineConfig({
   testDir: './specs',
   outputDir: './test-results',
@@ -60,8 +62,9 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
       // route-coverage.spec.ts belongs to its own project below, not to chromium, so the
-      // default run (which selects every project) does not attempt it twice.
-      testIgnore: /route-coverage\.spec\.ts/,
+      // default run (which selects every project) does not attempt it twice. The Lightning spec belongs to the
+      // `spark` project, which exists only in a run with the local Spark network.
+      testIgnore: [/route-coverage\.spec\.ts/, SPARK_SPECS],
     },
     {
       name: 'coverage-gate',
@@ -72,5 +75,21 @@ export default defineConfig({
       dependencies: ['chromium'],
       testMatch: /route-coverage\.spec\.ts/,
     },
+    // The Full-Stack test for Lightning in the passkey wallet (spark/README.md). The project exists only when the
+    // stack was started with the local Spark network (E2E_SPARK=1, compose.spark.yml sets it for the tests); the
+    // default run has no such project and never runs these specs. Run it alone:
+    // `E2E_SPARK=1 npm run e2e:stack -- --project=spark`.
+    ...(process.env.E2E_SPARK === '1'
+      ? [
+          {
+            name: 'spark',
+            use: { ...devices['Desktop Chrome'] },
+            testMatch: SPARK_SPECS,
+            // A Lightning payment crosses the sync service, three operators and the SSP; the steps wait for it.
+            timeout: 240_000,
+            expect: { timeout: 30_000 },
+          },
+        ]
+      : []),
   ],
 });

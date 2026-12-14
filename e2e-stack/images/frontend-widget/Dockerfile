@@ -2,6 +2,14 @@ FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
+# As in images/frontend/Dockerfile: the package tarballs of e2e-stack/package-overrides/, only for a run that sets
+# E2E_PACKAGE_OVERRIDES=1 (compose.package-overrides.yml).
+ARG E2E_PACKAGE_OVERRIDES=0
+COPY e2e-stack/package-overrides/ /package-overrides/
+RUN if [ "$E2E_PACKAGE_OVERRIDES" = "1" ]; then \
+      ls /package-overrides/*.tgz > /dev/null && \
+      npm install --no-save --ignore-scripts /package-overrides/*.tgz; \
+    fi
 COPY . .
 RUN cp src/index-widget.tsx src/index.tsx
 
