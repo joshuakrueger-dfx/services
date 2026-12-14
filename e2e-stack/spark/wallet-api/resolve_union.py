@@ -31,6 +31,20 @@ for path in git("diff", "--name-only", "--diff-filter=U").split():
         handle.write(text)
     print(f"union ({count}):", path)
 
+# src/spark/spark.module.ts: each side adds one module to `imports`; the union above left two `imports` lines.
+MODULE = f"{ROOT}/src/spark/spark.module.ts"
+with open(MODULE, encoding="utf-8") as handle:
+    text = handle.read()
+ONE = "  imports: [AuthModule, WalletConfigModule, DestinationModule],\n"
+TWO = "  imports: [AuthModule, WalletConfigModule, PaymentConfirmationModule],\n"
+if ONE in text and TWO in text:
+    text = text.replace(ONE, "").replace(
+        TWO, "  imports: [AuthModule, WalletConfigModule, DestinationModule, PaymentConfirmationModule],\n"
+    )
+    with open(MODULE, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    print("one imports list:", "src/spark/spark.module.ts")
+
 OLD, NEW = "1799140000000", "1799150000000"
 if os.path.exists(f"{ROOT}/src/migrations/{OLD}-PaymentConfirmation.ts"):
     git("mv", "-f", f"src/migrations/{OLD}-PaymentConfirmation.ts", f"src/migrations/{NEW}-PaymentConfirmation.ts")

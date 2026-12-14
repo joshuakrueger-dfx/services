@@ -175,6 +175,37 @@ EDITS = {
             "      status: 'signed',\n      createdAt: new Date(0),\n      preparedAt: null,\n      signedAt: null,\n"
             "      publishedAt: null,\n      expiresAt: null,\n      updatedAt: new Date(0),\n    })),\n",
         ),
+        # The controller of the integration takes the budget of the destination check (feat/spark-send-cleanup).
+        (
+            "        SessionGuard,\n        SparkFamilyGuard,\n      ],\n    }).compile();\n"
+            "    app = moduleRef.createNestApplication({ bodyParser: false, logger: false });\n",
+            "        SessionGuard,\n        SparkFamilyGuard,\n        DestinationLimiter,\n      ],\n    }).compile();\n"
+            "    app = moduleRef.createNestApplication({ bodyParser: false, logger: false });\n",
+        ),
+    ],
+    # Not a test file, but compared with the code by test/readme-config-example.spec.ts: the documents keep the
+    # integration's side at every merge, so the config example lacks the switch of the confirmation branch.
+    "README.md": [
+        ('    "passwordWallet": false,\n    "portfolioHistory": true,\n', '    "passwordWallet": false,\n    "paymentConfirmation": false,\n    "portfolioHistory": true,\n'),
+    ],
+    # The confirmation branch builds the controller by hand; in the integration its second parameter is the budget of
+    # the destination check (feat/spark-send-cleanup), which signing a send does not touch.
+    "test/spark/spark-payment-confirmation.spec.ts": [
+        (
+            "      service as unknown as SparkService,\n      confirmations as unknown as PaymentConfirmationService,\n",
+            "      service as unknown as SparkService,\n      { take: jest.fn() } as unknown as DestinationLimiter,\n"
+            "      confirmations as unknown as PaymentConfirmationService,\n",
+        ),
+        (
+            "new SparkController(service as unknown as SparkService);",
+            "new SparkController(\n      service as unknown as SparkService,\n"
+            "      { take: jest.fn() } as unknown as DestinationLimiter,\n    );",
+        ),
+        (
+            "import { SparkController } from '../../src/spark/spark.controller';\n",
+            "import { DestinationLimiter } from '../../src/destination/destination-limiter';\n"
+            "import { SparkController } from '../../src/spark/spark.controller';\n",
+        ),
     ],
     "test/spark/spark-receive.spec.ts": [
         (

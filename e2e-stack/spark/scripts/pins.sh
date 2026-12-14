@@ -7,12 +7,12 @@ SPARK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # wallet-api: the base every branch was built on, and the branch heads in merge order (integrate-wallet-api.sh).
 WALLET_API_URL="${WALLET_API_URL:-https://github.com/joshuakrueger-dfx/wallet-api.git}"
 WALLET_API_UPSTREAM_URL="${WALLET_API_UPSTREAM_URL:-https://github.com/DFXswiss/wallet-api.git}"
-WALLET_API_BASE="${WALLET_API_BASE:-952a764b}"
-WALLET_API_MERGES="${WALLET_API_MERGES:-963788d9 517a521e 1bc03927 b04e23fd 5e1e738e 475f3cdf eca6505f 5728f3ad}"
+WALLET_API_BASE="${WALLET_API_BASE:-f1fe45e9}"
+WALLET_API_MERGES="${WALLET_API_MERGES:-72a0733a d520905d 7b5c6cf6 56ef3b50 90b31acf f51b5504 2c3cc4ba 5332deea 0502198a a2ca2593 c455b8cb}"
 
-# packages: the end of the chain (feat/wallet-spark-local-network).
+# packages: the end of the chain (fix/wallet-spark-send-rate-limit-and-gone).
 PACKAGES_URL="${PACKAGES_URL:-https://github.com/joshuakrueger-dfx/packages.git}"
-PACKAGES_COMMIT="${PACKAGES_COMMIT:-52d1c180}"
+PACKAGES_COMMIT="${PACKAGES_COMMIT:-4aa737cc}"
 
 FRONT_API_URL="${FRONT_API_URL:-https://github.com/DFXswiss/front-api.git}"
 
