@@ -39,7 +39,6 @@ import {
   prepareSparkSend,
   readSparkOffer,
   receiveFromAlice,
-  reopenSparkWallet,
   sparkAvailableLeaves,
   sparkBalance,
   sparkLeaves,
@@ -50,7 +49,6 @@ import {
   sparkSignRequests,
   sparkWalletState,
   settleSparkLeaves,
-  waitForLightningChannel,
   type DeviceRefusal,
   type SparkWalletPage,
 } from './fixtures/spark';
@@ -478,109 +476,79 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
   // d) A leaf renewal in the browser
   // ------------------------------------------------------------------------------------------------------------
 
-  test('d) a leaf that came back from a failed Lightning payment is renewed: the device signs a renewal it verified', async () => {
+  test('d) a leaf passed back and forth until its timelock runs low is renewed: the device signs a renewal it verified', async () => {
     const name = 'd-leaf-renewal';
-    const since = new Date();
-    const before = (await sparkSendFacts(a.accountId)).length;
-    // An invoice of Alice that runs out while her node is away: the SSP cannot pay it before it expires, gives the
-    // payment up and gives the wallet's leaves back. Such a returned leaf must be renewed before it is spent again.
-    await settleSparkLeaves(a.accountId);
-    const invoice = await aliceInvoice(2_100, 'fails: Alice is away', 40);
-    await step(name, 'offer', () => prepareSparkSend(a.page, invoice));
-    await step(name, "Alice's node stopped", () => stopStation('spark-ldk-alice', { kill: true }));
-    let end: { outcome: string; text: string } | undefined;
-    let statuses: string[] = [];
-    try {
-      end = await step(
-        name,
-        'confirm: the payment cannot reach Alice',
-        () => confirmSparkSend(a.page, 300_000),
-        (e) => ({ outcome: e.outcome }),
-      ).catch(() => undefined);
-      // Past the invoice's expiry the SSP gives the payment up: the wallet's payment ends failed and the leaves come
-      // back (the send itself stays published: it was handed over).
-      const paymentStatus = async () => {
-        const paymentId = (await sparkSendFacts(a.accountId))[before]?.payment_id;
-        const payment = (await sparkPayments(a.accountId)).find((row) => row.id === paymentId);
-        return payment?.status ?? 'none';
-      };
-      statuses = await step(
-        name,
-        'the SSP gives the payment up after the expiry',
-        () =>
-          waitFor(
-            'the payment to fail',
-            async () => {
-              const send = (await sparkSendFacts(a.accountId))[before];
-              return ['failed', 'refused', 'expired'].includes(String(send?.status))
-                ? `send ${String(send?.status)}`
-                : paymentStatus();
-            },
-            (status) => status === 'failed' || status.startsWith('send '),
-            420_000,
-          ).then((status) => [status]),
-        (rows) => ({ paymentStatus: rows[0] }),
-      ).catch(async () => [await paymentStatus()]);
-    } finally {
-      await step(name, "Alice's node started again", async () => {
-        await startStation('spark-ldk-alice');
-        return waitForLightningChannel();
-      });
+    // Every transfer of a leaf lowers the timelock of its refund by 100 blocks, from 2,000; at 100 or below the SDK
+    // renews the leaf when it claims it (`check_renew_nodes`), with one signFrost over transactions the device builds
+    // and checks itself from the renewal context. Two wallets pass one leaf of 4,096 sats to each other's Spark address
+    // until the receiving device is asked for that renewal.
+    const p = await step(name, 'wallet P: new wallet', () => newSparkWallet(browser, 'Renew P', { refusals }));
+    const q = await step(name, 'wallet Q: new wallet', () => newSparkWallet(browser, 'Renew Q', { refusals }));
+    extra.push(p, q);
+    awake.push(keepWalletAwake(p.page), keepWalletAwake(q.page));
+    await step(name, 'wallet P: receive 4096 sats from Alice', () => receiveFromAlice(p.page, 4_096));
+    const fundedLeaves = await step(
+      name,
+      'wallet P: leaves settled',
+      () => settleSparkLeaves(p.accountId),
+      (values) => ({ leaves: values }),
+    );
+    const addresses = new Map<string, string>();
+    for (const wallet of [p, q]) {
+      addresses.set(wallet.accountId, await openSparkAddress(wallet.page));
+      await leaveReceive(wallet.page);
     }
-    await backToDesk(a.page);
-    // The device keeps, for one connect, every leaf of a transfer it signed and prepares no claim for it (held leaf
-    // rule): the leaves the SSP handed back come with such a claim. A new connect, as a visitor reopening the wallet
-    // does, lets the wallet claim them.
-    const refusedBeforeReload = refusals
-      .filter((r) => r.wallet === 'Cases A' && r.at >= since.getTime())
-      .map((r) => r.reason);
-    await step(
-      name,
-      'wallet reopened (a new connect of the device)',
-      async () => {
-        return reopenSparkWallet(a.page);
-      },
-      (how) => ({ how }),
-    );
-    record(name, 'refused before the reopening', { reasons: refusedBeforeReload });
-    await step(
-      name,
-      'leaves settled after the reopening',
-      () => settleSparkLeaves(a.accountId, 15_000, 240_000),
-      (values) => ({ leaves: values.length }),
-    );
-    // The next payment spends the wallet's leaves: the SDK renews the returned ones first, in that send.
-    const next = await aliceInvoice(2_100, 'after the renewal');
-    await step(name, 'offer of the next payment', () => prepareSparkSend(a.page, next, undefined, 240_000));
-    const after = await step(
-      name,
-      'confirm the next payment, with the renewal of the returned leaves',
-      () => confirmSparkSend(a.page, 300_000),
-      (e) => ({ outcome: e.outcome }),
-    );
-    const renewals = await step(
-      name,
-      'renewals in the log of sign requests',
-      () =>
-        waitFor(
-          'a renewal of the returned leaves',
-          () => sparkRenewals(a.accountId, since),
-          (rows) => rows.some((row) => row.status === 'answered' || row.status === 'refused'),
-          120_000,
-        ),
-      (rows) => ({ renewals: rows.map((row) => `${row.job}/${row.method}/${row.status}:${row.kinds.join('+')}`) }),
-    ).catch(async () => sparkRenewals(a.accountId, since));
-    const sends = await newSends(a.accountId, before);
-    record(name, 'end', { end, statuses, after, sends, renewals, leaves: await sparkLeaves(a.accountId) });
-    expect(await aliceReceivedSats(invoice)).toBe(0);
-    expect(statuses[0]).toBe('failed');
+    const since = new Date();
+    const transfers: { n: number; offerMs: number; sentMs: number; claimedMs: number; swap: boolean }[] = [];
+    let renewals: Awaited<ReturnType<typeof sparkRenewals>> = [];
+    for (let n = 1; n <= 24; n += 1) {
+      const [from, to] = n % 2 === 1 ? [p, q] : [q, p];
+      const asked = Date.now();
+      const offer = await prepareSparkSend(from.page, addresses.get(to.accountId) as string, 4_096);
+      const offerMs = Date.now() - asked;
+      const swap = offer.text.includes(SWAP_LABEL);
+      const end = await confirmSparkSend(from.page);
+      expect(end.outcome).toBe('published');
+      await leaveSparkSend(from.page);
+      const sent = Date.now();
+      await waitFor(
+        'the leaf at the receiver',
+        () => storedBalance(to.accountId),
+        (sats) => sats === 4_096,
+        180_000,
+      );
+      transfers.push({ n, offerMs, sentMs: end.ms, claimedMs: Date.now() - sent, swap });
+      record(name, `transfer ${n}`, {
+        ms: Date.now() - asked,
+        offerMs,
+        sentMs: end.ms,
+        claimedMs: Date.now() - sent,
+        swap,
+      });
+      renewals = [...(await sparkRenewals(p.accountId, since)), ...(await sparkRenewals(q.accountId, since))];
+      if (renewals.some((row) => row.status === 'answered' || row.status === 'refused')) break;
+    }
+    // A renewal may still be under way at the last claim.
+    renewals = await waitFor(
+      'the renewal to be decided',
+      async () => [...(await sparkRenewals(p.accountId, since)), ...(await sparkRenewals(q.accountId, since))],
+      (rows) => rows.length > 0 && rows.every((row) => row.status !== 'open' && row.status !== 'pending'),
+      120_000,
+    ).catch(async () => [...(await sparkRenewals(p.accountId, since)), ...(await sparkRenewals(q.accountId, since))]);
+    const holder = (await storedBalance(p.accountId)) === 4_096 ? p : q;
+    record(name, 'end', {
+      fundedLeaves,
+      transfers: transfers.length,
+      renewals: renewals.map((row) => `${row.job}/${row.method}/${row.status}:${row.kinds.join('+')}`),
+      holderLeaves: await sparkLeaves(holder.accountId),
+    });
     expect(renewals.length).toBeGreaterThan(0);
     expect(renewals.every((row) => row.method === 'signFrost')).toBe(true);
     expect(renewals.filter((row) => row.status === 'answered').length).toBeGreaterThan(0);
     expect(renewals.filter((row) => row.status === 'refused')).toEqual([]);
-    expect(after.outcome).toBe('published');
-    await expect.poll(() => aliceReceivedSats(next), { timeout: 60_000 }).toBe(2_100);
-    await leaveSparkSend(a.page);
+    // Nothing was lost on the way: the leaf's value is with one of the two wallets, and its desk shows it.
+    expect((await storedBalance(p.accountId)) + (await storedBalance(q.accountId))).toBe(4_096);
+    await expectSparkBalance(holder.page, 4_096, 120_000);
   });
 
   // ------------------------------------------------------------------------------------------------------------
