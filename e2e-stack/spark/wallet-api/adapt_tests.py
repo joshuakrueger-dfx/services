@@ -78,7 +78,11 @@ def edit(path, pairs):
     with open(f"{ROOT}/{path}", encoding="utf-8") as handle:
         text = handle.read()
     for old, new in pairs:
-        assert text.count(old) >= 1, (path, old[:70])
+        if text.count(old) == 0:
+            # The branch moved on since the edit was written (the sign-context chain rewrote several tests): the
+            # type check and the suites of test-wallet-api.sh show whether something is still to adapt.
+            print("not present, left as it is:", path, repr(old[:60]))
+            continue
         text = text.replace(old, new)
     with open(f"{ROOT}/{path}", "w", encoding="utf-8") as handle:
         handle.write(text)
@@ -157,24 +161,20 @@ EDITS = {
             "      { destination: regtestAddress, amountSats: 5, clientRequestId: null, fiat: null },\n",
         ),
     ],
-    # In the integration PaymentConfirmation (renumbered 1799150000000) follows SparkSendRenew, so the test that takes
-    # SparkSendRenew away undoes two migrations; `runMigrations` brings both back.
+    # In the integration PaymentConfirmation (renumbered 1799190000000) follows SparkSendSignContext, so the test that
+    # takes SparkSendSignContext away reverts every later migration with it; `runMigrations` brings them back.
     "test/spark/spark.db-spec.ts": [
         (
-            "    // SparkSendRenew is the last migration.\n    await owner.undoLastMigration();\n",
-            "    // PaymentConfirmation is the last migration, SparkSendRenew the one before it.\n"
-            "    await owner.undoLastMigration();\n    await owner.undoLastMigration();\n",
+            "      // SparkSendSignContext is the last migration.\n      await owner.undoLastMigration();\n",
+            "      // SparkSendSignContext is not the last migration: revert every later one with it.\n"
+            "      while (\n"
+            "        (await owner.query(`SELECT 1 FROM \"migrations\" WHERE \"name\" LIKE 'SparkSendSignContext%'`)).length > 0\n"
+            "      ) {\n"
+            "        await owner.undoLastMigration();\n"
+            "      }\n",
         ),
     ],
-    # The size-limit tests of fix/spark-sign-answer-size answer a send with two fields; the send branch's view reads
-    # the whole row.
     "test/spark/spark-http.spec.ts": [
-        (
-            "    send: jest.fn(async () => ({ id: ID, status: 'signed' })),\n",
-            "    send: jest.fn(async () => ({\n      id: ID,\n      destination: 'spark1x',\n      fiat: null,\n"
-            "      status: 'signed',\n      createdAt: new Date(0),\n      preparedAt: null,\n      signedAt: null,\n"
-            "      publishedAt: null,\n      expiresAt: null,\n      updatedAt: new Date(0),\n    })),\n",
-        ),
         # The controller of the integration takes the budget of the destination check (feat/spark-send-cleanup).
         (
             "        SessionGuard,\n        SparkFamilyGuard,\n      ],\n    }).compile();\n"
@@ -225,6 +225,15 @@ EDITS = {
             "    postgresStorage: jest.fn((config: unknown) => ({ storage: config })),\n"
             "    parseSparkConfig: jest.fn((json: string) => JSON.parse(json) as unknown),\n"
             "    SdkBuilder: { newWithSigner },\n",
+        ),
+    ],
+    # The configuration of the sync service names the Spark network and the local network's operators since the
+    # network branch; the sign-context chain's test of the wallets was written before.
+    "test/sync/spark/spark-wallets.spec.ts": [
+        (
+            "const CONFIG: Extract<SparkSyncConfig, { enabled: true }> = {\n  enabled: true,\n  apiKey: 'breez-key',\n",
+            "const CONFIG: Extract<SparkSyncConfig, { enabled: true }> = {\n  enabled: true,\n  network: 'mainnet',\n"
+            "  apiKey: 'breez-key',\n  localSparkConfig: undefined,\n",
         ),
     ],
     "test/sync/spark/spark-sdk-lnurl.db-spec.ts": [

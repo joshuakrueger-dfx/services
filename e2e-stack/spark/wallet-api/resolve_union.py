@@ -2,8 +2,8 @@
 """Resolves the conflicts of merging feat/payment-passkey-confirmation and later branches into the integration.
 
 Documents take the integration's side. Lists (migrations, coverage lists, DTO fields, schema lists) keep both sides.
-The migration PaymentConfirmation carried the same number as SparkSendRenew (1799140000000); it becomes 1799150000000
-in file name, class name and every reference.
+The migration PaymentConfirmation carries the same number as SparkSendSignContext (1799180000000); it becomes
+1799190000000 in file name, class name and every reference.
 """
 import os
 import re
@@ -45,7 +45,9 @@ if ONE in text and TWO in text:
         handle.write(text)
     print("one imports list:", "src/spark/spark.module.ts")
 
-OLD, NEW = "1799140000000", "1799150000000"
+# feat/payment-passkey-confirmation-2 at 91d45045 numbers its migration 1799180000000, the number
+# SparkSendSignContext has on feat/spark-sync-sign-context (c511d0d2): it becomes 1799190000000 and runs after it.
+OLD, NEW = "1799180000000", "1799190000000"
 if os.path.exists(f"{ROOT}/src/migrations/{OLD}-PaymentConfirmation.ts"):
     git("mv", "-f", f"src/migrations/{OLD}-PaymentConfirmation.ts", f"src/migrations/{NEW}-PaymentConfirmation.ts")
     for path in git("grep", "-l", f"PaymentConfirmation{OLD}\\|{OLD}-PaymentConfirmation", "--", "src", "test", "*.js", "*.md").split():

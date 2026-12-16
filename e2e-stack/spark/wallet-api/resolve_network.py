@@ -193,6 +193,40 @@ resolve(
     lambda i, ours, theirs: ours.replace("  SPARK_NETWORK,\n", ""),
 )
 assert "SPARK_NETWORK," not in read("src/sync/spark/spark-wallets.ts").split("from './sdk-port'")[0]
+# The claim leaf source of the sign-context chain builds its SDK configuration with the constant the network branch
+# removes; it takes the configured network and the local network's operators, as the wallet's own SDK does.
+text = read("src/sync/spark/spark-wallets.ts")
+old_claim = "sparkSdkConfig(module, { network: SPARK_NETWORK, apiKey: this.deps.config.apiKey })"
+if old_claim in text:
+    text = text.replace(
+        old_claim,
+        "sparkSdkConfig(module, {\n"
+        "          network: this.deps.config.network,\n"
+        "          apiKey: this.deps.config.apiKey,\n"
+        "          localSparkConfig: this.deps.config.localSparkConfig,\n"
+        "        })",
+    )
+    write("src/sync/spark/spark-wallets.ts", text)
+
+# --- src/sync/spark/spark-sdk-build.ts: the claim branch's config builder, with the local network's operators --------
+# The sign-context chain (c511d0d2) moved the SDK configuration into `sparkSdkConfig`; the network branch sets the
+# local network's operators and SSP inline. The builder stays, and it takes the local configuration as well.
+resolve("src/sync/spark/spark-sdk-build.ts", lambda i, ours, theirs: ours)
+text = read("src/sync/spark/spark-sdk-build.ts")
+old_pick = "build: Pick<SparkSdkBuild, 'network' | 'apiKey'>): SdkConfig {"
+assert old_pick in text
+text = text.replace(old_pick, "build: Pick<SparkSdkBuild, 'network' | 'apiKey' | 'localSparkConfig'>): SdkConfig {")
+old_parsers = "  config.useDefaultExternalInputParsers = false;\n"
+assert text.count(old_parsers) == 1
+text = text.replace(
+    old_parsers,
+    "  if (build.localSparkConfig !== undefined) {\n"
+    "    // A local network (loc only, `readSparkSyncConfig`): its own operators and SSP instead of those of the SDK's\n"
+    "    // preset. Everything else stays as on the hosted networks.\n"
+    "    config.sparkConfig = module.parseSparkConfig(build.localSparkConfig);\n"
+    "  }\n" + old_parsers,
+)
+write("src/sync/spark/spark-sdk-build.ts", text)
 
 # --- src/destination: the configured network in the context ---------------------------------------------------------
 text = read("src/destination/destination.ts")
