@@ -4,9 +4,10 @@
 # (E2E_SPARK_WORK/wallet-api). It exists only until the branches below are merged into wallet-api's develop; it is
 # never pushed. Base (DFXswiss develop f1fe45e9) and heads are in pins.sh, in merge order:
 #   7b5c6cf6 feat/spark-sync-fiat-rates
-#   c511d0d2 feat/spark-sync-sign-context (on fix/spark-send-leaf-swap-2 56ef3b50; it brings in the proxy signer
-#            rules of fix/spark-sync-claim-message-rule 0ce6a245, with the commit of fix/spark-sync-no-lnurl-server,
-#            and the leaf cap of fix/spark-sync-leaf-cap fe3566b3)
+#   12395dd2 fix/spark-sync-package-refunds-no-renewal, on feat/spark-sync-sign-context c511d0d2 (on
+#            fix/spark-send-leaf-swap-2 56ef3b50; it brings in the proxy signer rules of
+#            fix/spark-sync-claim-message-rule 0ce6a245, with the commit of fix/spark-sync-no-lnurl-server, and the
+#            leaf cap of fix/spark-sync-leaf-cap fe3566b3)
 #   90b31acf feat/spark-send-cleanup
 #   f51b5504 test/spark-send-retry-states
 #   2c3cc4ba feat/spark-local-network-2 (on feat/spark-network-per-environment-2 46678a78)

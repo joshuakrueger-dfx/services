@@ -12,7 +12,9 @@ WALLET_API_BASE="${WALLET_API_BASE:-f1fe45e9}"
 # fix/spark-sync-claim-message-rule (with the commit of fix/spark-sync-no-lnurl-server) and the leaf cap of
 # fix/spark-sync-leaf-cap, so none of those is merged on its own. It does not carry the local operators:
 # feat/spark-local-operators (57b96881, on feat/spark-local-network-2 2c3cc4ba) is merged here, in the harness only.
-WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 c511d0d2 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045 0502198a c455b8cb}"
+# The sign-context chain is taken at fix/spark-sync-package-refunds-no-renewal (12395dd2, on c511d0d2): on c511d0d2
+# the proxy signer handed the refunds of a published package to the device as a renewal, and every send ended unknown.
+WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 12395dd2 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045 0502198a c455b8cb}"
 
 # packages: fix/wallet-spark-receive-answer-bound 8e1d0c0a, the end of the package chain (on
 # fix/wallet-spark-direct-tx-binding fc51af92, on the renewal chain up to renewal-repeat-2 05330e92).
