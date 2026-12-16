@@ -5,9 +5,11 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { parseSats, shortMiddle } from './passkey-bitcoin';
 import {
+  PASSKEY_ERROR_ANSWER_TOO_LARGE,
   PASSKEY_ERROR_FEE_CHANGED,
   PASSKEY_ERROR_SEND_TOO_LARGE,
   passkeyErrorMessage,
+  SPARK_SEND_FAILURE_TEXTS,
   SPARK_SEND_REFUSAL_TEXTS,
   SPARK_SEND_SWAP_ERROR_TEXTS,
 } from './passkey-error-text';
@@ -114,17 +116,22 @@ export function preparedShown(prepared: { amountSat?: unknown; feeSat?: unknown;
   );
 }
 
-// The sentence for a send that ended without a payment, by wallet-api's `errorCode`: too large to sign or a leaf swap
-// that did not go as confirmed (both the package's answer, `sparkSendSizeError` and `sparkSendSwapError`), or a
-// signature refused on the way; undefined for every other code, which shows the final status alone.
+// The sentence for a send that ended without a payment, by wallet-api's `errorCode`: too large to sign (the package's
+// answer, `sparkSendSizeError`: too many leaves is the amount's sentence, an answer of the device too large to store
+// its own), a leaf swap that did not go as confirmed (`sparkSendSwapError`), a signature refused on the way, or an
+// invoice that ran out; undefined for every other code, which shows the final status alone.
 export function sparkSendEndText(send: { errorCode?: string | null }): string | undefined {
-  if (sparkSendSizeError(send) !== undefined) return PASSKEY_ERROR_SEND_TOO_LARGE;
+  const size = sparkSendSizeError(send);
+  if (size !== undefined)
+    return size === 'answer-too-large' ? PASSKEY_ERROR_ANSWER_TOO_LARGE : PASSKEY_ERROR_SEND_TOO_LARGE;
   const swap = sparkSendSwapError(send);
   if (swap !== undefined) return SPARK_SEND_SWAP_ERROR_TEXTS[swap];
   const code = send.errorCode;
-  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(SPARK_SEND_REFUSAL_TEXTS, code)
-    ? SPARK_SEND_REFUSAL_TEXTS[code]
-    : undefined;
+  if (typeof code !== 'string') return undefined;
+  for (const texts of [SPARK_SEND_REFUSAL_TEXTS, SPARK_SEND_FAILURE_TEXTS]) {
+    if (Object.prototype.hasOwnProperty.call(texts, code)) return texts[code];
+  }
+  return undefined;
 }
 
 interface SparkSendProps {

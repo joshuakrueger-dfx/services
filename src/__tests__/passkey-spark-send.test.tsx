@@ -68,6 +68,8 @@ import PasskeySparkSend, {
 import {
   PASSKEY_ERROR_SEND_UNCONFIRMED,
   PASSKEY_ERROR_SIGN_CHECK,
+  PASSKEY_ERROR_ANSWER_TOO_LARGE,
+  PASSKEY_ERROR_INVOICE_EXPIRED,
   PASSKEY_ERROR_SIGN_REFUSED,
   PASSKEY_ERROR_SWAP_CAP,
   PASSKEY_ERROR_SWAP_CHANGED,
@@ -733,17 +735,33 @@ describe('PasskeySparkSend: the confirming click and the passkey', () => {
 });
 
 describe('PasskeySparkSend: the final status', () => {
-  // wallet-api's code of a send that was too large to sign.
-  it.each(['leaf-limit', 'answer-too-large'])(
-    'says that the amount was too large for a send that ended with %s',
-    async (code) => {
-      await show(spark(done('failed', { errorCode: code })), invoice);
+  // wallet-api's code of a send that was too large to sign: too many leaves is the amount; an answer of the device
+  // too large to store is not, and gets its own sentence.
+  it('says that the amount was too large for a send that ended with leaf-limit', async () => {
+    await show(spark(done('failed', { errorCode: 'leaf-limit' })), invoice);
 
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'This amount is too large to send in one payment. Enter a smaller amount.',
-      );
-    },
-  );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This amount is too large to send in one payment. Enter a smaller amount.',
+    );
+  });
+
+  it('says that the answer of the device was too large for a send that ended with answer-too-large', async () => {
+    await show(spark(done('failed', { errorCode: 'answer-too-large' })), invoice);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(PASSKEY_ERROR_ANSWER_TOO_LARGE);
+    expect(alert).not.toHaveTextContent('This amount is too large');
+  });
+
+  it('says that the invoice expired for a send that ended with expired', async () => {
+    await show(spark(done('failed', { errorCode: 'expired' })), invoice);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('The payment failed. Nothing was sent.');
+    expect(alert).toHaveTextContent(
+      'The invoice expired before the payment was sent. Nothing was sent. Please ask the recipient for a new invoice.',
+    );
+  });
 
   // Which codes mean "too large to sign" is the package's rule (sparkSendSizeError), not a list of this page.
   it('takes from the package whether a send was too large to sign, and gives it the send as wallet-api stored it', async () => {
@@ -762,6 +780,17 @@ describe('PasskeySparkSend: the final status', () => {
 
       await show(spark(done('failed', { errorCode: 'leaf-limit' })), invoice);
       expect(screen.getByRole('alert')).not.toHaveTextContent('This amount is too large');
+    } finally {
+      mockSizeError = undefined;
+    }
+  });
+
+  // Which size code is the device's answer is the package's answer too, not the code wallet-api stored.
+  it('takes the answer sentence for the size code the package answers as answer-too-large', async () => {
+    mockSizeError = (send) => (send.errorCode === 'a-later-answer-code' ? 'answer-too-large' : undefined);
+    try {
+      await show(spark(done('failed', { errorCode: 'a-later-answer-code' })), invoice);
+      expect(screen.getByRole('alert')).toHaveTextContent(PASSKEY_ERROR_ANSWER_TOO_LARGE);
     } finally {
       mockSizeError = undefined;
     }
@@ -828,7 +857,11 @@ describe('PasskeySparkSend: the final status', () => {
     );
     expect(sparkSendEndText({ errorCode: 'swap-cap' })).toBe(PASSKEY_ERROR_SWAP_CAP);
     expect(sparkSendEndText({ errorCode: 'renew-job' })).toBe(PASSKEY_ERROR_SIGN_REFUSED);
+    expect(sparkSendEndText({ errorCode: 'answer-too-large' })).toBe(PASSKEY_ERROR_ANSWER_TOO_LARGE);
+    expect(sparkSendEndText({ errorCode: 'expired' })).toBe(PASSKEY_ERROR_INVOICE_EXPIRED);
     expect(sparkSendEndText({ errorCode: 'hasOwnProperty' })).toBeUndefined();
+    expect(sparkSendEndText({ errorCode: 'constructor' })).toBeUndefined();
+    expect(sparkSendEndText({ errorCode: 'publish-interrupted' })).toBeUndefined();
     expect(sparkSendEndText({})).toBeUndefined();
   });
 

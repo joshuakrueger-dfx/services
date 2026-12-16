@@ -1394,6 +1394,8 @@
     "Passkey before every payment": "Passkey vor jeder Zahlung",
     "The fee changed. Nothing was sent. Check the new offer.": "Die Gebühr hat sich geändert. Es wurde nichts gesendet. Prüfe das neue Angebot.",
     "This amount is too large to send in one payment. Enter a smaller amount.": "Dieser Betrag ist zu gross für eine einzelne Zahlung. Gib einen kleineren Betrag ein.",
+    "The signature of your device for this payment was too large to be stored. Nothing was sent. Please try again.": "Die Signatur deines Geräts für diese Zahlung war zu gross, um gespeichert zu werden. Es wurde nichts gesendet. Bitte versuche es noch einmal.",
+    "The invoice expired before the payment was sent. Nothing was sent. Please ask the recipient for a new invoice.": "Die Rechnung ist abgelaufen, bevor die Zahlung gesendet wurde. Es wurde nichts gesendet. Bitte den Empfänger um eine neue Rechnung.",
     "An incoming payment is too large to be added to your balance right now.": "Eine eingehende Zahlung ist zu gross, um sie Deinem Guthaben jetzt gutzuschreiben.",
     "This payment cannot be made right now: the wallet would have to exchange more than 1,000,000 sats with the service provider in one step. Try a smaller amount.": "Diese Zahlung ist gerade nicht möglich: Die Wallet müsste mit dem Dienstleister mehr als 1’000’000 Sats in einem Schritt tauschen. Versuche einen kleineren Betrag.",
     "The payment no longer matches what you confirmed. Nothing was sent. Please start the payment again.": "Die Zahlung entspricht nicht mehr dem, was du bestätigt hast. Es wurde nichts gesendet. Bitte starte die Zahlung erneut.",

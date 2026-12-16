@@ -207,11 +207,35 @@ describe('wallet package codes', () => {
       new WalletError('spark-swap-changed', 'changed'),
       'The payment no longer matches what you confirmed.',
     ],
-    ['SparkAnswerTooLarge', apiError('SparkAnswerTooLarge', 413), 'This amount is too large to send in one payment.'],
+    [
+      'SparkAnswerTooLarge',
+      apiError('SparkAnswerTooLarge', 413),
+      'The signature of your device for this payment was too large to be stored. Nothing was sent.',
+    ],
+    [
+      'answer-too-large',
+      new WalletError('answer-too-large', 'answer'),
+      'The signature of your device for this payment was too large to be stored. Nothing was sent.',
+    ],
+    ['leaf-limit', new WalletError('leaf-limit', 'leaves'), 'This amount is too large to send in one payment.'],
+    [
+      'spark-send-too-large',
+      new WalletError('spark-send-too-large', 'leaves'),
+      'This amount is too large to send in one payment.',
+    ],
   ])('shows its own sentence for %s', (_code, error, sentence) => {
     expect(passkeyErrorMessage(error)).toContain(sentence);
     expect(lastUnshownErrorCode()).toBeUndefined();
   });
+
+  // An answer of the device that wallet-api could not store is not an amount that is too large: the amount sentence
+  // would send the user to a smaller amount that fails the same way.
+  it.each([apiError('SparkAnswerTooLarge', 413), new WalletError('answer-too-large', 'answer')])(
+    'never shows the amount sentence for an answer too large to store (%#)',
+    (error) => {
+      expect(passkeyErrorMessage(error)).not.toContain('This amount is too large');
+    },
+  );
 
   it('has a sentence for every swap code of the installed @dfx.swiss/core, and for every refusal a send carries', () => {
     expect(Object.keys(SPARK_SEND_SWAP_ERROR_TEXTS).sort()).toEqual([...WALLET_SPARK_SEND_SWAP_ERROR_CODES].sort());

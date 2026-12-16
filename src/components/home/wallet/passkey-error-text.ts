@@ -82,6 +82,14 @@ export const PASSKEY_ERROR_FEE_CHANGED = 'The fee changed. Nothing was sent. Che
 // A Lightning payment that is too large for one signature, and an incoming one that is too large to claim.
 export const PASSKEY_ERROR_SEND_TOO_LARGE = 'This amount is too large to send in one payment. Enter a smaller amount.';
 export const PASSKEY_ERROR_CLAIM_TOO_LARGE = 'An incoming payment is too large to be added to your balance right now.';
+// wallet-api did not store the device's answer or signature of a payment because it was too large (413
+// `SparkAnswerTooLarge`; the send ends `answer-too-large`): the amount is not what was too large, so the amount
+// sentence above would send the user the wrong way.
+export const PASSKEY_ERROR_ANSWER_TOO_LARGE =
+  'The signature of your device for this payment was too large to be stored. Nothing was sent. Please try again.';
+// A Lightning payment whose invoice ran out after the offer (wallet-api's `errorCode` `expired`).
+export const PASSKEY_ERROR_INVOICE_EXPIRED =
+  'The invoice expired before the payment was sent. Nothing was sent. Please ask the recipient for a new invoice.';
 export const PASSKEY_ERROR_SEND_RATE_LIMITED =
   'Too many payments in a short time. Nothing was sent. Please try again in a minute.';
 export const PASSKEY_ERROR_SEND_GONE = 'This payment is no longer stored. Nothing is open.';
@@ -136,6 +144,10 @@ export const SPARK_SEND_REFUSAL_TEXTS: Readonly<Record<string, string>> = {
   'never-signed': PASSKEY_ERROR_SIGN_REFUSED,
   'renew-context': PASSKEY_ERROR_SIGN_REFUSED,
   'renew-job': PASSKEY_ERROR_SIGN_REFUSED,
+};
+// wallet-api's `errorCode` of a send that failed for a reason of its destination, each with its sentence.
+export const SPARK_SEND_FAILURE_TEXTS: Readonly<Record<string, string>> = {
+  expired: PASSKEY_ERROR_INVOICE_EXPIRED,
 };
 // "Passkey before every payment": the passkey request of a payment or of the setting.
 export const PASSKEY_ERROR_PASSKEY_EXPIRED = 'The passkey request has run out. Nothing was sent. Please start again.';
@@ -243,8 +255,8 @@ export const WALLET_API_ERROR_TEXTS: Readonly<Record<string, string | null>> = {
   SparkAddressMissing: null,
   SparkAmountRequired: PASSKEY_ERROR_AMOUNT,
   // wallet-api refused the device's answer or signature as too large (413): the device does not send it again, and the
-  // payment ends as too large to sign (`answer-too-large`).
-  SparkAnswerTooLarge: PASSKEY_ERROR_SEND_TOO_LARGE,
+  // payment ends with `answer-too-large`: the answer was too large, not the amount.
+  SparkAnswerTooLarge: PASSKEY_ERROR_ANSWER_TOO_LARGE,
   SparkDestinationUnsupported: PASSKEY_ERROR_DESTINATION,
   SparkIdentityInUse: null,
   SparkIdentityMismatch: null,
@@ -544,11 +556,11 @@ export const WALLET_PACKAGE_ERROR_TEXTS: Readonly<Record<string, string | null>>
   'confirmed-payment-changed': PASSKEY_ERROR_FEE_CHANGED,
   'spark-fee-increased': PASSKEY_ERROR_FEE_CHANGED,
   // Size limits of a Lightning payment: the device's own (`spark-send-too-large`), wallet-api's for a send
-  // (`leaf-limit`, `answer-too-large`, the `errorCode` of the send) and for an incoming transfer (`claim-leaf-limit`,
-  // `claim-answer-too-large`, the `errorCode` of the wallet state).
+  // (`leaf-limit`, the `errorCode` of the send; `answer-too-large` is the answer of the device, not the amount) and
+  // for an incoming transfer (`claim-leaf-limit`, `claim-answer-too-large`, the `errorCode` of the wallet state).
   'spark-send-too-large': PASSKEY_ERROR_SEND_TOO_LARGE,
   'leaf-limit': PASSKEY_ERROR_SEND_TOO_LARGE,
-  'answer-too-large': PASSKEY_ERROR_SEND_TOO_LARGE,
+  'answer-too-large': PASSKEY_ERROR_ANSWER_TOO_LARGE,
   'claim-leaf-limit': PASSKEY_ERROR_CLAIM_TOO_LARGE,
   'claim-answer-too-large': PASSKEY_ERROR_CLAIM_TOO_LARGE,
   'spark-send-rate-limited': PASSKEY_ERROR_SEND_RATE_LIMITED,
