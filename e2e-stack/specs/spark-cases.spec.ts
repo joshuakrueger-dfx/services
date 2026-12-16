@@ -397,6 +397,7 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
   test('a) one of three operators down: the payment does not go out twice, and pays again once it runs', async () => {
     const name = 'a-operator-down';
     const before = (await sparkSendFacts(a.accountId)).length;
+    const balanceBefore = await storedBalance(a.accountId);
     const invoice = await aliceInvoice(2_000, 'one operator down');
     let end: { outcome: string; text: string } | undefined;
     let failure: string | undefined;
@@ -432,6 +433,21 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     expect([0, 2_000]).toContain(firstPaid);
     await backToDesk(a.page);
     await expect(a.page.getByTestId('passkey-spark-sats').first()).toBeVisible({ timeout: 180_000 });
+    // What an interrupted swap gave the SSP comes back with a later sync: the balance is whole again, less what was
+    // paid. Nothing is lost.
+    const restored = await step(
+      name,
+      'balance whole again after the operator is back',
+      () =>
+        waitFor(
+          'the balance to come back',
+          () => storedBalance(a.accountId),
+          (sats) => sats >= balanceBefore - (firstPaid > 0 ? firstPaid + 50 : 0),
+          300_000,
+        ),
+      (sats) => ({ balanceBefore, balanceAfter: sats }),
+    ).catch(async () => storedBalance(a.accountId));
+    expect(restored).toBeGreaterThanOrEqual(balanceBefore - (firstPaid > 0 ? firstPaid + 50 : 0));
     // With every operator running again a new payment goes out.
     const next = await aliceInvoice(2_000, 'all operators again');
     await step(name, 'offer with all operators', () => prepareSparkSend(a.page, next, undefined, 240_000));

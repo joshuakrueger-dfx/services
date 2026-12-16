@@ -7,8 +7,9 @@ already offers the data. These edits carry the four fields through upstream ldk-
   - Bolt11ReceiveForHashRequest.min_final_cltv_expiry_delta -> ldk-node's receive_for_hash / receive_variable_amount_for_hash
   - events.PaymentClaimable.claimable_amount_msat          <- ldk-node's Event::PaymentClaimable
   - types.Bolt11.claim_deadline, claimable_amount_msat     <- ldk-node's PaymentKind::Bolt11
+and one edit for the fork's PaymentSendingFailed error code (below).
 Not carried over (they live in the non-public fork): paying an invoice the node issued itself through the server's
-own checks, the PaymentSendingFailed error code, refusing an invoice whose payment the node still tracks.
+own checks, refusing an invoice whose payment the node still tracks.
 """
 import sys
 
@@ -95,6 +96,22 @@ edit(
         (
             "build_payment_claimable_proto(&payment, &records, None);",
             "build_payment_claimable_proto(&payment, &records, None, 0);",
+        ),
+    ],
+)
+# The PaymentSendingFailed error code of the fork: sspd fails a Lightning send and hands the user's leaves back
+# (`return_stuck_transfer`) only when the node answers a payment it could not send with grpc ABORTED
+# (sspd/src/lightning/ldk.rs, GRPC_STATUS_ABORTED). Upstream answers ldk-node's PaymentSendingFailed as any
+# LightningError, FAILED_PRECONDITION, and sspd then retries the payment for as long as it runs: a payment that cannot
+# be sent kept the user's leaves at the SSP for good. ldk-node's text of that error is the only thing that tells it
+# apart here.
+edit(
+    "ldk-server/src/service.rs",
+    [
+        (
+            "\t\tLdkServerErrorCode::LightningError => GRPC_STATUS_FAILED_PRECONDITION,\n",
+            "\t\tLdkServerErrorCode::LightningError if e.message == \"Failed to send the given payment.\" => 10,\n"
+            "\t\tLdkServerErrorCode::LightningError => GRPC_STATUS_FAILED_PRECONDITION,\n",
         ),
     ],
 )
