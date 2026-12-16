@@ -226,6 +226,27 @@ EDITS = {
             "    parseSparkConfig: jest.fn((json: string) => JSON.parse(json) as unknown),\n"
             "    SdkBuilder: { newWithSigner },\n",
         ),
+        # The SDK configuration builder of the sign-context chain takes the local network's operators and SSP since
+        # the merge of the network branch (resolve_network.py); the network branch's own test of that is not merged.
+        (
+            "    expect(config().lnurlDomain).toBeUndefined();\n  });\n});\n",
+            "    expect(config().lnurlDomain).toBeUndefined();\n  });\n\n"
+            "  it('hands the builder the operators and SSP of a local network as the SDK parses them', async () => {\n"
+            "    const { module, config } = recordingModule(preset);\n"
+            "    const localSparkConfig = '{\"threshold\":2}';\n"
+            "    await buildSparkSdk(module, {\n"
+            "      ...build({ kind: 'directory', path: '/var/lib/spark' }),\n"
+            "      network: 'regtest',\n"
+            "      localSparkConfig,\n"
+            "    });\n"
+            "    expect(module.parseSparkConfig).toHaveBeenCalledWith(localSparkConfig);\n"
+            "    expect(config()).toMatchObject({\n"
+            "      network: 'regtest',\n"
+            "      sparkConfig: { threshold: 2 },\n"
+            "      useDefaultExternalInputParsers: false,\n"
+            "    });\n"
+            "  });\n});\n",
+        ),
     ],
     # The configuration of the sync service names the Spark network and the local network's operators since the
     # network branch; the sign-context chain's test of the wallets was written before.
