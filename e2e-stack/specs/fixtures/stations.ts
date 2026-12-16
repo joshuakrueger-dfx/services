@@ -12,7 +12,7 @@ import { waitFor, walletSyncHealth } from './wallet-api';
  * A test that stops a station starts it again in a `finally`; `whileStationStopped` does that itself.
  */
 
-export type Station = 'wallet-sync' | 'spark-sspd' | 'spark-ldk-ssp' | 'spark-ldk-alice';
+export type Station = 'wallet-sync' | 'spark-sspd' | 'spark-ldk-ssp' | 'spark-ldk-alice' | 'spark-so-2';
 
 type StationAddress = {
   /** The control port of the station's supervisor. */
@@ -38,6 +38,11 @@ const STATIONS: Readonly<Record<Station, StationAddress>> = Object.freeze({
   'spark-ldk-alice': {
     control: process.env.E2E_STATION_LDK_ALICE_URL ?? 'http://spark-ldk-alice:3998',
     port: { host: 'spark-ldk-alice', port: 3536 },
+  },
+  // The third of three operators (threshold 2): the signer and the operator end together (a process group).
+  'spark-so-2': {
+    control: process.env.E2E_STATION_SO_2_URL ?? 'http://spark-so-2:3998',
+    port: { host: 'spark-so-2', port: 8535 },
   },
 });
 

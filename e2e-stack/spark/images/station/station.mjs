@@ -22,6 +22,22 @@ const CONTROL_PORT = Number(process.env.STATION_CONTROL_PORT ?? 3998);
 const NAME = process.env.STATION_NAME ?? 'station';
 const ENV_ALLOW = new Set((process.env.STATION_ENV_ALLOW ?? '').split(',').filter(Boolean));
 const STOP_GRACE_MS = Number(process.env.STATION_STOP_GRACE_MS ?? 10_000);
+// A command that starts processes of its own in the background (the operator's entrypoint starts its FROST signer
+// and the operator and waits for both) runs in a process group of its own, and a stop ends the whole group: ending
+// only the shell would leave the operator running with its port.
+const PROCESS_GROUP = process.env.STATION_PROCESS_GROUP === '1';
+
+function send(target, signal) {
+  if (PROCESS_GROUP) {
+    try {
+      process.kill(-target.pid, signal);
+    } catch {
+      // The group has ended already.
+    }
+    return;
+  }
+  target.kill(signal);
+}
 const command = process.argv.slice(2);
 if (command.length === 0) {
   console.error('station: no command');
@@ -39,7 +55,11 @@ let exited = Promise.resolve();
 function start() {
   counts.starts += 1;
   asked = false;
-  const started = spawn(command[0], command.slice(1), { stdio: 'inherit', env: { ...process.env, ...envOverrides } });
+  const started = spawn(command[0], command.slice(1), {
+    stdio: 'inherit',
+    env: { ...process.env, ...envOverrides },
+    detached: PROCESS_GROUP,
+  });
   child = started;
   exited = new Promise((resolve) => {
     started.on('exit', (code, signal) => {
@@ -61,8 +81,8 @@ async function stop(signal) {
   counts.stops += 1;
   asked = true;
   const stopping = child;
-  stopping.kill(signal);
-  const timer = setTimeout(() => stopping.kill('SIGKILL'), STOP_GRACE_MS);
+  send(stopping, signal);
+  const timer = setTimeout(() => send(stopping, 'SIGKILL'), STOP_GRACE_MS);
   await exited;
   clearTimeout(timer);
 }
@@ -71,7 +91,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
     ending = true;
     if (!child) process.exit(0);
-    child.kill(signal);
+    send(child, signal);
     setTimeout(() => process.exit(0), STOP_GRACE_MS).unref();
   });
 }

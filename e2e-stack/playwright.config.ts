@@ -29,6 +29,8 @@ const SPARK_CONTROL_SPECS = /spark-controls\.spec\.ts/;
 const SPARK_LATENCY_SPECS = /spark-latency\.spec\.ts/;
 const SPARK_PATH_SPECS = /spark-paths\.spec\.ts/;
 const SPARK_LEAF_SPECS = /spark-leaves\.spec\.ts/;
+// The cases of the Lightning set (spark/README.md, "The cases"): each asserts its outcome and prints its steps.
+const SPARK_CASE_SPECS = /spark-cases\.spec\.ts/;
 
 export default defineConfig({
   testDir: './specs',
@@ -77,6 +79,7 @@ export default defineConfig({
         SPARK_LATENCY_SPECS,
         SPARK_PATH_SPECS,
         SPARK_LEAF_SPECS,
+        SPARK_CASE_SPECS,
       ],
     },
     {
@@ -135,6 +138,15 @@ export default defineConfig({
             use: { ...devices['Desktop Chrome'] },
             testMatch: SPARK_LEAF_SPECS,
             timeout: 3_600_000,
+            expect: { timeout: 30_000 },
+          },
+          // The cases of the set: error paths, Lightning between two Spark wallets both ways, a Spark address, a
+          // leaf renewal in the browser, the price, device latency per step and the send that needs a leaf swap.
+          {
+            name: 'spark-cases',
+            use: { ...devices['Desktop Chrome'] },
+            testMatch: SPARK_CASE_SPECS,
+            timeout: 900_000,
             expect: { timeout: 30_000 },
           },
         ]

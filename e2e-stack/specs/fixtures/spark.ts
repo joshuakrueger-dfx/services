@@ -159,11 +159,14 @@ export async function newSparkWallet(
     delayMs?: number;
     /** How long to wait for the Lightning row of the desk; 0 does not wait for it. */
     sessionTimeoutMs?: number;
+    /** Every sign request the device refuses from the first request on (`watchDeviceRefusals`). */
+    refusals?: DeviceRefusal[];
   } = {},
 ): Promise<SparkWalletPage & { delay?: DeviceDelay; registeredAt: number }> {
   const context = await browser.newContext();
   const page = await context.newPage();
   await isolateFromExternalHosts(page);
+  if (options.refusals) watchDeviceRefusals(page, name, options.refusals);
   const delay = options.delayMs === undefined ? undefined : await delayDeviceAnswers(page, options.delayMs);
   const requests: SparkWalletPage['requests'] = [];
   page.on('response', (response) => {
@@ -606,4 +609,140 @@ export async function sparkSdkDb<T = Record<string, unknown>>(sql: string, param
   } finally {
     await client.end();
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The device's refusals, its answers, and the renewal of a leaf
+// ---------------------------------------------------------------------------------------------------------------
+
+export type DeviceRefusal = {
+  /** The wallet the refusing device belongs to (the name of `newSparkWallet`). */
+  wallet: string;
+  id: string;
+  /** The code the device posted (`POST /v1/wallet/spark/sign-requests/:id/refusal`). */
+  reason: string;
+  /** The answer wallet-api gave to the refusal. */
+  status: number | null;
+  at: number;
+};
+
+/**
+ * Records every sign request the device of `page` refuses: the code it posts with the refusal, as the browser sends
+ * it. `describeRefusals` adds the method and the job of each from wallet-api's row.
+ */
+export function watchDeviceRefusals(page: Page, wallet: string, into: DeviceRefusal[]): void {
+  page.on('requestfinished', async (request) => {
+    const match = /\/v1\/wallet\/spark\/sign-requests\/([^/]+)\/refusal$/.exec(new URL(request.url()).pathname);
+    if (!match || request.method() !== 'POST') return;
+    let reason = '';
+    try {
+      reason = String((JSON.parse(request.postData() ?? '{}') as { code?: unknown }).code ?? '');
+    } catch {
+      reason = '(no JSON)';
+    }
+    const response = await request.response().catch(() => null);
+    into.push({ wallet, id: match[1], reason, status: response?.status() ?? null, at: Date.now() });
+  });
+}
+
+/** The refusals with the method and the job of their sign request (wallet-api's row), oldest first. */
+export async function describeRefusals(
+  refusals: DeviceRefusal[],
+): Promise<(DeviceRefusal & { method: string; job: string; storedCode: string | null })[]> {
+  if (refusals.length === 0) return [];
+  const rows = await walletDb<{ id: string; method: string; job: string; refusal_code: string | null }>(
+    `SELECT id::text, method, job, refusal_code FROM spark_sign_request WHERE id::text = ANY($1)`,
+    [refusals.map((refusal) => refusal.id)],
+  );
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return refusals.map((refusal) => ({
+    ...refusal,
+    method: byId.get(refusal.id)?.method ?? '(no row)',
+    job: byId.get(refusal.id)?.job ?? '(no row)',
+    storedCode: byId.get(refusal.id)?.refusal_code ?? null,
+  }));
+}
+
+export type InflatedAnswer = {
+  /** What was inflated: the path, the bytes the device sent and the bytes that left the browser. */
+  done: { path: string; sentBytes: number; inflatedBytes: number; status: number | null }[];
+  stop(): Promise<void>;
+};
+
+/**
+ * The answer of the device over the size wallet-api stores (512 KiB): the next answer of a sign request or signature
+ * of a send that the device of `page` posts leaves the browser with a field of `bytes` padding added inside the
+ * answer, so wallet-api sees an answer of the device that is too large and answers 413. Everything else of the answer
+ * is what the device signed; only the first post after the call is changed. This is the network path of the device,
+ * not its signer: what a device whose answer grew beyond the limit sends.
+ */
+export async function inflateNextDeviceAnswer(page: Page, bytes = 600 * 1024): Promise<InflatedAnswer> {
+  const done: InflatedAnswer['done'] = [];
+  const pattern = /\/v1\/wallet\/spark\/(sign-requests\/[^/]+\/answer|send\/[^/]+\/signature)$/;
+  let armed = true;
+  const handler = async (route: Route): Promise<void> => {
+    const request = route.request();
+    if (request.method() !== 'POST' || !armed) return route.fallback();
+    armed = false;
+    const path = new URL(request.url()).pathname;
+    const sent = request.postData() ?? '{}';
+    const body = JSON.parse(sent) as Record<string, unknown>;
+    const field = path.endsWith('/signature') ? 'signature' : 'answer';
+    const value = body[field];
+    const padding = 'x'.repeat(bytes);
+    body[field] = Array.isArray(value)
+      ? [...value, { padding }]
+      : value !== null && typeof value === 'object'
+        ? { ...(value as Record<string, unknown>), padding }
+        : { value, padding };
+    const inflated = JSON.stringify(body);
+    const entry = {
+      path,
+      sentBytes: Buffer.byteLength(sent),
+      inflatedBytes: Buffer.byteLength(inflated),
+      status: null as number | null,
+    };
+    done.push(entry);
+    try {
+      const response = await route.fetch({ postData: inflated });
+      entry.status = response.status();
+      await route.fulfill({ response });
+    } catch {
+      // The page went away meanwhile.
+    }
+  };
+  await page.route(pattern, handler);
+  return {
+    done,
+    async stop() {
+      await page.unroute(pattern, handler);
+    },
+  };
+}
+
+export type RenewalRow = {
+  id: string;
+  job: string;
+  method: string;
+  status: string;
+  refusal_code: string | null;
+  kinds: string[];
+  created_at: Date;
+  answered_at: Date | null;
+};
+
+/**
+ * The sign requests of an account that carry the renewal context of a leaf (`request.context.purpose` `renew`,
+ * wallet-api's `renewContext`): one `signFrost` of the SDK's timelock manager each, with the kinds of the renewal.
+ */
+export async function sparkRenewals(accountId: string, since = new Date(0)): Promise<RenewalRow[]> {
+  return walletDb<RenewalRow>(
+    `SELECT id::text, job, method, status, refusal_code, created_at, answered_at,
+            coalesce((SELECT array_agg(leaf->>'kind') FROM jsonb_array_elements(request->'context'->'leaves') AS leaf),
+                     '{}') AS kinds
+       FROM spark_sign_request
+      WHERE wallet_account_id = $1 AND created_at >= $2 AND request->'context'->>'purpose' = 'renew'
+      ORDER BY created_at`,
+    [accountId, since],
+  );
 }

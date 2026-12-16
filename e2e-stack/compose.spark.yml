@@ -212,10 +212,22 @@ services:
       <<: *spark-operator-env
       SPARK_OPERATOR_INDEX: "1"
       SPARK_OPERATOR_KEY: "0202020202020202020202020202020202020202020202020202020202020202"
+  # The third operator is a station as well (see below): with two of three running the threshold still holds, so
+  # a test can take one operator away. Its entrypoint starts the FROST signer and the operator in the background,
+  # so the supervisor runs it in a process group of its own and a stop ends both.
   spark-so-2:
     <<: *spark-operator
+    image: dfx-e2e-spark-station-so:e2e
+    build:
+      context: ./spark/images/station
+      args:
+        BASE_IMAGE: ${E2E_SPARK_SO_IMAGE:-dfx-e2e-spark-so:e2e}
+        STATION_USER: so
+    entrypoint: [/station/run.sh, /entrypoint.sh]
     environment:
       <<: *spark-operator-env
+      STATION_NAME: spark-so-2
+      STATION_PROCESS_GROUP: "1"
       SPARK_OPERATOR_INDEX: "2"
       SPARK_OPERATOR_KEY: "0303030303030303030303030303030303030303030303030303030303030303"
 
