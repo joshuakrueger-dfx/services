@@ -16,10 +16,10 @@ WALLET_API_BASE="${WALLET_API_BASE:-f1fe45e9}"
 # the proxy signer handed the refunds of a published package to the device as a renewal, and every send ended unknown.
 WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 12395dd2 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045 0502198a c455b8cb}"
 
-# packages: fix/wallet-spark-receive-answer-bound 8e1d0c0a, the end of the package chain (on
-# fix/wallet-spark-direct-tx-binding fc51af92, on the renewal chain up to renewal-repeat-2 05330e92).
+# packages: fix/wallet-spark-held-leaf-return 1e69e381, the end of the package chain (on fix/wallet-spark-renewal-zero
+# 44a8dac4, on fix/wallet-spark-receive-answer-bound 8e1d0c0a).
 PACKAGES_URL="${PACKAGES_URL:-https://github.com/joshuakrueger-dfx/packages.git}"
-PACKAGES_COMMIT="${PACKAGES_COMMIT:-8e1d0c0a}"
+PACKAGES_COMMIT="${PACKAGES_COMMIT:-1e69e381}"
 
 FRONT_API_URL="${FRONT_API_URL:-https://github.com/DFXswiss/front-api.git}"
 

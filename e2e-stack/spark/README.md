@@ -180,10 +180,14 @@ and the size and leaf count of every sign request; see "Leaves".
   does not carry the operators of a local network; `feat/spark-local-operators` is merged here, in the harness only,
   and not into the sign-context branch. The integration's head in the runs below was `bd18c807` (a local commit, never
   pushed; the script makes it again from the pins).
-- packages: `8e1d0c0a` (`fix/wallet-spark-receive-answer-bound`, on `fix/wallet-spark-direct-tx-binding` `fc51af92`,
-  on the renewal chain up to `05330e92`), the end of the package chain, as tarballs of `@dfx.swiss/core`, `react` and
-  `wallet`. The app of this branch builds with it.
-- app: the branch this file is on, on `feat/passkey-wallet-spark-swap-confirm` `c1d4fcc4` (on
+- packages: `1e69e381` (`fix/wallet-spark-held-leaf-return`: a leaf leaves the held set once its transfer is signed,
+  so a leaf that comes back is claimed in the same session), on `fix/wallet-spark-renewal-zero` `44a8dac4` (the
+  renewal the SDK makes inside `buildUnsignedTransferPackage`, before the confirmation, is signed under the renewal
+  rule), on `fix/wallet-spark-receive-answer-bound` `8e1d0c0a`: the end of the package chain, as tarballs of
+  `@dfx.swiss/core`, `react` and `wallet`. The app of this branch builds with it.
+- app: the branch this file is on, on `fix/passkey-wallet-spark-error-texts` `c44c24d4` (the sentences of an expired
+  invoice and of a device answer too large to store, and the gate fix of `jest-fs-tests.txt`), on
+  `feat/passkey-wallet-spark-swap-confirm` `c1d4fcc4` (on
   `feat/passkey-wallet-lightning-history-2` `f99956f1`): the Lightning confirmation shows the leaf swap and its limit,
   the Spark session takes the SSP and the operators a local wallet-api names (`sparkLocalSsp`,
   `sparkLocalOperators`). wallet-api gets the operators as `SPARK_LOCAL_OPERATORS`, which `scripts/spark.sh` reads
