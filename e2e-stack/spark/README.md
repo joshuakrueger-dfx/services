@@ -81,14 +81,14 @@ operators' identity keys in `compose.spark.yml` are the constants of that enviro
 
 ## The projects
 
-| Project (`playwright.config.ts`) | Spec                                 | What it is                                                             |
-| -------------------------------- | ------------------------------------ | ---------------------------------------------------------------------- |
-| `spark`                          | `specs/passkey-wallet-spark.spec.ts` | one wallet through the screens: session, receive, four sends, declined |
-| `spark-controls`                 | `specs/spark-controls.spec.ts`       | every control of the error paths, tested on its own                    |
-| `spark-latency`                  | `specs/spark-latency.spec.ts`        | the transfer measurement with device latency ("Device latency")        |
+| Project (`playwright.config.ts`) | Spec                                 | What it is                                                              |
+| -------------------------------- | ------------------------------------ | ----------------------------------------------------------------------- |
+| `spark`                          | `specs/passkey-wallet-spark.spec.ts` | one wallet through the screens: session, receive, four sends, declined  |
+| `spark-controls`                 | `specs/spark-controls.spec.ts`       | every control of the error paths, tested on its own                     |
+| `spark-latency`                  | `specs/spark-latency.spec.ts`        | the transfer measurement with device latency ("Device latency")         |
 | `spark-paths`                    | `specs/spark-paths.spec.ts`          | the paths that need no new app screen ("Paths on the existing screens") |
-| `spark-leaves`                   | `specs/spark-leaves.spec.ts`         | the leaves of a wallet against the leaf cap ("Leaves")                 |
-| `spark-cases`                    | `specs/spark-cases.spec.ts`          | the cases of the set, each asserting its outcome ("The cases")         |
+| `spark-leaves`                   | `specs/spark-leaves.spec.ts`         | the leaves of a wallet against the leaf cap ("Leaves")                  |
+| `spark-cases`                    | `specs/spark-cases.spec.ts`          | the cases of the set, each asserting its outcome ("The cases")          |
 
 All six exist only with `E2E_SPARK=1`, and the `chromium` project ignores their specs. Against a stack that
 `npm run e2e:stack:up` left up, one project runs with
@@ -113,13 +113,13 @@ socket and no bind mount is involved; the supervisor image is the station's imag
 where the base has none). When the child ends by itself the supervisor ends with its exit code, so restart policy
 and health behave as before.
 
-| Station           | What it is                    | Stop (SIGTERM) | Start until it listens | Note                                                         |
-| ----------------- | ----------------------------- | -------------- | ---------------------- | ------------------------------------------------------------ |
-| `wallet-sync`     | wallet-api's sync service     | 5.1 s          | 0.5 s                  | started again it answers `/health` `ok` or `degraded`        |
-| `spark-sspd`      | the Spark service provider    | 0.03 s         | 0.5 s                  | also tested with SIGKILL                                     |
-| `spark-ldk-ssp`   | the SSP's Lightning node      | 0.01 s         | 0.5 s                  | Alice's channel carries payments again after 52.6 s          |
-| `spark-ldk-alice` | Alice's Lightning node        | 0.01 s         | 0.5 s                  | the channel was usable again at the first read (0.05 s)      |
-| `spark-so-2`      | the third of three operators  | at once        | 1.5 s                  | a process group: the FROST signer and the operator end together |
+| Station           | What it is                   | Stop (SIGTERM) | Start until it listens | Note                                                            |
+| ----------------- | ---------------------------- | -------------- | ---------------------- | --------------------------------------------------------------- |
+| `wallet-sync`     | wallet-api's sync service    | 5.1 s          | 0.5 s                  | started again it answers `/health` `ok` or `degraded`           |
+| `spark-sspd`      | the Spark service provider   | 0.03 s         | 0.5 s                  | also tested with SIGKILL                                        |
+| `spark-ldk-ssp`   | the SSP's Lightning node     | 0.01 s         | 0.5 s                  | Alice's channel carries payments again after 52.6 s             |
+| `spark-ldk-alice` | Alice's Lightning node       | 0.01 s         | 0.5 s                  | the channel was usable again at the first read (0.05 s)         |
+| `spark-so-2`      | the third of three operators | at once        | 1.5 s                  | a process group: the FROST signer and the operator end together |
 
 The operator's entrypoint starts its FROST signer and the operator in the background and waits for both, so its
 supervisor runs it in a process group of its own (`STATION_PROCESS_GROUP=1`) and a stop ends the whole group. With
@@ -178,8 +178,8 @@ and the size and leaf count of every sign request; see "Leaves".
   (`feat/spark-local-operators`, on `2c3cc4ba`), `91d45045` (`feat/payment-passkey-confirmation-2`), `0502198a`
   (`feat/spark-receive-paid-balance-fiat`), `c455b8cb` (`feat/spark-payments-contract`). `feat/spark-sync-sign-context`
   does not carry the operators of a local network; `feat/spark-local-operators` is merged here, in the harness only,
-  and not into the sign-context branch. The integration's head in the runs below was `46ed6be7` (a local commit, never
-  pushed).
+  and not into the sign-context branch. The integration's head in the runs below was `bd18c807` (a local commit, never
+  pushed; the script makes it again from the pins).
 - packages: `8e1d0c0a` (`fix/wallet-spark-receive-answer-bound`, on `fix/wallet-spark-direct-tx-binding` `fc51af92`,
   on the renewal chain up to `05330e92`), the end of the package chain, as tarballs of `@dfx.swiss/core`, `react` and
   `wallet`. The app of this branch builds with it.
@@ -271,7 +271,120 @@ set-up scripts of `regtest/local/scripts` with the CLIs of the SSP and of the Li
 (scripts and configuration are in the images) and on the harness's network and chain. Not started: that
 environment's LNURL server, data-sync, mempool explorer and its own bitcoind and electrs.
 
+## The cases
+
+`specs/spark-cases.spec.ts`, project `spark-cases`. Every case starts on the desk of a real passkey wallet (Chromium's
+virtual authenticator with PRF), does what a visitor does on the screens and asserts what the visitor sees and what
+arrived (Alice's node, wallet-api's rows, the operator's leaves). Every step prints a `CASE` line with its time; every
+sign request a device refuses is printed as `REFUSED {wallet, method, job, reason, status}` and counted in one
+`REFUSED-SUMMARY` line at the end of the run.
+
+| Case                         | What it does and asserts                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| c) Spark address             | A pays 4,000 sats to the Spark address of B: published, B's desk and wallet-api hold exactly 4,000 more, A spent exactly 4,000 (no fee)                                                                                                                                                                                                               |
+| a) expired at entry          | An invoice that ran out before it was entered: no offer, "This invoice has expired. Please ask the recipient for a new one.", no send row, Alice gets nothing                                                                                                                                                                                         |
+| a) expired after the offer   | An invoice that runs out between the offer and the confirmation: not published, the send ends `failed` / `expired`, Alice gets nothing                                                                                                                                                                                                                |
+| a) answer over 512 KiB       | The device's next answer leaves the browser padded to over 600 KiB: wallet-api answers 413, the device refuses the sign request (`answer-too-large`), the send ends `failed` / `answer-too-large`, nothing is paid                                                                                                                                    |
+| a) unknown outcome           | The SSP is stopped (SIGKILL) before the confirmation: the screen says "The result of this payment is not known yet. Do not pay it again.", offers no "Try again"; after the SSP is back "Check again" reads the outcome; one send row, Alice paid at most once                                                                                        |
+| a) one operator down         | `spark-so-2` stopped (SIGKILL): the payment does not go out twice; after the operator is back the balance is whole and a new payment goes out                                                                                                                                                                                                         |
+| d) leaf renewal              | Two new wallets pass one leaf of 4,096 sats to each other's Spark address (the receiver reopened before each transfer, see the held leaf rule below) until its refund timelock runs low and the SDK renews it; every renewal (`signFrost` with a renewal context, built and verified on the device) is answered, none refused, and the value is whole |
+| e) price change              | 5.00 in the display currency; the price source changes the price by -20 % before the confirmation: the confirmed sats are paid, exactly the offer's amount                                                                                                                                                                                            |
+| e) stale price               | The price source fails until wallet-api's quote is older than 60 s, then the visitor confirms: the confirmed sats are paid or nothing, never another amount                                                                                                                                                                                           |
+| g) swap                      | A wallet with one leaf of 16,384 sats pays 3,000: the confirmation shows "Exchanged first 16384 sats" and the limit sentence; published once, Alice gets exactly 3,000                                                                                                                                                                                |
+| g) over the swap cap         | A wallet of 1,200,000 sats pays 1,100,000: the cap sentence, no "Confirm and send", no answered sign request of a send, nothing paid, the balance unchanged                                                                                                                                                                                           |
+| f) latency 0 / 200 / 800 ms  | Per delay a new wallet: session, receive of 5,000 sats, send of 2,000 sats, with every device answer held for the delay; the times per step and the answers held                                                                                                                                                                                      |
+| b) Lightning between wallets | Two wallets of the same SSP pay each other an invoice (3,000 one way, 1,000 the other): handed over once, the receiver gets the amount exactly or not at all                                                                                                                                                                                          |
+
+### Defects the cases found
+
+- **Every send ended `unknown` (wallet-api, `feat/spark-sync-sign-context` `c511d0d2`).** When the sync service
+  publishes a package the device signed, the SDK signs the refunds of the package's leaves with `signFrost` and no
+  `prepareTransfer` of the job; the proxy signer took that call for a renewal, handed the renewal context, and the
+  device, which built no renewal matching those hashes, refused it (`policy`). Fixed on
+  `fix/spark-sync-package-refunds-no-renewal` `12395dd2` (the leaves of a published package are named in the job
+  first); its two tests fail on `c511d0d2`. The integration takes the fix.
+- **A leaf that comes back to the device that gave it away cannot be claimed in the same connect (packages, held leaf
+  rule, `spark-held-leaf-rule.ts`).** The device refuses every `prepareClaim` that names a leaf it signed away since
+  `connect` (`policy`). A leaf comes back so in two ways measured here: a leaf swap that an operator outage
+  interrupted, which the SSP hands back, and a leaf a second wallet pays back. The claim is refused until the wallet
+  is reopened; meanwhile a payment that needs a swap ends `swap-incomplete` (case "one operator down", red), and a
+  leaf passed back and forth is never claimed without a reopening (case "leaf renewal", which reopens the receiver).
+  Not fixed: the rule guards against a forged claim with a key of the forger's choice, and telling a genuine return
+  from a forged one is a decision for the package's owner.
+- **The device refuses the renewal of a leaf whose refund timelock ran low (packages, renewal rule, kind `zero`).**
+  After 18 transfers of one leaf its refund timelock is 100; at the next send the SDK renews it (node transaction at
+  timelock 0, so the arm `zero`: `CpfpNode`, `DirectNode`, `CpfpRefund`, `DirectFromCpfpRefund`) and the device refuses
+  the `signFrost` (`policy`); the send ends `unknown` (`invalid-destination`) and the leaf is not spent. Replayed
+  offline against the refused request with the device's own builder (`buildSparkRenewal`) and the wallet's leaf key as
+  the device answered it: the two node transactions match the SDK's hashes, the two refunds do not (neither with the
+  leaf key nor with the identity key, at any timelock, with or without the Spark sequence flag). Not located further
+  and not fixed: the refunds of the `zero` arm, or the key the device builds them for, differ from SDK 0.28.3's.
+- Wording, not fixed: an invoice that expired between the offer and the confirmation ends with "The payment failed.
+  Nothing was sent." and no reason (`error_code` `expired`); a device answer over 512 KiB ends with "This amount is too
+  large to send in one payment. Enter a smaller amount." although the amount is not what was too large.
+
+Harness defects the first runs showed, fixed on this branch: wallet-api did not name the local operators
+(`SPARK_LOCAL_OPERATORS`), so the device refused every receive; the local Lightning node did not answer a payment it
+could not send with the fork's error code, so the SSP never gave such a payment up; one operator could not be
+stopped as a station.
+
 ## Measured
+
+### The project `spark-cases`, twice from a clean state
+
+2026-12-16, one work VM (8 CPU, 16 GiB and 16 GiB of swap, arm64). Each run is `scripts/run.sh --project=spark-cases`
+with `E2E_SPARK=1`: `up.sh` on removed volumes, the project, `down.sh`. The commits of "What is integrated", the DFX
+API from DFXswiss/backend `ae7460d5` (develop), front-api `bcad1632` (develop). Run 1 on this branch at `0a240107`,
+run 2 at `99ce0e19` (the cap case reads the balance on the desk; nothing else changed).
+
+| Run | Result                                                                                                                                                                                                                                                          | `run.sh`    |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| 1   | 12 of 15 passed. Failed: one operator down and leaf renewal (both defects of the product, "Defects the cases found"), and the cap case, whose every assertion held before it waited for the desk while the failure view was open, until 900 s (fixed for run 2) | 41 min 49 s |
+| 2   | 13 of 15 passed. Failed: one operator down and leaf renewal, as in run 1                                                                                                                                                                                        | 27 min 45 s |
+
+`up.sh` took about 8 minutes in each run (the images built before, on the same VM). Times in seconds, per step as the
+`CASE` lines print them, run 1 / run 2.
+
+| Case and step                                                    | On the screen and in the rows (the same in both runs)                                                                           | Run 1                     | Run 2                      |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------- |
+| Setup: new wallet with its Spark session                         | the desk with the Lightning row; 4 sign requests (operator logins)                                                              | 16.5                      | 16.4                       |
+| c) Spark address: B's address, A's offer                         | "Amount 4000 sats", fee 0, total 4000                                                                                           | 2.0, 2.1                  | 2.0, 2.1                   |
+| c) A confirms until the end; B claimed and on the desk           | published; B +4,000, A -4,000                                                                                                   | 3.9, 14.6                 | 3.9, 9.6                   |
+| a) expired at entry: shown after                                 | no offer; "This invoice has expired. Please ask the recipient for a new one."                                                   | 0.1                       | 0.1                        |
+| a) expired after the offer: offer, confirmation after the expiry | "Amount 2000 sats Fee 10 sats"; "The payment failed. Nothing was sent."; send `failed` / `expired`; Alice 0                     | 2.1, 1.9                  | 2.1, 1.9                   |
+| a) answer over 512 KiB: offer, confirmation                      | the answer 8,9xx bytes sent as 623,3xx bytes, wallet-api 413; send `failed` / `answer-too-large`; Alice 0                       | 2.1, 1.9                  | 2.1, 1.9                   |
+| a) unknown outcome: confirmation with the SSP gone               | "The result of this payment is not known yet. Do not pay it again." and "Check again", no "Try again"                           | 1.9                       | 1.9                        |
+| a) unknown outcome: SSP back, checked again until known          | "Payment sent"; one send, Alice paid once (2,500)                                                                               | 0.5, 30.1                 | 0.5, 30.1                  |
+| a) operator down: offer, confirmation                            | "The exchange with the service provider was interrupted ..."; send `failed` / `swap-interrupted`; Alice 0                       | 2.1, 4.9                  | 2.1, 4.9                   |
+| a) operator down: operator back; next payment                    | the operator listens after 1.5 s; the next payment `failed` / `swap-incomplete`: 5 claims refused (`policy`) - red              | 1.5, 17.9                 | 1.5, 17.9                  |
+| d) renewal: P funded, one leaf                                   | 4,096 sats in one leaf                                                                                                          | 11.9                      | 6.9                        |
+| d) renewal: transfers 1 to 18 (each: offer, sent, claimed)       | published, no swap; the receiver reopened before each (0.6 to 0.9 s, passkey login)                                             | 4.0 to 5.6 each           | 4.0 to 4.6 each            |
+| d) renewal: transfer 19                                          | the SDK renews the leaf (`zero`, refund timelock 100) in the send; the device refuses it (`policy`); send `unknown` - red       | -                         | -                          |
+| e) price change: offer of 5.00 CHF, new price stored, confirmed  | "Amount 6896 sats Fee 29 sats"; the price source at -20 % (58,011.45); published; Alice exactly 6,896                           | 2.2, 10.1, 3.9            | 2.1, 30.4, 3.9             |
+| e) stale price: offer, source failing until 65 s, confirmed      | "Amount 6896 sats"; published at the confirmed sats; Alice exactly 6,896                                                        | 2.1, 47.6, 3.9            | 2.2, 47.6, 3.9             |
+| g) swap: funding, offer, confirmation                            | one leaf of 16,384; "Amount 3000 sats Fee 14 sats", "Exchanged first 16384 sats" and the limit sentence; published, Alice 3,000 | 6.9, 2.1, 3.9             | 6.9, 2.1, 3.9              |
+| g) cap: three receives of 400,000                                | 30 leaves, 18 of 65,536 (the second receive waited for the SSP's pool)                                                          | 11.9, 67.1, 7.1           | 6.9, 67.2, 7.0             |
+| g) cap: payment of 1,100,000                                     | the cap sentence, no "Confirm and send", no "Try again", send `failed` / `swap-cap`, no sign request, Alice 0                   | 1.9                       | 1.9                        |
+| f) 0 ms: session; invoice, paid shown; offer, sent               | 4 session sign requests; 19 device answers held 22 ms in all                                                                    | 16.1; 2.0, 9.9; 2.1, 3.9  | 16.1; 2.0, 4.9; 2.1, 3.9   |
+| f) 200 ms: session; invoice, paid shown; offer, sent             | 19 answers held 3.8 s in all                                                                                                    | 16.1; 2.0, 9.9; 2.1, 6.9  | 16.1; 2.0, 4.9; 2.1, 6.9   |
+| f) 800 ms: session; invoice, paid shown; offer, sent             | 19 answers held 15.2 s in all                                                                                                   | 16.2; 3.0, 9.9; 2.1, 18.9 | 16.1; 3.0, 14.9; 2.1, 18.9 |
+| b) one to two (3,000): invoice, offer, sent; at the payee        | "Fee 14 sats", published; after 90 s the payee got 0 (the local SSP cannot pay its own invoice)                                 | 2.1, 2.1, 3.9; 0          | 2.1, 2.1, 3.9; 0           |
+| b) two to one (1,000): invoice, offer, sent; at the payee        | "Fee 6 sats", published; after 90 s the payee got 0                                                                             | 2.1, 2.1, 3.9; 0          | 2.1, 2.1, 3.9; 0           |
+
+A send with device latency: a payment of 2,000 sats needed a leaf swap and took 19 device answers (the swap's
+`prepareTransfer`, `prepareClaim`, three `signFrost`, a `signMessage`, twelve leaf keys and the package's signature);
+"confirm until the end" grew from 3.9 s to 6.9 s at 200 ms and 18.9 s at 800 ms per answer, the delays of one job adding
+up. The session (4 operator logins) and the receive did not move with the delay at these sizes.
+
+Refused sign requests (`REFUSED` lines, every device of the run):
+
+| Method            | Job    | Reason             | Run 1 | Run 2 | Where                                                                                            |
+| ----------------- | ------ | ------------------ | ----- | ----- | ------------------------------------------------------------------------------------------------ |
+| `prepareClaim`    | `send` | `policy`           | 5     | 5     | one operator down: the claim of the interrupted swap's return, in the next send (held leaf rule) |
+| `signFrost`       | `send` | `policy`           | 1     | 1     | leaf renewal: the `zero` renewal of the leaf at transfer 19                                      |
+| `prepareTransfer` | `send` | `answer-too-large` | 1     | 1     | answer over 512 KiB: the refusal the case expects                                                |
+
+### Earlier measurements
 
 ### The project `spark` on the rebuilt chain
 
@@ -279,26 +392,26 @@ environment's LNURL server, data-sync, mempool explorer and its own bitcoind and
 from DFXswiss/backend `fc46d1c9` (develop), front-api `f570e14` (develop). One `scripts/up.sh` with `E2E_SPARK=1`,
 then the project four times against that stack. The stations ran below their supervisors in all of them.
 
-| Run | Result                                                                                                        |
-| --- | ------------------------------------------------------------------------------------------------------------- |
-| 1   | 7 of 7 passed (2.0 min)                                                                                       |
+| Run | Result                                                                                                         |
+| --- | -------------------------------------------------------------------------------------------------------------- |
+| 1   | 7 of 7 passed (2.0 min)                                                                                        |
 | 2   | 1 passed, 1 failed, 5 did not run: the receive step asserted Alice's channel balance, which was 3,437 sats off |
-| 3   | 7 of 7 passed (1.5 min), with the assertions on Alice's payments instead of her balance                       |
-| 4   | 7 of 7 passed (1.9 min), the same spec as run 3                                                               |
+| 3   | 7 of 7 passed (1.5 min), with the assertions on Alice's payments instead of her balance                        |
+| 4   | 7 of 7 passed (1.9 min), the same spec as run 3                                                                |
 
 Run 2 is a defect of the spec's measure, not of the chain: the wallet showed "Payment received 50000 sats" and its
 balance; Alice's channel balance had moved with the fee rate of the channel she funds. The spec has asserted what
 her node says about each invoice since ("Controls for the error paths").
 
-| Step                                      | On the screen (the same in runs 1, 3 and 4)                                           | Run 1          | Run 3          | Run 4          |
-| ----------------------------------------- | ------------------------------------------------------------------------------------- | -------------- | -------------- | -------------- |
-| New wallet, Spark session                 | desk with the Lightning row, 0 sats; 4 sign requests answered                         | 1.5 s, 15.0 s  | 1.5 s, 15.0 s  | 1.6 s, 15.0 s  |
-| Receive 50,000 sats: invoice, paid shown  | "Payment received 50000 sats", balance 50000 sats, "CHF 36.26"; Alice paid 50,000     | 1.9 s, 9.9 s   | 1.9 s, 4.9 s   | 1.9 s, 9.9 s   |
-| Send to a BOLT11 invoice: offer, sent     | "Amount 10000 sats Fee 42 sats", "Payment sent"; balance 39958                        | 3.9 s, 1.9 s   | 2.9 s, 2.0 s   | 2.9 s, 2.0 s   |
-| BIP21 URI with an invoice: offer, sent    | "Amount 7000 sats Fee 30 sats", "Payment sent"; balance 32928                         | 2.9 s, 1.9 s   | 3.9 s, 1.9 s   | 2.9 s, 1.9 s   |
-| 5.00 CHF to an invoice without amount     | "Amount 6896 sats, Fee 29 sats, Total 6925 sats", "Price of 1 BTC 72514.31 CHF (time)" | 3.9 s, 2.0 s   | 2.9 s, 1.9 s   | 3.9 s, 1.9 s   |
-| Passkey before the payment: setting, sent | `payment-confirmation/begin` 200; "Fee 22 sats", "Payment sent"; balance 20981        | 0.14 s, 1.9 s  | 0.16 s, 1.9 s  | 0.14 s, 1.9 s  |
-| Declined passkey: shown after             | "The passkey was not confirmed. Nothing was sent."; no signature posted, Alice got 0  | 0.16 s         | 0.14 s         | 0.15 s         |
+| Step                                      | On the screen (the same in runs 1, 3 and 4)                                            | Run 1         | Run 3         | Run 4         |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- | ------------- | ------------- | ------------- |
+| New wallet, Spark session                 | desk with the Lightning row, 0 sats; 4 sign requests answered                          | 1.5 s, 15.0 s | 1.5 s, 15.0 s | 1.6 s, 15.0 s |
+| Receive 50,000 sats: invoice, paid shown  | "Payment received 50000 sats", balance 50000 sats, "CHF 36.26"; Alice paid 50,000      | 1.9 s, 9.9 s  | 1.9 s, 4.9 s  | 1.9 s, 9.9 s  |
+| Send to a BOLT11 invoice: offer, sent     | "Amount 10000 sats Fee 42 sats", "Payment sent"; balance 39958                         | 3.9 s, 1.9 s  | 2.9 s, 2.0 s  | 2.9 s, 2.0 s  |
+| BIP21 URI with an invoice: offer, sent    | "Amount 7000 sats Fee 30 sats", "Payment sent"; balance 32928                          | 2.9 s, 1.9 s  | 3.9 s, 1.9 s  | 2.9 s, 1.9 s  |
+| 5.00 CHF to an invoice without amount     | "Amount 6896 sats, Fee 29 sats, Total 6925 sats", "Price of 1 BTC 72514.31 CHF (time)" | 3.9 s, 2.0 s  | 2.9 s, 1.9 s  | 3.9 s, 1.9 s  |
+| Passkey before the payment: setting, sent | `payment-confirmation/begin` 200; "Fee 22 sats", "Payment sent"; balance 20981         | 0.14 s, 1.9 s | 0.16 s, 1.9 s | 0.14 s, 1.9 s |
+| Declined passkey: shown after             | "The passkey was not confirmed. Nothing was sent."; no signature posted, Alice got 0   | 0.16 s        | 0.14 s        | 0.15 s        |
 
 Amounts, fees (42, 30, 29, 22 sats), balances and fiat values are those of the chain before its rebuild. New on the
 screen: the confirm step names the time of the price next to it. The browser made 274 requests below
@@ -452,8 +565,9 @@ Not covered by a green run:
   invoice it issued itself (the fork's own path for that is not public); the case asserts only that nothing moves
   twice and the receiver gets the amount exactly or not at all.
 - A Lightning address, LNURL (wallet-api does not resolve them), an on-chain deposit to Spark, a cooperative exit.
-- The renewal kinds `refund`, `node` and `zero` in the browser: the case reaches the `decrement` of a returned leaf
-  only; the others need a leaf after about 19 transfers or a node transaction at timelock 0 that the SDK renews.
+- A renewal the device signs: the case reaches the kind `zero` (refused by the device, a defect above); the kinds
+  `refund`, `node` and `decrement` were not reached. A Lightning payment the local SSP gives up hands the leaves back
+  as they were, so no returned leaf came to be renewed.
 - wallet-api in STG and DEV with Spark, and the DFX API of STG or DEV: only the `loc` wallet-api of the harness is on
   the local network, and the DFX API is the harness's own.
 - GitHub CI: the runs below are runs on one work VM; the workflow Full-stack E2E does not start the local Spark
