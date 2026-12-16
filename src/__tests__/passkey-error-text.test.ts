@@ -197,10 +197,18 @@ describe('wallet package codes', () => {
 
   // The codes of this round whose sentence no screen test reads: each in its own words, never the fallback.
   it.each([
-    [new WalletError('spark-receive-mismatch', 'payment-request'), "This payment request is not your wallet's own."],
-    [new WalletError('spark-swap-changed', 'changed'), 'The payment no longer matches what you confirmed.'],
-    [apiError('SparkAnswerTooLarge', 413), 'This amount is too large to send in one payment.'],
-  ])('shows its own sentence for %s', (error, sentence) => {
+    [
+      'spark-receive-mismatch',
+      new WalletError('spark-receive-mismatch', 'payment-request'),
+      "This payment request is not your wallet's own.",
+    ],
+    [
+      'spark-swap-changed',
+      new WalletError('spark-swap-changed', 'changed'),
+      'The payment no longer matches what you confirmed.',
+    ],
+    ['SparkAnswerTooLarge', apiError('SparkAnswerTooLarge', 413), 'This amount is too large to send in one payment.'],
+  ])('shows its own sentence for %s', (_code, error, sentence) => {
     expect(passkeyErrorMessage(error)).toContain(sentence);
     expect(lastUnshownErrorCode()).toBeUndefined();
   });
