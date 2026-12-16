@@ -567,6 +567,31 @@ export async function sparkLeaves(accountId: string): Promise<{ status: string; 
   }
 }
 
+/**
+ * Waits until the leaves the wallet can spend stay the same for `quietMs`: after a receive or a send, claims and the
+ * SDK's own reorganisation of leaves go on for a while, and an offer made meanwhile can name a leaf swap that no
+ * longer fits at the confirmation (`swap-changed`). Answers the values of the leaves it settled on.
+ */
+export async function settleSparkLeaves(accountId: string, quietMs = 15_000, timeoutMs = 120_000): Promise<number[]> {
+  const started = Date.now();
+  let last = '';
+  let since = Date.now();
+  for (;;) {
+    const leaves = await sparkLeaves(accountId);
+    const available = leaves.find((entry) => entry.status === 'AVAILABLE')?.values ?? [];
+    const others = leaves.filter((entry) => entry.status !== 'AVAILABLE').length;
+    const key = `${available.join(',')}|${others}`;
+    if (key !== last) {
+      last = key;
+      since = Date.now();
+    } else if (others === 0 && Date.now() - since >= quietMs) {
+      return available;
+    }
+    if (Date.now() - started > timeoutMs) return available;
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+  }
+}
+
 /** The number of leaves the wallet of an account can spend. */
 export async function sparkAvailableLeaves(accountId: string): Promise<number> {
   return (await sparkLeaves(accountId)).find((entry) => entry.status === 'AVAILABLE')?.count ?? 0;

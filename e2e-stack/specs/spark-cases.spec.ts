@@ -28,6 +28,7 @@ import {
   confirmSparkSend,
   createSparkInvoice,
   describeRefusals,
+  ensureSparkWalletOpen,
   enterSparkDestination,
   expectSparkBalance,
   inflateNextDeviceAnswer,
@@ -48,6 +49,7 @@ import {
   sparkSendFacts,
   sparkSignRequests,
   sparkWalletState,
+  settleSparkLeaves,
   waitForLightningChannel,
   type DeviceRefusal,
   type SparkWalletPage,
@@ -174,6 +176,14 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     );
     record('setup', 'wallet A: paid shown after Alice paid', { ms: funded.paidShownMs, invoiceMs: funded.invoiceMs });
     await expectSparkBalance(a.page, 150_000);
+    await step(
+      'setup',
+      'wallet A: leaves settled',
+      () => settleSparkLeaves(a.accountId),
+      (values) => ({
+        leaves: values.length,
+      }),
+    );
   });
 
   test.afterAll(async () => {
@@ -397,6 +407,7 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
   test('a) one of three operators down: the payment does not go out twice, and pays again once it runs', async () => {
     const name = 'a-operator-down';
     const before = (await sparkSendFacts(a.accountId)).length;
+    await settleSparkLeaves(a.accountId);
     const balanceBefore = await storedBalance(a.accountId);
     const invoice = await aliceInvoice(2_000, 'one operator down');
     let end: { outcome: string; text: string } | undefined;
@@ -473,6 +484,7 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     const before = (await sparkSendFacts(a.accountId)).length;
     // An invoice of Alice that runs out while her node is away: the SSP cannot pay it before it expires, gives the
     // payment up and gives the wallet's leaves back. Such a returned leaf must be renewed before it is spent again.
+    await settleSparkLeaves(a.accountId);
     const invoice = await aliceInvoice(2_100, 'fails: Alice is away', 40);
     await step(name, 'offer', () => prepareSparkSend(a.page, invoice));
     await step(name, "Alice's node stopped", () => stopStation('spark-ldk-alice', { kill: true }));
@@ -496,9 +508,17 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
         name,
         'the SSP gives the payment up after the expiry',
         () =>
-          waitFor('the payment to fail', paymentStatus, (status) => status === 'failed', 420_000).then((status) => [
-            status,
-          ]),
+          waitFor(
+            'the payment to fail',
+            async () => {
+              const send = (await sparkSendFacts(a.accountId))[before];
+              return ['failed', 'refused', 'expired'].includes(String(send?.status))
+                ? `send ${String(send?.status)}`
+                : paymentStatus();
+            },
+            (status) => status === 'failed' || status.startsWith('send '),
+            420_000,
+          ).then((status) => [status]),
         (rows) => ({ paymentStatus: rows[0] }),
       ).catch(async () => [await paymentStatus()]);
     } finally {
@@ -508,6 +528,23 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
       });
     }
     await backToDesk(a.page);
+    // The device keeps, for one connect, every leaf of a transfer it signed and prepares no claim for it (held leaf
+    // rule): the leaves the SSP handed back come with such a claim. A new connect, as a visitor reopening the wallet
+    // does, lets the wallet claim them.
+    const refusedBeforeReload = refusals
+      .filter((r) => r.wallet === 'Cases A' && r.at >= since.getTime())
+      .map((r) => r.reason);
+    await step(name, 'wallet reopened (a new connect of the device)', async () => {
+      await a.page.reload();
+      await ensureSparkWalletOpen(a.page);
+    });
+    record(name, 'refused before the reopening', { reasons: refusedBeforeReload });
+    await step(
+      name,
+      'leaves settled after the reopening',
+      () => settleSparkLeaves(a.accountId, 15_000, 240_000),
+      (values) => ({ leaves: values.length }),
+    );
     // The next payment spends the wallet's leaves: the SDK renews the returned ones first, in that send.
     const next = await aliceInvoice(2_100, 'after the renewal');
     await step(name, 'offer of the next payment', () => prepareSparkSend(a.page, next, undefined, 240_000));
@@ -548,6 +585,7 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
 
   test('e) the price changes between the offer and the confirmation: the confirmed sats are paid, not a new amount', async () => {
     const name = 'e-price-change';
+    await settleSparkLeaves(a.accountId);
     const invoice = await aliceInvoice(undefined, 'price changes');
     const { currency, offer } = await step(
       name,
@@ -602,7 +640,12 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     expect(paid).toBe(offer.amount);
     await leaveSparkSend(a.page);
     // The source's own price again, stored by wallet-api, before the next case.
-    await waitFor('the fixed price again', async () => (await storedQuote(key))?.price, (price) => price === old, 90_000);
+    await waitFor(
+      'the fixed price again',
+      async () => (await storedQuote(key))?.price,
+      (price) => price === old,
+      90_000,
+    );
   });
 
   test('e) a stale price at the confirmation: the confirmed sats are paid or nothing, never another amount', async () => {
@@ -610,7 +653,7 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     // The leaves of the payment before have come back from its swap: no change of the wallet's leaves between the
     // offer and the confirmation but the price.
     await settled(a.accountId);
-    await a.page.waitForTimeout(20_000);
+    await settleSparkLeaves(a.accountId);
     const invoice = await aliceInvoice(undefined, 'price goes stale');
     const { currency, offer } = await step(
       name,
@@ -687,6 +730,7 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     awake.push(keepWalletAwake(s.page));
     await step(name, 'wallet S: receive 16384 sats from Alice', () => receiveFromAlice(s.page, 16_384));
     await expectSparkBalance(s.page, 16_384);
+    await settleSparkLeaves(s.accountId);
     const leaves = await sparkLeaves(s.accountId);
     record(name, 'wallet S: leaves', { leaves });
     const invoice = await aliceInvoice(3_000, 'needs a swap');
@@ -736,6 +780,7 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
       );
     }
     await expectSparkBalance(c.page, FUNDED, 180_000);
+    await settleSparkLeaves(c.accountId);
     const leaves = await sparkLeaves(c.accountId);
     record(name, 'wallet C: leaves', { leaves, available: await sparkAvailableLeaves(c.accountId) });
     const since = new Date();
