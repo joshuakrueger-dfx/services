@@ -426,26 +426,37 @@ its database and its migration chain, the sync service with Breez SDK 0.28.3 and
 the SSP, two Lightning nodes with a channel, one regtest chain (bitcoind and electrs), the price mock as price source.
 
 Patched public builds, each because the public source at the pin cannot serve SDK 0.28.3 as it is (table above): the
-Lightning node, the SSP, the operators. And one patch of the harness on a copy of DFX's own code: Spark switched on
-in wallet-api's `loc.ts`.
+Lightning node, the SSP, the operators. The Lightning node also answers a payment it cannot send as the fork does
+(`PaymentSendingFailed` -> grpc ABORTED, `images/ldk-server/glue.py`), so the SSP gives such a payment up and hands the
+payer's leaves back. And one patch of the harness on a copy of DFX's own code: Spark switched on in wallet-api's
+`loc.ts`.
+
+Not real in the cases of `spark-cases`, by design of the case:
+
+- The device answer over 512 KiB is the device's real answer with padding added in the browser's network path
+  (`inflateNextDeviceAnswer`); wallet-api's 413, the device's refusal and the end of the send are real.
+- The device latency is a delay in the browser's network path of the device's answers (`delayDeviceAnswers`); the
+  device signs at its own speed.
+- The stale price is a price source that fails for over a minute; the changed price is a price the mock answers.
 
 Not covered by a green run:
 
 - The unmodified operator, SSP and Lightning node of Breez's hosted network, and the hosted network itself: its
-  latency, its fees (the fees measured here are those of this local SSP), its limits and its failures.
+  latency, its fees (the fees measured here are those of this local SSP), its limits (its pool here: leaves up to
+  65,536 sats, about 1,000,000 sats in all) and its failures.
 - Mainnet, real money, a real channel partner; Alice is one node with one channel of 50 BTC of play money.
-- A real passkey provider (iCloud Keychain, Google Password Manager, Windows Hello): the device is Chromium's
-  virtual authenticator, and the declined passkey is its user verification switched off.
-- Lightning between two Spark wallets of the same SSP, a Spark-to-Spark transfer to a Spark address, a Lightning
-  address, LNURL (wallet-api does not resolve them), an on-chain deposit to Spark, a cooperative exit.
-- The history of Lightning payments on the desk: after the received and the sent payments the desk's History still
-  says "No transactions yet." (it lists Bitcoin on-chain transactions); the run records that and asserts nothing
-  about a Lightning history.
-- Fiat: the amount in fiat and the fiat value of the balance are computed from the price mock's fixed prices
-  (CHF 72,514.31 for 1 BTC); a real price source, a stale price and a price change between offer and payment are not
-  exercised here.
-- Failure paths of a payment: an expired invoice, an expired offer and its renewal, a payment the SSP refuses, a
-  send whose outcome stays unknown, the sync service or an operator going away mid-payment.
-- wallet-api in STG and DEV with Spark: only the `loc` wallet-api of the harness is on the local network.
+- A real passkey provider (iCloud Keychain, Google Password Manager, Windows Hello) and a real device (Safari, iOS,
+  Android): the device is Chromium's virtual authenticator in a Linux container, and the declined passkey is its user
+  verification switched off.
+- Lightning between two Spark wallets of the same SSP as a settled payment: the local SSP's node cannot pay an
+  invoice it issued itself (the fork's own path for that is not public); the case asserts only that nothing moves
+  twice and the receiver gets the amount exactly or not at all.
+- A Lightning address, LNURL (wallet-api does not resolve them), an on-chain deposit to Spark, a cooperative exit.
+- The renewal kinds `refund`, `node` and `zero` in the browser: the case reaches the `decrement` of a returned leaf
+  only; the others need a leaf after about 19 transfers or a node transaction at timelock 0 that the SDK renews.
+- wallet-api in STG and DEV with Spark, and the DFX API of STG or DEV: only the `loc` wallet-api of the harness is on
+  the local network, and the DFX API is the harness's own.
+- GitHub CI: the runs below are runs on one work VM; the workflow Full-stack E2E does not start the local Spark
+  network.
 - The switch itself: this run needs `patches/wallet-api-loc-spark-on.patch`. What a deployed wallet-api answers with
   Spark off is the default harness run (the off position, below).
