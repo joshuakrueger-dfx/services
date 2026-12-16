@@ -39,7 +39,6 @@ import {
   prepareSparkSend,
   readSparkOffer,
   receiveFromAlice,
-  reopenSparkWallet,
   sparkAvailableLeaves,
   sparkLeaves,
   sparkPayments,
@@ -293,6 +292,10 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     const sends = await newSends(a.accountId, before);
     record(name, 'end', { offer: offer.amount, end, failure, screen: await screen(a.page), sends, statuses });
     expect(end?.outcome ?? 'not-sent').not.toBe('published');
+    // The reason, not only the final status (fix/passkey-wallet-spark-error-texts).
+    expect(end?.text ?? '').toContain(
+      'The invoice expired before the payment was sent. Nothing was sent. Please ask the recipient for a new invoice.',
+    );
     expect(await aliceReceivedSats(invoice)).toBe(0);
     await backToDesk(a.page);
   });
@@ -338,6 +341,9 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     expect(end?.outcome ?? 'not-sent').not.toBe('published');
     expect(await aliceReceivedSats(invoice)).toBe(0);
     expect(sends.some((send) => send.errorCode === 'answer-too-large')).toBe(true);
+    // The answer was too large, not the amount: its own sentence (fix/passkey-wallet-spark-error-texts).
+    expect(end?.text ?? '').toContain('The signature of your device for this payment was too large to be stored.');
+    expect(end?.text ?? '').not.toContain('This amount is too large');
     await backToDesk(a.page);
   });
 
@@ -503,17 +509,8 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     let renewals: Awaited<ReturnType<typeof sparkRenewals>> = [];
     for (let n = 1; n <= 24; n += 1) {
       const [from, to] = n % 2 === 1 ? [p, q] : [q, p];
-      // The receiving device signed this very leaf away in an earlier transfer, and in one connect it prepares no
-      // claim for a leaf it gave away (held leaf rule): it refused the claim of transfer 2 (policy) in the first run.
-      // A new connect of the receiver, as a visitor who reopens the wallet, lets it claim the leaf again.
-      if (n > 1) {
-        await step(
-          name,
-          `transfer ${n}: receiver reopened`,
-          () => reopenSparkWallet(to.page),
-          (how) => ({ how }),
-        );
-      }
+      // The receiving device signed this very leaf away in an earlier transfer; since
+      // fix/wallet-spark-held-leaf-return it claims the leaf that comes back in the same session, without a reopening.
       const asked = Date.now();
       const offer = await prepareSparkSend(from.page, addresses.get(to.accountId) as string, 4_096);
       const offerMs = Date.now() - asked;
