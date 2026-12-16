@@ -195,70 +195,8 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
   });
 
   // ------------------------------------------------------------------------------------------------------------
-  // b) Lightning between two Spark wallets, both directions; c) a Spark address
+  // c) A Spark address (b, Lightning between two Spark wallets, is the last case: see there)
   // ------------------------------------------------------------------------------------------------------------
-
-  test('b) Lightning from wallet A to wallet B: B shows the payment and holds exactly its amount', async () => {
-    const name = 'b-lightning-a-to-b';
-    const bBefore = await storedBalance(b.accountId);
-    const invoice = await step(name, 'B: invoice of 3000 sats', () => createSparkInvoice(b.page, 3_000));
-    const offer = await step(
-      name,
-      'A: offer',
-      () => prepareSparkSend(a.page, invoice),
-      (o) => ({
-        amount: o.amount,
-        fee: o.fee,
-      }),
-    );
-    expect(offer.amount).toBe(3_000);
-    const end = await step(
-      name,
-      'A: confirm until the end',
-      () => confirmSparkSend(a.page),
-      (e) => ({ outcome: e.outcome }),
-    );
-    expect(end.outcome).toBe('published');
-    await step(name, 'B: payment received shown', () =>
-      expect(b.page.getByTestId('passkey-spark-receive-paid')).toBeVisible({ timeout: 120_000 }),
-    );
-    await step(name, 'B: balance on the desk', async () => {
-      await leaveReceive(b.page);
-      await expectSparkBalance(b.page, bBefore + 3_000, 120_000);
-    });
-    const payments = await sparkPayments(b.accountId);
-    record(name, 'B: payments', {
-      payments: payments.map((p) => `${p.direction}:${p.method}:${p.status}:${p.amount_sats}`),
-    });
-    expect(payments.filter((p) => p.direction === 'receive' && Number(p.amount_sats) === 3_000)).toHaveLength(1);
-    await leaveSparkSend(a.page);
-  });
-
-  test('b) Lightning from wallet B back to wallet A', async () => {
-    const name = 'b-lightning-b-to-a';
-    const aBefore = await storedBalance(a.accountId);
-    const invoice = await step(name, 'A: invoice of 1000 sats', () => createSparkInvoice(a.page, 1_000));
-    const offer = await step(
-      name,
-      'B: offer',
-      () => prepareSparkSend(b.page, invoice),
-      (o) => ({ amount: o.amount, fee: o.fee }),
-    );
-    expect(offer.amount).toBe(1_000);
-    const end = await step(
-      name,
-      'B: confirm until the end',
-      () => confirmSparkSend(b.page),
-      (e) => ({ outcome: e.outcome }),
-    );
-    expect(end.outcome).toBe('published');
-    await step(name, 'A: payment received shown', () =>
-      expect(a.page.getByTestId('passkey-spark-receive-paid')).toBeVisible({ timeout: 120_000 }),
-    );
-    await leaveReceive(a.page);
-    await step(name, 'A: balance on the desk', () => expectSparkBalance(a.page, aBefore + 1_000, 120_000));
-    await leaveSparkSend(b.page);
-  });
 
   test('c) a payment to the Spark address of wallet B arrives exactly once', async () => {
     const name = 'c-spark-address';
@@ -395,65 +333,63 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     await backToDesk(a.page);
   });
 
-  test('a) a send whose outcome is unknown: the sync service ends while it publishes; nothing is paid twice', async () => {
+  test('a) a send whose outcome is unknown: the SSP is gone at the publish; the screen says so, nothing is paid twice', async () => {
     const name = 'a-unknown-outcome';
     const before = (await sparkSendFacts(a.accountId)).length;
     const invoice = await aliceInvoice(2_500, 'outcome unknown');
     await step(name, 'offer', () => prepareSparkSend(a.page, invoice));
-    await a.page.getByRole('button', { name: 'Confirm and send', exact: true }).click();
-    const killedAt = await step(
-      name,
-      'sync service ended at publishing',
-      async () => {
-        const status = await waitFor(
-          'the send to be published',
-          async () => String((await sparkSendFacts(a.accountId))[before]?.status ?? ''),
-          (value) => ['publishing', 'published', 'failed', 'unknown'].includes(value),
-          120_000,
-        );
-        await stopStation('wallet-sync', { kill: true });
-        return status;
-      },
-      (status) => ({ statusWhenEnded: status }),
-    );
+    // The SSP ends at once (SIGKILL) before the visitor confirms: the package is signed and handed to the operators,
+    // and the SSP that should pay the invoice does not answer. wallet-api cannot tell whether it went out.
+    await step(name, 'SSP stopped', () => stopStation('spark-sspd', { kill: true }));
+    let end: { outcome: string; text: string } | undefined;
+    let failure: string | undefined;
     let unknownShown = false;
-    let whileStopped = '';
+    let tryAgainWhileUnknown = false;
     try {
-      await a.page.waitForTimeout(30_000);
-      whileStopped = await screen(a.page);
-      unknownShown = whileStopped.includes(SPARK_SEND_UNKNOWN);
+      end = await step(
+        name,
+        'confirm until the end with the SSP gone',
+        () => confirmSparkSend(a.page, 240_000),
+        (e) => ({ outcome: e.outcome }),
+      ).catch((error) => {
+        failure = message(error);
+        return undefined;
+      });
+      const shown = await screen(a.page);
+      unknownShown = shown.includes(SPARK_SEND_UNKNOWN);
+      tryAgainWhileUnknown = await a.page
+        .getByRole('button', { name: 'Try again', exact: true })
+        .isVisible()
+        .catch(() => false);
+      record(name, 'while the SSP is gone', { unknownShown, tryAgainWhileUnknown, screen: shown });
     } finally {
-      await step(name, 'sync service started again', () => startStation('wallet-sync'));
+      await step(name, 'SSP started again', () => startStation('spark-sspd'));
     }
-    const statuses = await settled(a.accountId, 300_000);
-    const end = await step(
-      name,
-      'end on the screen after the restart',
-      () => sparkSendEnd(a.page, 300_000),
-      (e) => ({ outcome: e.outcome }),
-    ).catch(() => undefined);
-    // An unknown outcome is read again as a visitor would ("Check again"), never paid again.
+    // The outcome is read again as a visitor would ("Check again"), never paid again.
     const again = a.page.getByRole('button', { name: 'Check again', exact: true });
-    for (let attempt = 0; attempt < 6 && (await again.isVisible().catch(() => false)); attempt += 1) {
-      await again.click();
-      await a.page.waitForTimeout(15_000);
-    }
+    const checks: string[] = [];
+    await step(name, 'checked again until it is known', async () => {
+      for (let attempt = 0; attempt < 8 && (await again.isVisible().catch(() => false)); attempt += 1) {
+        await again.click();
+        await a.page.waitForTimeout(15_000);
+        checks.push(
+          (await a.page
+            .getByTestId('passkey-spark-send-done')
+            .getAttribute('data-outcome')
+            .catch(() => null)) ?? 'other',
+        );
+      }
+    });
+    const statuses = await settled(a.accountId, 300_000);
+    await a.page.waitForTimeout(10_000);
     const sends = await newSends(a.accountId, before);
     const paid = await aliceReceivedSats(invoice);
-    record(name, 'end', {
-      killedAt,
-      unknownShown,
-      whileStopped,
-      end,
-      finalScreen: await screen(a.page),
-      sends,
-      statuses,
-      alicePaid: paid,
-    });
+    record(name, 'end', { end, failure, checks, finalScreen: await screen(a.page), sends, statuses, alicePaid: paid });
+    expect(end?.outcome).toBe('unknown');
+    expect(unknownShown).toBe(true);
+    expect(tryAgainWhileUnknown).toBe(false);
     expect(sends).toHaveLength(1);
     expect([0, 2_500]).toContain(paid);
-    // While the outcome is open the screen says so and offers no new payment of the same invoice.
-    if (killedAt === 'publishing') expect(whileStopped).not.toContain('Try again');
     await backToDesk(a.page);
     await expect(a.page.getByTestId('passkey-spark-sats').first()).toBeVisible({ timeout: 180_000 });
   });
@@ -519,10 +455,13 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     const name = 'd-leaf-renewal';
     const since = new Date();
     const before = (await sparkSendFacts(a.accountId)).length;
-    const invoice = await aliceInvoice(2_100, 'fails: Alice is away');
+    // An invoice of Alice that runs out while her node is away: the SSP cannot pay it before it expires, gives the
+    // payment up and gives the wallet's leaves back. Such a returned leaf must be renewed before it is spent again.
+    const invoice = await aliceInvoice(2_100, 'fails: Alice is away', 40);
     await step(name, 'offer', () => prepareSparkSend(a.page, invoice));
     await step(name, "Alice's node stopped", () => stopStation('spark-ldk-alice', { kill: true }));
     let end: { outcome: string; text: string } | undefined;
+    let statuses: string[] = [];
     try {
       end = await step(
         name,
@@ -530,7 +469,22 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
         () => confirmSparkSend(a.page, 300_000),
         (e) => ({ outcome: e.outcome }),
       ).catch(() => undefined);
-      await settled(a.accountId, 300_000);
+      // Past the invoice's expiry the SSP gives the payment up: the wallet's payment ends failed and the leaves come
+      // back (the send itself stays published: it was handed over).
+      const paymentStatus = async () => {
+        const paymentId = (await sparkSendFacts(a.accountId))[before]?.payment_id;
+        const payment = (await sparkPayments(a.accountId)).find((row) => row.id === paymentId);
+        return payment?.status ?? 'none';
+      };
+      statuses = await step(
+        name,
+        'the SSP gives the payment up after the expiry',
+        () =>
+          waitFor('the payment to fail', paymentStatus, (status) => status === 'failed', 420_000).then((status) => [
+            status,
+          ]),
+        (rows) => ({ paymentStatus: rows[0] }),
+      ).catch(async () => [await paymentStatus()]);
     } finally {
       await step(name, "Alice's node started again", async () => {
         await startStation('spark-ldk-alice');
@@ -538,35 +492,35 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
       });
     }
     await backToDesk(a.page);
+    // The next payment spends the wallet's leaves: the SDK renews the returned ones first, in that send.
+    const next = await aliceInvoice(2_100, 'after the renewal');
+    await step(name, 'offer of the next payment', () => prepareSparkSend(a.page, next, undefined, 240_000));
+    const after = await step(
+      name,
+      'confirm the next payment, with the renewal of the returned leaves',
+      () => confirmSparkSend(a.page, 300_000),
+      (e) => ({ outcome: e.outcome }),
+    );
     const renewals = await step(
       name,
-      'renewal signed by the device',
+      'renewals in the log of sign requests',
       () =>
         waitFor(
-          'a renewal of the returned leaf',
+          'a renewal of the returned leaves',
           () => sparkRenewals(a.accountId, since),
-          (rows) => rows.some((row) => row.status !== 'pending' && row.status !== 'open'),
-          300_000,
+          (rows) => rows.some((row) => row.status === 'answered' || row.status === 'refused'),
+          120_000,
         ),
       (rows) => ({ renewals: rows.map((row) => `${row.job}/${row.method}/${row.status}:${row.kinds.join('+')}`) }),
     ).catch(async () => sparkRenewals(a.accountId, since));
     const sends = await newSends(a.accountId, before);
-    record(name, 'end', { end, sends, renewals, leaves: await sparkLeaves(a.accountId) });
-    expect(end?.outcome ?? 'not-sent').not.toBe('published');
+    record(name, 'end', { end, statuses, after, sends, renewals, leaves: await sparkLeaves(a.accountId) });
     expect(await aliceReceivedSats(invoice)).toBe(0);
+    expect(statuses[0]).toBe('failed');
     expect(renewals.length).toBeGreaterThan(0);
     expect(renewals.every((row) => row.method === 'signFrost')).toBe(true);
     expect(renewals.filter((row) => row.status === 'answered').length).toBeGreaterThan(0);
     expect(renewals.filter((row) => row.status === 'refused')).toEqual([]);
-    // The renewed leaf pays again.
-    const next = await aliceInvoice(2_100, 'after the renewal');
-    await step(name, 'offer after the renewal', () => prepareSparkSend(a.page, next, undefined, 240_000));
-    const after = await step(
-      name,
-      'confirm after the renewal',
-      () => confirmSparkSend(a.page),
-      (e) => ({ outcome: e.outcome }),
-    );
     expect(after.outcome).toBe('published');
     await expect.poll(() => aliceReceivedSats(next), { timeout: 60_000 }).toBe(2_100);
     await leaveSparkSend(a.page);
@@ -860,4 +814,62 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
       await w.context.close();
     });
   }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // b) Lightning between two Spark wallets, both directions
+  // ------------------------------------------------------------------------------------------------------------
+  //
+  // Last, with two wallets of its own: an invoice of a Spark wallet is an invoice of the SSP's Lightning node, so a
+  // Lightning payment from another Spark wallet of the same SSP asks that node to pay itself. The local SSP's node
+  // (ldk-server) refuses a payment to itself ("Bolt11Send failed") and the SSP retries it while the invoice lives, so
+  // the payer's leaves stay with the SSP. The case asserts what must hold whatever the SSP does: each payment is
+  // handed over once, the receiver gets it at most once and exactly, and nothing moves twice.
+
+  test('b) Lightning between two Spark wallets of the same SSP, both directions: at most once, exactly', async () => {
+    const name = 'b-lightning-between-wallets';
+    const one = await step(name, 'wallet one: new wallet', () => newSparkWallet(browser, 'Cases LN one', { refusals }));
+    const two = await step(name, 'wallet two: new wallet', () => newSparkWallet(browser, 'Cases LN two', { refusals }));
+    extra.push(one, two);
+    await step(name, 'wallet one: receive 20000 sats from Alice', () => receiveFromAlice(one.page, 20_000));
+    await step(name, 'wallet two: receive 20000 sats from Alice', () => receiveFromAlice(two.page, 20_000));
+    const directions: [SparkWalletPage, SparkWalletPage, number, string][] = [
+      [one, two, 3_000, 'one to two'],
+      [two, one, 1_000, 'two to one'],
+    ];
+    const results: Record<string, unknown>[] = [];
+    for (const [payer, payee, sats, label] of directions) {
+      const payeeBefore = await storedBalance(payee.accountId);
+      const invoice = await step(name, `${label}: invoice of ${sats} sats`, () => createSparkInvoice(payee.page, sats));
+      const offer = await step(
+        name,
+        `${label}: offer`,
+        () => prepareSparkSend(payer.page, invoice),
+        (o) => ({ amount: o.amount, fee: o.fee }),
+      );
+      expect(offer.amount).toBe(sats);
+      const end = await step(
+        name,
+        `${label}: confirm until the end`,
+        () => confirmSparkSend(payer.page),
+        (e) => ({ outcome: e.outcome }),
+      );
+      const paidShown = await payee.page
+        .getByTestId('passkey-spark-receive-paid')
+        .waitFor({ state: 'visible', timeout: 90_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      const got = (await storedBalance(payee.accountId)) - payeeBefore;
+      const payerSends = await newSends(payer.accountId, 0);
+      results.push({ label, outcome: end.outcome, paidShown, payeeGot: got, payerSends });
+      record(name, `${label}: at the payee after 90 s`, { paidShown, payeeGot: got, payerSends });
+      expect(['published', 'unknown']).toContain(end.outcome);
+      expect([0, sats]).toContain(got);
+      expect(payerSends.filter((send) => send.status === 'published').length).toBeLessThanOrEqual(1);
+      await leaveReceive(payee.page).catch(() => undefined);
+      await leaveSparkSend(payer.page).catch(() => undefined);
+    }
+    record(name, 'end', { results });
+  });
 });
