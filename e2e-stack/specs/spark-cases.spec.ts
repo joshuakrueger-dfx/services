@@ -601,10 +601,16 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     expect(end.outcome).toBe('published');
     expect(paid).toBe(offer.amount);
     await leaveSparkSend(a.page);
+    // The source's own price again, stored by wallet-api, before the next case.
+    await waitFor('the fixed price again', async () => (await storedQuote(key))?.price, (price) => price === old, 90_000);
   });
 
   test('e) a stale price at the confirmation: the confirmed sats are paid or nothing, never another amount', async () => {
     const name = 'e-stale-price';
+    // The leaves of the payment before have come back from its swap: no change of the wallet's leaves between the
+    // offer and the confirmation but the price.
+    await settled(a.accountId);
+    await a.page.waitForTimeout(20_000);
     const invoice = await aliceInvoice(undefined, 'price goes stale');
     const { currency, offer } = await step(
       name,
@@ -717,15 +723,23 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
 
   test('g) a send over the swap cap shows the cap sentence and signs nothing', async () => {
     const name = 'g-swap-cap';
+    const FUNDED = 1_200_000;
     const c = await step(name, 'wallet C: new wallet', () => newSparkWallet(browser, 'Cases cap', { refusals }));
     extra.push(c);
     awake.push(keepWalletAwake(c.page));
-    await step(name, 'wallet C: receive 2097152 sats from Alice', () => receiveFromAlice(c.page, 2_097_152, 300_000));
-    await expectSparkBalance(c.page, 2_097_152, 180_000);
+    // The local SSP's pool holds leaves up to 65,536 sats, about 1,000,000 sats in all, and stocks it again from its
+    // on-chain funds: the wallet is funded in three payments, and a payment over 1,000,000 sats needs a swap of more
+    // than the cap whatever leaves it holds.
+    for (const part of [1, 2, 3]) {
+      await step(name, `wallet C: receive 400000 sats from Alice (${part} of 3)`, () =>
+        receiveFromAlice(c.page, 400_000, 600_000),
+      );
+    }
+    await expectSparkBalance(c.page, FUNDED, 180_000);
     const leaves = await sparkLeaves(c.accountId);
     record(name, 'wallet C: leaves', { leaves, available: await sparkAvailableLeaves(c.accountId) });
     const since = new Date();
-    const invoice = await aliceInvoice(1_000, 'over the swap cap');
+    const invoice = await aliceInvoice(1_100_000, 'over the swap cap');
     await step(name, 'Send: destination and amount', async () => {
       await enterSparkDestination(c.page, invoice);
       const entry = c.page.getByTestId('passkey-spark-send-entry');
@@ -763,7 +777,7 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
         .catch(() => false),
     ).toBe(false);
     expect(await aliceReceivedSats(invoice)).toBe(0);
-    expect(await sparkBalance(c.page).catch(() => 2_097_152)).toBe(2_097_152);
+    expect(await sparkBalance(c.page).catch(() => FUNDED)).toBe(FUNDED);
     await backToDesk(c.page);
   });
 
