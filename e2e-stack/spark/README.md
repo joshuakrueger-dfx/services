@@ -88,8 +88,9 @@ operators' identity keys in `compose.spark.yml` are the constants of that enviro
 | `spark-latency`                  | `specs/spark-latency.spec.ts`        | the transfer measurement with device latency ("Device latency")        |
 | `spark-paths`                    | `specs/spark-paths.spec.ts`          | the paths that need no new app screen ("Paths on the existing screens") |
 | `spark-leaves`                   | `specs/spark-leaves.spec.ts`         | the leaves of a wallet against the leaf cap ("Leaves")                 |
+| `spark-cases`                    | `specs/spark-cases.spec.ts`          | the cases of the set, each asserting its outcome ("The cases")         |
 
-All five exist only with `E2E_SPARK=1`, and the `chromium` project ignores their specs. Against a stack that
+All six exist only with `E2E_SPARK=1`, and the `chromium` project ignores their specs. Against a stack that
 `npm run e2e:stack:up` left up, one project runs with
 `docker compose -p dfx-e2e-stack --env-file e2e-stack/.env.generated -f e2e-stack/compose.yml -f e2e-stack/compose.tests.yml -f e2e-stack/compose.package-overrides.yml -f e2e-stack/compose.spark.yml run --rm tests --project=<name>`.
 `spark-latency`, `spark-paths` and `spark-leaves` are measurements: they print what happened (`LATENCY`, `PATH`,
@@ -118,6 +119,11 @@ and health behave as before.
 | `spark-sspd`      | the Spark service provider    | 0.03 s         | 0.5 s                  | also tested with SIGKILL                                     |
 | `spark-ldk-ssp`   | the SSP's Lightning node      | 0.01 s         | 0.5 s                  | Alice's channel carries payments again after 52.6 s          |
 | `spark-ldk-alice` | Alice's Lightning node        | 0.01 s         | 0.5 s                  | the channel was usable again at the first read (0.05 s)      |
+| `spark-so-2`      | the third of three operators  | at once        | 1.5 s                  | a process group: the FROST signer and the operator end together |
+
+The operator's entrypoint starts its FROST signer and the operator in the background and waits for both, so its
+supervisor runs it in a process group of its own (`STATION_PROCESS_GROUP=1`) and a stop ends the whole group. With
+one of three operators stopped the threshold (2) still holds.
 
 After one of the two Lightning nodes was stopped, `waitForLightningChannel()` (`fixtures/spark.ts`) waits until
 Alice's node lists the channel as usable again.
@@ -163,24 +169,26 @@ and the size and leaf count of every sign request; see "Leaves".
 
 ## What is integrated
 
-- wallet-api, base DFXswiss develop `f1fe45e9`, eleven heads in this order (`scripts/pins.sh`): `72a0733a`
-  (`fix/spark-sync-no-lnurl-server`), `d520905d` (`fix/spark-sync-claim-message-rule`, on the claim signature
-  `535cae09`), `7b5c6cf6` (`feat/spark-sync-fiat-rates`), `56ef3b50` (`fix/spark-send-leaf-swap-2`, on the send
-  `c1f5043e`, on the destination `8ac546e3`), `90b31acf` (`feat/spark-send-cleanup`), `f51b5504`
-  (`test/spark-send-retry-states`), `2c3cc4ba` (`feat/spark-local-network-2`, on the network `46678a78`), `5332deea`
-  (`feat/payment-passkey-confirmation-2`), `0502198a` (`feat/spark-receive-paid-balance-fiat`), `a2ca2593`
-  (`fix/spark-sync-leaf-cap`, on the answer size `4896d29b`), `c455b8cb` (`feat/spark-payments-contract`). The
-  integration's head in the runs below was `f938868f` (a local commit, never pushed).
-- packages: `81d7ce1c` (`fix/wallet-spark-claim-rule`), as tarballs of `@dfx.swiss/core`, `react` and `wallet`. This
-  is not the end of the package chain (`4aa737cc`, `fix/wallet-spark-send-rate-limit-and-gone`): from `48e64ad` on
-  the chain changes what the app calls (the passkey prompt in the click, the binding fee, the payments history), and
-  the app of this branch does not build with it. The build stops with `TS2741: Property 'change' is missing in type
-  'PaymentConfirmation' but required in type 'PaymentConfirmationControl'`. `81d7ce1c` is the newest commit of the
-  chain this app compiles against; the runs below do not cover the six package commits after it. Set
-  `PACKAGES_COMMIT` to the end of the chain once the app follows it.
-- app: the branch this file is on, which contains the app chain as rebuilt on DFXswiss develop (up to
-  `feat/passkey-wallet-spark-local-network-2`, `6cd8516d`): the Spark session takes the SSP of a local Spark network
-  from wallet-api's config (`sparkLocalSsp`).
+- wallet-api, base DFXswiss develop `f1fe45e9`, nine heads in this order (`scripts/pins.sh`): `7b5c6cf6`
+  (`feat/spark-sync-fiat-rates`), `12395dd2` (`fix/spark-sync-package-refunds-no-renewal`, on
+  `feat/spark-sync-sign-context` `c511d0d2`, which carries `fix/spark-send-leaf-swap-2` `56ef3b50`, the proxy signer
+  rules of `fix/spark-sync-claim-message-rule` `0ce6a245` with the commit of `fix/spark-sync-no-lnurl-server`, and the
+  leaf cap of `fix/spark-sync-leaf-cap` `fe3566b3`), `90b31acf` (`feat/spark-send-cleanup`), `f51b5504`
+  (`test/spark-send-retry-states`), `2c3cc4ba` (`feat/spark-local-network-2`), `57b96881`
+  (`feat/spark-local-operators`, on `2c3cc4ba`), `91d45045` (`feat/payment-passkey-confirmation-2`), `0502198a`
+  (`feat/spark-receive-paid-balance-fiat`), `c455b8cb` (`feat/spark-payments-contract`). `feat/spark-sync-sign-context`
+  does not carry the operators of a local network; `feat/spark-local-operators` is merged here, in the harness only,
+  and not into the sign-context branch. The integration's head in the runs below was `46ed6be7` (a local commit, never
+  pushed).
+- packages: `8e1d0c0a` (`fix/wallet-spark-receive-answer-bound`, on `fix/wallet-spark-direct-tx-binding` `fc51af92`,
+  on the renewal chain up to `05330e92`), the end of the package chain, as tarballs of `@dfx.swiss/core`, `react` and
+  `wallet`. The app of this branch builds with it.
+- app: the branch this file is on, on `feat/passkey-wallet-spark-swap-confirm` `c1d4fcc4` (on
+  `feat/passkey-wallet-lightning-history-2` `f99956f1`): the Lightning confirmation shows the leaf swap and its limit,
+  the Spark session takes the SSP and the operators a local wallet-api names (`sparkLocalSsp`,
+  `sparkLocalOperators`). wallet-api gets the operators as `SPARK_LOCAL_OPERATORS`, which `scripts/spark.sh` reads
+  from the configuration `spark-init` writes; without it the device refused every receive of the local network
+  (`prepareLightningReceive`, `policy`).
 
 One harness-side patch, applied to a copy at image build and in no product branch:
 
@@ -192,76 +200,58 @@ One harness-side patch, applied to a copy at image build and in no product branc
 `scripts/integrate-wallet-api.sh` merges the heads in order and resolves every conflict by a rule in `wallet-api/`;
 a conflict no rule covers stops it. Whoever merges the branches for real can repeat each rule.
 
-- A copy of an integrated commit is dropped, not merged. `fix/spark-sync-claim-message-rule` and
-  `fix/spark-sync-leaf-cap` both start with their own copy of the one commit of `fix/spark-sync-no-lnurl-server`
-  (`012e8794` and `483a3ffd`, the same patch as `72a0733a` under other commit ids). Merged as they are, each
-  conflicts with `72a0733a` in `src/sync/spark/sign-bridge.ts` and its test over lines that do not differ in
-  content. The script replays such a branch onto the integrated commit without the copy (`git rebase --onto
-  72a0733a <copy> <head>`), as a rebase of the branch after the first merge does; `d520905d` then merges clean.
-- Documents (`docs/*`, `README.md`, `CONTRIBUTING.md`) keep the integration's side at `56ef3b50`
-  (`docs/spark-spike.md`, `docs/sync-service.md`), `2c3cc4ba` (`README.md`, `docs/sync-service.md`), `5332deea`
-  (`CONTRIBUTING.md`, `README.md`), `a2ca2593` (`README.md`) and `c455b8cb` (`README.md`); the incoming branch's
-  paragraphs must be re-added by hand by whoever merges second. One of them is checked by a test: the config
-  example of `README.md` lacks the switch `paymentConfirmation`, which `test/readme-config-example.spec.ts`
-  compares with the code; `adapt_tests.py` adds that line.
-- `f51b5504` after `90b31acf` (`resolve_retry_states.py`): `test/sync/spark.db-spec.ts`, where both branches add a
-  `describe` at the end of the same block ("the purge of final sends", "a send of every state, asked for again with
-  its request id"). Both are kept, one after the other.
+- `fix/spark-sync-no-lnurl-server`, `fix/spark-sync-claim-message-rule` and `fix/spark-sync-leaf-cap` are not merged
+  on their own: `feat/spark-sync-sign-context` brought them in (its commits `7c3189c`, `ccc19a0`; the commit
+  `012e8794` it carries is the patch of `72a0733a`). Merged next to it, each conflicts with it over lines it already
+  holds.
+- Documents (`docs/*`, `README.md`, `CONTRIBUTING.md`) keep the integration's side wherever they conflict
+  (`12395dd2`, `90b31acf`, `57b96881`, `91d45045`, `c455b8cb`); the incoming branch's paragraphs must be re-added by
+  hand by whoever merges second. One of them is checked by a test: the config example of `README.md` lacks the switch
+  `paymentConfirmation`, which `test/readme-config-example.spec.ts` compares with the code; `adapt_tests.py` adds
+  that line.
+- Both sides only add (`resolve_blocks.py`, with the conflict style `diff3`, so an addition is told from a change):
+  imports of the same module become one import with the names of both sides; two `describe` or `it` blocks at the
+  same place are both kept, the integration's first; two declarations at the end of a file are both kept. A hunk that
+  changes a line of the common ancestor stops the script. Used for `90b31acf` (`src/sync/spark/spark-module.ts`,
+  `test/spark/spark-http.spec.ts`, `test/sync/spark/spark-store.spec.ts`), `f51b5504` (`test/sync/spark.db-spec.ts`),
+  `57b96881` (`src/spark/spark-network.ts`: the local network's operators after the table of input networks) and
+  `c455b8cb` (`src/spark/spark.store.ts`, `test/spark/spark-service.spec.ts`).
 - `2c3cc4ba`, code (`resolve_network.py`): `src/spark/spark-network.ts`, `src/addresses/spark-address.ts`,
-  `src/spark/spark-destination.ts`, `src/spark/spark.service.ts`, `src/sync/spark/spark-wallets.ts`, and by
-  consequence `src/spark/bolt11.ts`, `src/destination/destination.ts`, `src/destination/destination.service.ts`. The
-  network branch's module is the one source of the deployment's network; the destination branch's table of input
-  networks stays as `SPARK_INPUT_NETWORKS`; readers take the configured network as an argument.
+  `src/spark/spark-destination.ts`, `src/spark/spark.service.ts`, `src/sync/spark/spark-wallets.ts`,
+  `src/sync/spark/spark-sdk-build.ts`, and by consequence `src/spark/bolt11.ts`, `src/destination/destination.ts`,
+  `src/destination/destination.service.ts`. The network branch's module is the one source of the deployment's
+  network; the destination branch's table of input networks stays as `SPARK_INPUT_NETWORKS`; readers take the
+  configured network as an argument. The sign-context chain builds the SDK configuration in `sparkSdkConfig`, also
+  for its claim leaf source: that builder stays, takes the local network's operators and SSP (`localSparkConfig`),
+  and the claim leaf source passes the configured network instead of the constant the network branch removes.
 - `2c3cc4ba`, tests (`resolve_network_tests.py`): `test/spark-address.spec.ts`, `test/spark/bolt11.fixtures.ts`,
-  `test/spark/spark-destination.spec.ts`, `test/spark/spark-service.spec.ts`, `test/spark/spark.db-spec.ts`. Both
-  sides' tests are kept: import lists are joined, the network branch's regtest cases follow the send branch's cases,
-  and in `spark.db-spec.ts` the send branch's `describe` is closed before the network branch's regtest test, which
-  calls the send branch's store (`createSend` helper, `unsettledSendTo` instead of `hasUnsettledSendTo`).
-- `5332deea` (`resolve_union.py`): `jest.sync.config.js`, `src/database/migrations.ts`, `src/spark/spark.dto.ts`,
-  `test/schema-safety.spec.ts` and `src/spark/spark.controller.ts` keep both sides (the controller takes the budget
-  of the destination check and, after it, the optional confirmation service); in `src/spark/spark.module.ts` the two
-  `imports` lists become one with `DestinationModule` and `PaymentConfirmationModule`. The migrations need no
-  renumbering any more (`SparkSendRenew` `1799170000000`, `PaymentConfirmation` `1799180000000`).
+  `test/spark/spark-destination.spec.ts`, `test/spark/spark-service.spec.ts`, `test/spark/spark.db-spec.ts` keep both
+  sides' tests; `test/sync/spark/spark-module.spec.ts` and `test/sync/spark/spark-wallets.spec.ts` keep the
+  integration's side (the network branch's regtest cases of these two files are not in the integration).
+- `91d45045` (`resolve_union.py`): `jest.sync.config.js`, `src/database/migrations.ts`, `src/spark/spark.dto.ts`,
+  `test/schema-safety.spec.ts` and `src/spark/spark.controller.ts` keep both sides; in `src/spark/spark.module.ts` the
+  two `imports` lists become one. `PaymentConfirmation` carries the number of `SparkSendSignContext`
+  (`1799180000000`) and becomes `1799190000000`, after it, in file name, class name and every reference.
 - `0502198a`: `src/spark/bolt11.ts`, `src/spark/spark-network.ts`, `test/spark/bolt11.fixtures.ts` were added on both
-  sides and stay as integrated (the integration's files hold what the branch's hold; the branch's
-  `SPARK_NETWORKS` and `sparkNetwork()` are the integration's `SPARK_INPUT_NETWORKS` and the configured network).
-  `resolve_receive.py`: the imports of `test/sync/spark.db-spec.ts` keep both (`SPARK_SEND_RETENTION_MS` of the
-  cleanup, `toStoredPayment` of this branch).
-- `a2ca2593` (`resolve_leaf_cap.py`), the one conflict of substance: the leaf cap meets the claim signature and the
-  leaf swap of a send.
-  - `src/sync/spark/sign-bridge.ts`: the cap comes first. A signer call over more than 48 leaves is refused before
-    anything else of the call runs (no sign request, no claim payload opened); the claim branch's bookkeeping of the
-    claim signing payload stays around the bridge call; a refusal of that call is reported to `onRefused`, as the
-    cap branch does.
-  - `src/sync/spark/spark-wallets.ts`: `sparkErrorCode` knows both errors (`unsupported-package`, the leaf limit);
-    the wallet's one pair of proxy signers, which the swap branch keeps for the leaf swap, is built with the cap
-    branch's refusal callback; a prepare builds its package through the swap branch's `transferPackage` and then
-    applies the cap to the transfer package it returns. The prepare of the leaf swap itself passes the proxy
-    signer, so the cap applies to it as well.
-  - Tests: `test/spark/spark-http.spec.ts` and `test/sync/spark/spark-wallets.spec.ts` keep both sides' blocks,
-    `test/spark/spark-service.spec.ts` both import lists.
-- `c455b8cb` (`resolve_payments.py`): the imports of `test/spark/spark-service.spec.ts` keep the integration's list
-  with the two names the branch adds (`paymentView`, `PaymentRow`).
+  sides and stay as integrated. `resolve_receive.py`: the imports of `test/sync/spark.db-spec.ts` keep both.
 
-After the last merge `wallet-api/adapt_tests.py` moves the tests to the integrated code, in test files only:
+After the last merge `wallet-api/adapt_tests.py` moves the tests to the integrated code, in test files only (an edit
+whose text the branches no longer have is skipped and named):
 
 - every call of `classifySparkDestination`, `readSparkDestination`, `decodeSparkAddress`, `assertSparkAddress` and
-  `new SparkService` that lacks the network gets `'mainnet'`, the network its test was written for
-  (`test/destination/destination.spec.ts`, `test/spark-address.spec.ts`, `test/spark/spark-destination.spec.ts`,
-  `test/spark/spark-http.spec.ts`, `test/spark/spark-service.spec.ts`);
+  `new SparkService` that lacks the network gets `'mainnet'`, the network its test was written for;
 - `test/destination/destination.spec.ts`: the context names `sparkNetwork`; `test/destination/destination-http.spec.ts`:
   the test module provides `SparkNetworkSetting`;
 - `test/spark/spark-destination.spec.ts`, `test/spark/spark-receive.spec.ts`, `test/spark-address.spec.ts`: the table
-  of input networks is `SPARK_INPUT_NETWORKS` with its entry `local` for `sparkl` addresses, the function
-  `sparkNetwork()` is gone, and the regtest invoice without amount is a real invoice with tagged fields;
+  of input networks is `SPARK_INPUT_NETWORKS` with its entry `local` for `sparkl` addresses, and the regtest invoice
+  without amount is a real invoice with tagged fields;
 - `test/spark/spark-service.spec.ts`: the network branch's send test expects what the send branch's store takes and
   answers (`clientRequestId`, `fiat`, `{ row, created }`);
-- `test/spark/spark-http.spec.ts`: the size-limit tests answer a whole send row, and their test module provides
-  `DestinationLimiter`, which the controller of the integration takes;
-- `test/spark/spark-payment-confirmation.spec.ts`: the controller built by hand gets a budget as its second
-  argument;
-- `test/spark/spark.db-spec.ts`: the test that takes `SparkSendRenew` away undoes two migrations, because
-  `PaymentConfirmation` now follows it;
+- `test/spark/spark-http.spec.ts`: the test module provides `DestinationLimiter`;
+- `test/spark/spark-payment-confirmation.spec.ts`: the controller built by hand gets a budget as its second argument;
+- `test/spark/spark.db-spec.ts`: the test that takes `SparkSendSignContext` away reverts every later migration with
+  it, because `PaymentConfirmation` now follows it;
+- `test/sync/spark/spark-wallets.spec.ts`: the sync configuration names the network and the local configuration;
 - `test/sync/spark/spark-sdk-build.spec.ts`, `test/sync/spark/spark-sdk-lnurl.db-spec.ts`: the SDK module has
   `parseSparkConfig`.
 
