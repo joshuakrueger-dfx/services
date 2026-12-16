@@ -41,7 +41,6 @@ import {
   receiveFromAlice,
   reopenSparkWallet,
   sparkAvailableLeaves,
-  sparkBalance,
   sparkLeaves,
   sparkPayments,
   sparkRenewals,
@@ -806,8 +805,9 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
         .catch(() => false),
     ).toBe(false);
     expect(await aliceReceivedSats(invoice)).toBe(0);
-    expect(await sparkBalance(c.page).catch(() => FUNDED)).toBe(FUNDED);
+    // The balance is untouched: the desk shows it (the send view shows the failure until the visitor leaves it).
     await backToDesk(c.page);
+    await expectSparkBalance(c.page, FUNDED, 60_000);
   });
 
   // ------------------------------------------------------------------------------------------------------------
