@@ -274,19 +274,22 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
     '@dfx.swiss/wallet': new Set(['IdleLock', 'TabLock']),
   },
   // The state of the Spark wallet screen: it reads only the session it is given (built in wallet-client.ts) and
-  // useWalletApi, so every datum still comes from wallet-api.
+  // useWalletApi, so every datum still comes from wallet-api. Whether an incoming payment waits for leaf data is the
+  // package's answer for wallet-api's code of the wallet state (`sparkStateSignError`, pure, sends nothing).
   'passkey-spark.tsx': {
     '@dfx.swiss/react': new Set(['useSparkWallet']),
+    '@dfx.swiss/core': new Set(['sparkStateSignError']),
   },
   // What can be done with an unfinished Lightning payment of wallet-api's list is the package's answer for its row
   // (`sparkSendResume`: follow, take up, decline only); the function is pure and sends nothing.
   'passkey-spark-open.tsx': {
     '@dfx.swiss/core': new Set(['sparkSendResume']),
   },
-  // Whether a Lightning payment that ended without a payment was too large to sign is the package's answer for
-  // wallet-api's code of the send (`sparkSendSizeError`); the function is pure and sends nothing.
+  // Whether a Lightning payment that ended without a payment was too large to sign, or ended on its leaf swap, is the
+  // package's answer for wallet-api's code of the send (`sparkSendSizeError`, `sparkSendSwapError`); both functions
+  // are pure and send nothing.
   'passkey-spark-send.tsx': {
-    '@dfx.swiss/core': new Set(['sparkSendSizeError']),
+    '@dfx.swiss/core': new Set(['sparkSendSizeError', 'sparkSendSwapError']),
   },
   'passkey-dfx-account.ts': {
     '@dfx.swiss/react': new Set(['useApi', 'useAuthContext', 'useSessionContext']),
@@ -1678,6 +1681,8 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
     ['passkey-spark.tsx', "import { useSparkWallet } from '@dfx.swiss/react';"],
     ['passkey-spark-open.tsx', "import { sparkSendResume } from '@dfx.swiss/core';"],
     ['passkey-spark-send.tsx', "import { sparkSendSizeError } from '@dfx.swiss/core';"],
+    ['passkey-spark-send.tsx', "import { sparkSendSwapError } from '@dfx.swiss/core';"],
+    ['passkey-spark.tsx', "import { sparkStateSignError } from '@dfx.swiss/core';"],
     ['a.ts', "import { x } from './passkey-net';"],
     ['a.ts', "import { x } from './passkey-net/index';"],
     ['passkey-net/index.ts', "import { x } from '../passkey-desk';"],

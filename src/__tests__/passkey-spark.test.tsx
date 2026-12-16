@@ -27,6 +27,7 @@ import type { OpenPasskey } from '../components/home/wallet/passkey-session';
 import {
   PasskeySparkBalance,
   sparkClaimBlocked,
+  sparkClaimText,
   PasskeySparkScope,
   SPARK_BALANCE_FAILED,
   SPARK_CONNECTING,
@@ -765,12 +766,31 @@ describe('PasskeySparkBalance', () => {
     },
   );
 
+  // wallet-api's word that an incoming transfer waits because its sync service had no leaf data to hand the device
+  // (`claim-sign-context`); the next sync that claims clears it.
+  it('says that an incoming payment is added later while wallet-api reports claim-sign-context', async () => {
+    await renderBalance(walletState({ balance: { walletErrorCode: 'claim-sign-context' } as never }));
+
+    const claim = screen.getByTestId('passkey-spark-claim');
+    expect(claim).toHaveTextContent(
+      'An incoming payment could not be added to your balance yet. It is added with a later update.',
+    );
+    expect(claim).not.toHaveTextContent('claim-sign-context');
+    expect(screen.getByTestId('passkey-spark-sats')).toHaveTextContent('2100 sats');
+  });
+
   it('says nothing of that for any other state of the wallet', async () => {
     await renderBalance(walletState({ balance: { walletErrorCode: 'something-else' } as never }));
 
     expect(screen.queryByTestId('passkey-spark-claim')).not.toBeInTheDocument();
     expect(sparkClaimBlocked(null)).toBe(false);
     expect(sparkClaimBlocked(undefined)).toBe(false);
+    expect(sparkClaimText(null)).toBeUndefined();
+    expect(sparkClaimText(42)).toBeUndefined();
+    expect(sparkClaimText('claim-other')).toBeUndefined();
+    expect(sparkClaimText('claim-leaf-limit')).toBe(
+      'An incoming payment is too large to be added to your balance right now.',
+    );
   });
 
   it("shows wallet-api's sats and how fresh they are there", async () => {

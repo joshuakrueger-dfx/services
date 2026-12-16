@@ -823,6 +823,35 @@ describe('PasskeyDesk', () => {
       expect(pathname()).toBe('/wallet');
     });
 
+    // The value of a leaf swap in the display currency comes from wallet-api's value route, as the Bitcoin send's
+    // values do (switch walletFiatValues): the Lightning view gets the same fiat as the send page, or none.
+    it('gives the Lightning view the fiat values of the send page, and none while walletFiatValues is off', async () => {
+      mockGetConfig.mockResolvedValue({ families: { bitcoin: true, evm: false, spark: true } });
+      const destination = { kind: 'bolt11', family: 'spark', normalized: 'lnbcrt1invoice' };
+      const fiatDefault = FeatureFlags.walletFiatValues;
+      try {
+        FeatureFlags.walletSpark = true;
+        FeatureFlags.walletFiatValues = true;
+        open(ring(), { accountId: 'account-1' });
+        const on = await renderDesk({}, '/wallet/send');
+        render(sendProps().lightning?.(destination, jest.fn()) as React.ReactElement);
+        const given = mockSparkSend.mock.calls.at(-1)?.[0] as { fiat?: { currency: string; load: unknown } };
+        expect(given.fiat).toBeDefined();
+        expect(given.fiat).toBe(sendProps().fiat);
+        expect(given.fiat?.currency).toBe('CHF');
+        on.unmount();
+
+        FeatureFlags.walletFiatValues = false;
+        open(ring(), { accountId: 'account-1' });
+        await renderDesk({}, '/wallet/send');
+        render(sendProps().lightning?.(destination, jest.fn()) as React.ReactElement);
+        expect((mockSparkSend.mock.calls.at(-1)?.[0] as { fiat?: unknown }).fiat).toBeUndefined();
+        expect(sendProps().fiat).toBeUndefined();
+      } finally {
+        FeatureFlags.walletFiatValues = fiatDefault;
+      }
+    });
+
     it('opens the send page on the camera, whatever a browser storage holds: no payment is read from it', async () => {
       mockGetConfig.mockResolvedValue({ families: { bitcoin: true, evm: false, spark: true } });
       const kept = {

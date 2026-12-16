@@ -4,10 +4,14 @@ const mockGetPrices = jest.fn();
 jest.mock('@dfx.swiss/react', () => ({ useWalletApi: () => ({ getPrices: () => mockGetPrices() }) }));
 // The package's own answer whether a send was too large to sign, unless a case sets one.
 let mockSizeError: ((send: { errorCode?: string | null }) => string | undefined) | undefined;
+// The same for the package's answer whether a send ended on its leaf swap.
+let mockSwapError: ((send: { errorCode?: string | null }) => string | undefined) | undefined;
 jest.mock('@dfx.swiss/core', () => ({
   ...jest.requireActual('@dfx.swiss/core'),
   sparkSendSizeError: (send: { errorCode?: string | null }) =>
     (mockSizeError ?? jest.requireActual('@dfx.swiss/core').sparkSendSizeError)(send),
+  sparkSendSwapError: (send: { errorCode?: string | null }) =>
+    (mockSwapError ?? jest.requireActual('@dfx.swiss/core').sparkSendSwapError)(send),
 }));
 // The scope has its own tests (passkey-spark.test.tsx). Here the session only runs or does not.
 jest.mock('../components/home/wallet/passkey-spark', () => ({
@@ -53,9 +57,26 @@ import PasskeySparkSend, {
   SPARK_SEND_RENEWED,
   SPARK_SEND_UNKNOWN,
   SPARK_AMOUNT_OTHER,
+  SPARK_FEE_BINDING,
   SPARK_NEW_OFFER,
+  SPARK_SWAP_EXPLAINED,
+  SPARK_SWAP_LIMIT,
+  SPARK_SWAPPING,
+  sparkSendEndText,
   sparkSendEntered,
 } from '../components/home/wallet/passkey-spark-send';
+import {
+  PASSKEY_ERROR_SEND_UNCONFIRMED,
+  PASSKEY_ERROR_SIGN_CHECK,
+  PASSKEY_ERROR_SIGN_REFUSED,
+  PASSKEY_ERROR_SWAP_CAP,
+  PASSKEY_ERROR_SWAP_CHANGED,
+  PASSKEY_ERROR_SWAP_INCOMPLETE,
+  PASSKEY_ERROR_SWAP_INTERRUPTED,
+  PASSKEY_ERROR_SWAP_NOT_MINIMAL,
+} from '../components/home/wallet/passkey-error-text';
+import type { SendFiat } from '../components/home/wallet/passkey-fiat-value';
+import { TEST_VALUE_HINT } from '../components/home/wallet/passkey-wallet-card';
 import { PASSKEY_REQUIRED_HINT, PASSKEY_RESTART } from '../components/home/wallet/passkey-payment-prompt';
 
 type Wallet = Extract<PasskeySpark, { status: 'open' }>['wallet'];
@@ -144,6 +165,7 @@ function prepared(patch: Record<string, unknown> = {}) {
     amountSat: 21000,
     feeSat: 12,
     totalSat: 21012,
+    swapSats: null,
     amountFiat: null,
     rate: null,
     invoiceExpiresAt: '2026-12-01T11:00:00.000Z',
@@ -193,9 +215,11 @@ function holding(state: PasskeySpark | undefined, destination?: WalletDestinatio
   return state;
 }
 
-async function show(state: PasskeySpark | undefined, destination?: WalletDestination) {
+async function show(state: PasskeySpark | undefined, destination?: WalletDestination, fiat?: SendFiat) {
   mockUsePasskeySpark.mockReturnValue(holding(state, destination));
-  const view = render(<PasskeySparkSend destination={destination} currency="CHF" onBack={onBack} onDone={onDone} />);
+  const view = render(
+    <PasskeySparkSend destination={destination} currency="CHF" fiat={fiat} onBack={onBack} onDone={onDone} />,
+  );
   await act(async () => undefined);
   return view;
 }
@@ -598,6 +622,88 @@ describe('PasskeySparkSend: the stages of the payment', () => {
     expect(actions.declineSend).toHaveBeenCalledTimes(1);
     expect(onBack).toHaveBeenCalledTimes(1);
   });
+
+  // Owner decision Q5: the fee on the confirm step is the one the package signs, and no other.
+  it('says that the fee shown is binding while amount, fee and total are on the screen, and not otherwise', async () => {
+    const view = await show(spark(confirming()), invoice);
+    expect(screen.getByTestId('passkey-spark-send-fee-binding')).toHaveTextContent(SPARK_FEE_BINDING);
+
+    rerender(view, spark(confirming({ feeSat: undefined })), invoice);
+    expect(screen.queryByTestId('passkey-spark-send-fee-binding')).not.toBeInTheDocument();
+  });
+
+  // The package's contract: a payment that needs a leaf swap shows its value before the yes, since with the yes the
+  // user trusts the service provider with it; one confirmation covers at most 1,000,000 sats (owner decision).
+  it('shows the value of the leaf swap a payment needs, what it means and the limit, and signs only on Confirm and send', async () => {
+    await show(spark(confirming({ swapSats: 16384 })), invoice);
+
+    expect(row('Exchanged first')).toHaveTextContent('16384 sats');
+    const swap = screen.getByTestId('passkey-spark-send-swap');
+    expect(swap).toHaveTextContent(SPARK_SWAP_EXPLAINED.replace('{{sats}}', '16384'));
+    expect(screen.getByTestId('passkey-spark-send-swap-limit')).toHaveTextContent(SPARK_SWAP_LIMIT);
+    expect(SPARK_SWAP_LIMIT).toContain('1,000,000 sats');
+    // The amount, fee and total of the payment stay what is confirmed; the swap is no part of the total.
+    expect(row('Total')).toHaveTextContent('21012 sats');
+    // Without the switch walletFiatValues nothing is valued.
+    expect(screen.queryByTestId('passkey-spark-send-swap-fiat')).not.toBeInTheDocument();
+    expect(actions.confirmSend).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    expect(actions.confirmSend).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['null', { swapSats: null }],
+    ['absent', { swapSats: undefined }],
+  ])('shows no leaf swap for a payment whose swap value is %s', async (_name, patch) => {
+    await show(spark(confirming(patch)), invoice);
+
+    expect(screen.queryByTestId('passkey-spark-send-swap')).not.toBeInTheDocument();
+    expect(screen.queryByText('Exchanged first', { selector: 'dt' })).not.toBeInTheDocument();
+  });
+
+  it('shows the value of the swap in the display currency as wallet-api computes it, with its test mark', async () => {
+    const load = jest.fn().mockResolvedValue({ value: '11.88', testValue: false });
+    const fiat: SendFiat = { currency: 'CHF', load, blockchain: 'BitcoinRegtest' as SendFiat['blockchain'] };
+    const view = await show(spark(confirming({ swapSats: 16384 })), invoice, fiat);
+
+    const value = await screen.findByTestId('passkey-spark-send-swap-fiat', undefined, { timeout: 2000 });
+    expect(value).toHaveTextContent('11.88');
+    expect(value).toHaveTextContent('CHF');
+    expect(screen.queryByTestId('passkey-spark-send-swap-fiat-test')).not.toBeInTheDocument();
+    // The value route computes it from the sats of the swap; the page converts nothing.
+    expect(load).toHaveBeenCalledWith('16384', 'chf', 'BitcoinRegtest');
+
+    load.mockResolvedValue({ value: '4.00', testValue: true });
+    mockUsePasskeySpark.mockReturnValue(holding(spark(confirming({ swapSats: 5000 })), invoice));
+    view.rerender(
+      <PasskeySparkSend destination={invoice} currency="CHF" fiat={fiat} onBack={onBack} onDone={onDone} />,
+    );
+    expect(
+      await screen.findByTestId('passkey-spark-send-swap-fiat-test', undefined, { timeout: 2000 }),
+    ).toHaveTextContent(TEST_VALUE_HINT);
+  });
+
+  it('shows no value of the swap while wallet-api names none', async () => {
+    const load = jest.fn().mockRejectedValue(new Error('403'));
+    await show(spark(confirming({ swapSats: 16384 })), invoice, { currency: 'CHF', load });
+
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('passkey-spark-send-swap-fiat')).not.toBeInTheDocument();
+    expect(row('Exchanged first')).toHaveTextContent('16384 sats');
+  });
+
+  it('says that the confirmed swap runs, with nothing to press', async () => {
+    await show(
+      spark({ stage: 'swapping', request: { destination: INVOICE }, clientRequestId: ID } as Sending),
+      invoice,
+    );
+
+    expect(screen.getByTestId('passkey-spark-send-swapping')).toHaveTextContent(SPARK_SWAPPING);
+    expect(screen.queryByTestId('passkey-spark-send-sending')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
 });
 
 // Owner decision E6: the passkey prompt of a payment opens inside the click. The hook's confirmSend() has opened it
@@ -659,6 +765,71 @@ describe('PasskeySparkSend: the final status', () => {
     } finally {
       mockSizeError = undefined;
     }
+  });
+
+  // wallet-api's codes of a send that ended on its leaf swap or was handed nothing the device signs, and of a send
+  // whose signature was refused on the way: each with its sentence, never the code.
+  it.each([
+    ['swap-cap', PASSKEY_ERROR_SWAP_CAP],
+    ['swap-not-minimal', PASSKEY_ERROR_SWAP_NOT_MINIMAL],
+    ['swap-changed', PASSKEY_ERROR_SWAP_CHANGED],
+    ['swap-incomplete', PASSKEY_ERROR_SWAP_INCOMPLETE],
+    ['swap-interrupted', PASSKEY_ERROR_SWAP_INTERRUPTED],
+    ['sign-context', PASSKEY_ERROR_SIGN_CHECK],
+    ['package-value', 'The prepared payment does not match your request. Nothing was signed.'],
+    ['signer-refused', PASSKEY_ERROR_SIGN_REFUSED],
+    ['never-signed', PASSKEY_ERROR_SIGN_REFUSED],
+    ['renew-context', PASSKEY_ERROR_SIGN_REFUSED],
+    ['renew-job', PASSKEY_ERROR_SIGN_REFUSED],
+  ])('says in its own sentence why a send ended with %s', async (code, sentence) => {
+    await show(spark(done('failed', { errorCode: code })), invoice);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('The payment failed. Nothing was sent.');
+    expect(alert).toHaveTextContent(sentence);
+    expect(alert).not.toHaveTextContent(code);
+    expect(screen.getByRole('button', { name: 'New payment' })).toBeInTheDocument();
+  });
+
+  it.each([null, undefined, 'publish-interrupted', 'toString'])(
+    'shows the final status alone for a send whose code is %s',
+    async (code) => {
+      await show(spark(done('refused', { errorCode: code })), invoice);
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('The payment was refused. Nothing was sent.');
+      expect(alert.querySelector('p')).toBeNull();
+    },
+  );
+
+  // Which codes mean "ended on its leaf swap" is the package's rule (sparkSendSwapError), not a list of this page.
+  it('takes from the package whether a send ended on its leaf swap, and gives it the send as wallet-api stored it', async () => {
+    const asked: unknown[] = [];
+    mockSwapError = (send) => {
+      asked.push(send);
+      return send.errorCode === 'a-swap-code-of-a-later-package' ? 'swap-interrupted' : undefined;
+    };
+    try {
+      const view = await show(spark(done('failed', { errorCode: 'a-swap-code-of-a-later-package' })), invoice);
+      expect(screen.getByRole('alert')).toHaveTextContent(PASSKEY_ERROR_SWAP_INTERRUPTED);
+      expect(asked[0]).toMatchObject({ id: 'send-1', errorCode: 'a-swap-code-of-a-later-package' });
+      view.unmount();
+
+      await show(spark(done('failed', { errorCode: 'swap-cap' })), invoice);
+      expect(screen.getByRole('alert')).not.toHaveTextContent('1,000,000');
+    } finally {
+      mockSwapError = undefined;
+    }
+  });
+
+  it('answers the sentence of a send that ended by its code, for every caller', () => {
+    expect(sparkSendEndText({ errorCode: 'leaf-limit' })).toBe(
+      'This amount is too large to send in one payment. Enter a smaller amount.',
+    );
+    expect(sparkSendEndText({ errorCode: 'swap-cap' })).toBe(PASSKEY_ERROR_SWAP_CAP);
+    expect(sparkSendEndText({ errorCode: 'renew-job' })).toBe(PASSKEY_ERROR_SIGN_REFUSED);
+    expect(sparkSendEndText({ errorCode: 'hasOwnProperty' })).toBeUndefined();
+    expect(sparkSendEndText({})).toBeUndefined();
   });
 
   it('shows a published send as paid, with what was sent, and offers no new payment of it', async () => {
@@ -783,6 +954,12 @@ describe('PasskeySparkSend: a failed payment', () => {
     ['passkey-challenge-expired', 'The passkey request has run out. Nothing was sent. Please start again.'],
     ['passkey-challenge-not-ready', 'The passkey request is not ready yet. Please try again in a moment.'],
     ['passkey-not-started', 'The passkey was not asked. Nothing was sent. Please try again.'],
+    // The device's refusals of this round: a swap above the cap before the user is asked, a request it cannot
+    // rebuild or read, and a package without the user's yes that stands.
+    ['spark-swap-too-large', PASSKEY_ERROR_SWAP_CAP],
+    ['spark-sighash-mismatch', PASSKEY_ERROR_SIGN_CHECK],
+    ['spark-tx-invalid', PASSKEY_ERROR_SIGN_CHECK],
+    ['spark-send-unconfirmed', PASSKEY_ERROR_SEND_UNCONFIRMED],
   ])('says in its own sentence why a payment ended with %s', async (code, sentence) => {
     await show(spark(failed({ code })), invoice);
 
@@ -832,6 +1009,23 @@ describe('PasskeySparkSend: a failed payment', () => {
       expect(actions.retrySend).not.toHaveBeenCalled();
     },
   );
+
+  // The package after a confirmed leaf swap is not the confirmed payment: not signed, and not offered again as it is.
+  it('says that the payment no longer matches the confirmation after its swap, and prepares a new offer on request', async () => {
+    await show(
+      spark(failed({ code: 'spark-swap-changed', request: { destination: INVOICE, clientRequestId: ID } })),
+      invoice,
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(PASSKEY_ERROR_SWAP_CHANGED);
+    expect(alert).not.toHaveTextContent('spark-swap-changed');
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: SPARK_NEW_OFFER }));
+    expect(actions.send).toHaveBeenCalledWith({ destination: INVOICE });
+    expect(actions.retrySend).not.toHaveBeenCalled();
+  });
 
   it('offers no new offer for a fee change of a send that was only followed', async () => {
     await show(spark(failed({ code: 'spark-fee-increased', request: undefined })), invoice);

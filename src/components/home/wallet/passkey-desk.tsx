@@ -1432,6 +1432,15 @@ export default function PasskeyDesk({
         </>
       );
     }
+    // Values in the display currency for the send flows (switch walletFiatValues), from wallet-api's value route.
+    const sendFiat = FeatureFlags.walletFiatValues
+      ? {
+          currency: currentSymbol,
+          load: walletApi.getBtcValue,
+          // The blockchain the page names to wallet-api for fees and prepare; wallet-api answers testValue.
+          blockchain: bitcoinBlockchain(network),
+        }
+      : undefined;
     return (
       <>
         {pageAlert()}
@@ -1464,6 +1473,7 @@ export default function PasskeyDesk({
                   <PasskeySparkSend
                     destination={target}
                     currency={currentSymbol}
+                    fiat={sendFiat}
                     onBack={back}
                     onDone={() => navigate(WALLET_PATHS.home)}
                   />
@@ -1475,16 +1485,7 @@ export default function PasskeyDesk({
           lightningResume={sparkOn(walletConfig) && sparkOpenSendsAsked()}
           lightningOpen={(show) => <PasskeySparkOpenHint onShow={show} />}
           dfxUnreachable={noteKind === 'dfx'}
-          fiat={
-            FeatureFlags.walletFiatValues
-              ? {
-                  currency: currentSymbol,
-                  load: walletApi.getBtcValue,
-                  // The blockchain the page names to wallet-api for fees and prepare; wallet-api answers testValue.
-                  blockchain: bitcoinBlockchain(network),
-                }
-              : undefined
-          }
+          fiat={sendFiat}
           onDone={() => {
             clearDeskSendProgress(getOpenPasskey());
             navigate(WALLET_PATHS.home);

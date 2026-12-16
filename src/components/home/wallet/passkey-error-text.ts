@@ -1,3 +1,5 @@
+import type { WalletSparkSendSwapErrorCode } from '@dfx.swiss/core';
+
 // What the passkey wallet shows for a failure (M-14 of the passkey wallet gap analysis). The screen never shows the
 // raw `message` of an error from wallet-api, @dfx.swiss/core or @dfx.swiss/wallet: it shows the text for the error's
 // `code`, an app text the wallet threw itself, or the fallback below. A code without a text of its own stays out of
@@ -83,6 +85,58 @@ export const PASSKEY_ERROR_CLAIM_TOO_LARGE = 'An incoming payment is too large t
 export const PASSKEY_ERROR_SEND_RATE_LIMITED =
   'Too many payments in a short time. Nothing was sent. Please try again in a minute.';
 export const PASSKEY_ERROR_SEND_GONE = 'This payment is no longer stored. Nothing is open.';
+// The leaf swap of a Lightning payment (owner decision of 2026-12-15: at most 1,000,000 sats per confirmation, with the
+// minimal-set rule). The cap text is the package's ready sentence (SPARK_SWAP_TOO_LARGE_MESSAGE of @dfx.swiss/wallet),
+// for the device's refusal (`spark-swap-too-large`) and wallet-api's (`swap-cap`) alike; a test pins it to the package.
+export const PASSKEY_ERROR_SWAP_CAP =
+  'This payment cannot be made right now: the wallet would have to exchange more than 1,000,000 sats with the ' +
+  'service provider in one step. Try a smaller amount.';
+export const PASSKEY_ERROR_SWAP_CHANGED =
+  'The payment no longer matches what you confirmed. Nothing was sent. Please start the payment again.';
+export const PASSKEY_ERROR_SWAP_NOT_MINIMAL =
+  'The exchange with the service provider was larger than this payment needs. Nothing was sent. Please try again.';
+export const PASSKEY_ERROR_SWAP_INCOMPLETE =
+  'After the exchange with the service provider your balance still did not fit this payment. Nothing was sent. ' +
+  'Please try again.';
+export const PASSKEY_ERROR_SWAP_INTERRUPTED =
+  'The exchange with the service provider was interrupted. The payment was not sent. Your balance may show less ' +
+  'until the next update.';
+// The device was handed nothing it can check, or what it was handed did not check out: it signed nothing.
+export const PASSKEY_ERROR_SIGN_CHECK =
+  'Your wallet could not check what it was asked to sign. Nothing was signed. Please try again.';
+export const PASSKEY_ERROR_SIGN_REFUSED =
+  'Your wallet refused a signature it does not give. Nothing was sent. Please try again.';
+export const PASSKEY_ERROR_SEND_UNCONFIRMED =
+  'This payment is not confirmed by you. Nothing was sent. Please try again.';
+export const PASSKEY_ERROR_RECEIVE_MISMATCH =
+  "This payment request is not your wallet's own. Do not use it. Please create a new one.";
+export const PASSKEY_ERROR_CLAIM_PENDING =
+  'An incoming payment could not be added to your balance yet. It is added with a later update.';
+
+// wallet-api's `errorCode` of a Lightning send that ended without a payment because its leaf swap did not go as the
+// user confirmed it, or because the device was handed nothing it signs. Which codes these are is the package's answer
+// (`sparkSendSwapError` of @dfx.swiss/core); this table only gives each its sentence, and its type makes a code the
+// package adds a type error until it has one.
+export const SPARK_SEND_SWAP_ERROR_TEXTS: Readonly<Record<WalletSparkSendSwapErrorCode, string>> = {
+  'sign-context': PASSKEY_ERROR_SIGN_CHECK,
+  'package-value': PASSKEY_ERROR_PAYMENT_MISMATCH,
+  'swap-cap': PASSKEY_ERROR_SWAP_CAP,
+  'swap-not-minimal': PASSKEY_ERROR_SWAP_NOT_MINIMAL,
+  'swap-changed': PASSKEY_ERROR_SWAP_CHANGED,
+  'swap-incomplete': PASSKEY_ERROR_SWAP_INCOMPLETE,
+  'swap-interrupted': PASSKEY_ERROR_SWAP_INTERRUPTED,
+};
+
+// wallet-api's `errorCode` of a Lightning send whose signature was refused on the way (docs/sync-service.md of
+// wallet-api, "Sign policy"): `signer-refused` is what a send carries; `never-signed`, `renew-context` and `renew-job`
+// are the refusals of wallet-api's proxy signer that lead to it, named here as well so that none of them would ever
+// show without a sentence.
+export const SPARK_SEND_REFUSAL_TEXTS: Readonly<Record<string, string>> = {
+  'signer-refused': PASSKEY_ERROR_SIGN_REFUSED,
+  'never-signed': PASSKEY_ERROR_SIGN_REFUSED,
+  'renew-context': PASSKEY_ERROR_SIGN_REFUSED,
+  'renew-job': PASSKEY_ERROR_SIGN_REFUSED,
+};
 // "Passkey before every payment": the passkey request of a payment or of the setting.
 export const PASSKEY_ERROR_PASSKEY_EXPIRED = 'The passkey request has run out. Nothing was sent. Please start again.';
 export const PASSKEY_ERROR_PASSKEY_NOT_READY = 'The passkey request is not ready yet. Please try again in a moment.';
@@ -188,7 +242,9 @@ export const WALLET_API_ERROR_TEXTS: Readonly<Record<string, string | null>> = {
   SignatureInvalid: PASSKEY_ERROR_NOT_SENT,
   SparkAddressMissing: null,
   SparkAmountRequired: PASSKEY_ERROR_AMOUNT,
-  SparkAnswerTooLarge: null,
+  // wallet-api refused the device's answer or signature as too large (413): the device does not send it again, and the
+  // payment ends as too large to sign (`answer-too-large`).
+  SparkAnswerTooLarge: PASSKEY_ERROR_SEND_TOO_LARGE,
   SparkDestinationUnsupported: PASSKEY_ERROR_DESTINATION,
   SparkIdentityInUse: null,
   SparkIdentityMismatch: null,
@@ -497,6 +553,18 @@ export const WALLET_PACKAGE_ERROR_TEXTS: Readonly<Record<string, string | null>>
   'claim-answer-too-large': PASSKEY_ERROR_CLAIM_TOO_LARGE,
   'spark-send-rate-limited': PASSKEY_ERROR_SEND_RATE_LIMITED,
   'spark-send-gone': PASSKEY_ERROR_SEND_GONE,
+  // The leaf swap of a Lightning payment: the device refuses a swap above the cap before the user is asked, and a
+  // package after the swap that is not the confirmed payment.
+  'spark-swap-too-large': PASSKEY_ERROR_SWAP_CAP,
+  'spark-swap-changed': PASSKEY_ERROR_SWAP_CHANGED,
+  // The device rebuilds what it signs from the sign context: a request it cannot rebuild, or a transaction it cannot
+  // read, is not signed (`mismatch` names the reason, for the diagnostic only).
+  'spark-sighash-mismatch': PASSKEY_ERROR_SIGN_CHECK,
+  'spark-tx-invalid': PASSKEY_ERROR_SIGN_CHECK,
+  // A package the device would sign without the user's yes that stands.
+  'spark-send-unconfirmed': PASSKEY_ERROR_SEND_UNCONFIRMED,
+  // A Lightning receive whose payment request is not the wallet's own.
+  'spark-receive-mismatch': PASSKEY_ERROR_RECEIVE_MISMATCH,
   // "Passkey before every payment" (owner decision E6): the passkey request of the click.
   'passkey-challenge-expired': PASSKEY_ERROR_PASSKEY_EXPIRED,
   'passkey-challenge-used': PASSKEY_ERROR_PASSKEY_EXPIRED,

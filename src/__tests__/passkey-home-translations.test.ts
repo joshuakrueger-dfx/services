@@ -2,6 +2,25 @@ import de from '../translations/languages/de.json';
 import fr from '../translations/languages/fr.json';
 import italian from '../translations/languages/it.json';
 import { DFX_REASON_TEXTS, DFX_STATE_TEXTS } from '../components/home/wallet/passkey-business';
+import {
+  PASSKEY_ERROR_CLAIM_PENDING,
+  PASSKEY_ERROR_RECEIVE_MISMATCH,
+  PASSKEY_ERROR_SEND_UNCONFIRMED,
+  PASSKEY_ERROR_SIGN_CHECK,
+  PASSKEY_ERROR_SIGN_REFUSED,
+  PASSKEY_ERROR_SWAP_CAP,
+  PASSKEY_ERROR_SWAP_CHANGED,
+  PASSKEY_ERROR_SWAP_INCOMPLETE,
+  PASSKEY_ERROR_SWAP_INTERRUPTED,
+  PASSKEY_ERROR_SWAP_NOT_MINIMAL,
+} from '../components/home/wallet/passkey-error-text';
+import {
+  SPARK_FEE_BINDING,
+  SPARK_SWAP_EXPLAINED,
+  SPARK_SWAP_LABEL,
+  SPARK_SWAP_LIMIT,
+  SPARK_SWAPPING,
+} from '../components/home/wallet/passkey-spark-send';
 
 it('keeps the home translation keys aligned across German, French and Italian', () => {
   const keys = (translation: { 'screens/home': Record<string, string> }) =>
@@ -437,6 +456,42 @@ it('translates the texts of the destination check and of Lightning payments in G
       expect(home[key]).not.toBe(key);
     }
     expect(home['Amount ({{currency}})']).toContain('{{currency}}');
+  }
+});
+
+// The texts of the leaf swap on the confirm step of a Lightning payment, of the binding fee, and the sentences of the
+// codes of wallet-api and the wallet package that came with the swap and the sign context.
+const sparkSwapKeys = [
+  SPARK_FEE_BINDING,
+  SPARK_SWAP_LABEL,
+  SPARK_SWAP_EXPLAINED,
+  SPARK_SWAP_LIMIT,
+  SPARK_SWAPPING,
+  PASSKEY_ERROR_SWAP_CAP,
+  PASSKEY_ERROR_SWAP_CHANGED,
+  PASSKEY_ERROR_SWAP_NOT_MINIMAL,
+  PASSKEY_ERROR_SWAP_INCOMPLETE,
+  PASSKEY_ERROR_SWAP_INTERRUPTED,
+  PASSKEY_ERROR_SIGN_CHECK,
+  PASSKEY_ERROR_SIGN_REFUSED,
+  PASSKEY_ERROR_SEND_UNCONFIRMED,
+  PASSKEY_ERROR_RECEIVE_MISMATCH,
+  PASSKEY_ERROR_CLAIM_PENDING,
+];
+
+it('translates the texts of the leaf swap and of its codes in German, French and Italian', () => {
+  expect(new Set(sparkSwapKeys).size).toBe(15);
+  for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
+    const home = messages as Record<string, string>;
+    for (const key of sparkSwapKeys) {
+      expect([key, typeof home[key]]).toEqual([key, 'string']);
+      expect(home[key].trim()).not.toBe('');
+      expect(home[key]).toBe(home[key].trim());
+      expect(home[key]).not.toBe(key);
+    }
+    expect(home[SPARK_SWAP_EXPLAINED]).toContain('{{sats}}');
+    // The cap is the same number in every language.
+    for (const key of [SPARK_SWAP_LIMIT, PASSKEY_ERROR_SWAP_CAP]) expect(home[key]).toMatch(/1[’ ]000[’ ]000/);
   }
 });
 

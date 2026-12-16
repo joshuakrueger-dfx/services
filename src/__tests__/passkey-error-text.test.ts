@@ -33,10 +33,14 @@ import {
   passkeyErrorMessage,
   passkeyErrorText,
   passkeyLoginErrorText,
+  PASSKEY_ERROR_SWAP_CAP,
   resetUnshownErrorCode,
+  SPARK_SEND_REFUSAL_TEXTS,
+  SPARK_SEND_SWAP_ERROR_TEXTS,
   WALLET_API_ERROR_TEXTS,
   WALLET_PACKAGE_ERROR_TEXTS,
 } from '../components/home/wallet/passkey-error-text';
+import { WALLET_SPARK_SEND_SWAP_ERROR_CODES } from '@dfx.swiss/core';
 import {
   PASSKEY_IN_APP_HEADING,
   PASSKEY_PLATFORM_BLOCK,
@@ -144,9 +148,20 @@ describe('wallet package codes', () => {
     // WalletError and every subclass with a code argument (for example ImportMnemonicError, which passes its code on),
     // and the factories that build one (signerError of the Spark device signer); the built-in errors and the
     // subclasses that take a reason under a fixed code (SparkSendMismatchError, EncryptedSecretUnreadableError with
-    // `encrypted-secret-unreadable`) are left out.
+    // `encrypted-secret-unreadable`, SparkSighashError with `spark-sighash-mismatch`, SparkReceiveMismatchError with
+    // `spark-receive-mismatch`; their fixed code is found through `super`) are left out.
     const pattern = /(?:new (\w*)Error|super|signerError)\(\s*'([a-z0-9-]+)'/g;
-    const notCodes = ['', 'Type', 'Range', 'Syntax', 'Reference', 'SparkSendMismatch', 'EncryptedSecretUnreadable'];
+    const notCodes = [
+      '',
+      'Type',
+      'Range',
+      'Syntax',
+      'Reference',
+      'SparkSendMismatch',
+      'EncryptedSecretUnreadable',
+      'SparkSighash',
+      'SparkReceiveMismatch',
+    ];
     const codes = new Set<string>();
     for (const file of files) {
       for (const match of readFileSync(file, 'utf8').matchAll(pattern)) {
@@ -162,6 +177,46 @@ describe('wallet package codes', () => {
     expect(codes.size).toBeGreaterThan(40);
     const missing = [...codes].filter((code) => !(code in WALLET_PACKAGE_ERROR_TEXTS));
     expect(missing).toEqual([]);
+  });
+
+  // The cap of a leaf swap: the app shows the package's ready sentence for it (SPARK_SWAP_TOO_LARGE_MESSAGE), with the
+  // package's cap (SPARK_SWAP_MAX_SATS). Read from the installed build, which this Jest setup does not load.
+  it('shows the sentence and the cap of a leaf swap exactly as the installed @dfx.swiss/wallet names them', () => {
+    const root = join(__dirname, '../../node_modules/@dfx.swiss/wallet/dist');
+    const source = readFileSync(join(root, 'spark/device/spark-sighash-rule.js'), 'utf8');
+    const literal = /SPARK_SWAP_TOO_LARGE_MESSAGE\s*=\s*((?:'[^']*'\s*\+?\s*)+);/.exec(source)?.[1] ?? '';
+    const message = [...literal.matchAll(/'([^']*)'/g)].map((match) => match[1]).join('');
+    expect(message).not.toBe('');
+    expect(PASSKEY_ERROR_SWAP_CAP).toBe(message);
+    const cap = /SPARK_SWAP_MAX_SATS\s*=\s*BigInt\(([\d_]+)\)/.exec(source)?.[1] ?? '';
+    expect(Number(cap.replace(/_/g, '')).toLocaleString('en-US')).toBe('1,000,000');
+    expect(PASSKEY_ERROR_SWAP_CAP).toContain('1,000,000 sats');
+    expect(WALLET_PACKAGE_ERROR_TEXTS['spark-swap-too-large']).toBe(PASSKEY_ERROR_SWAP_CAP);
+    expect(SPARK_SEND_SWAP_ERROR_TEXTS['swap-cap']).toBe(PASSKEY_ERROR_SWAP_CAP);
+  });
+
+  // The codes of this round whose sentence no screen test reads: each in its own words, never the fallback.
+  it.each([
+    [new WalletError('spark-receive-mismatch', 'payment-request'), "This payment request is not your wallet's own."],
+    [new WalletError('spark-swap-changed', 'changed'), 'The payment no longer matches what you confirmed.'],
+    [apiError('SparkAnswerTooLarge', 413), 'This amount is too large to send in one payment.'],
+  ])('shows its own sentence for %s', (error, sentence) => {
+    expect(passkeyErrorMessage(error)).toContain(sentence);
+    expect(lastUnshownErrorCode()).toBeUndefined();
+  });
+
+  it('has a sentence for every swap code of the installed @dfx.swiss/core, and for every refusal a send carries', () => {
+    expect(Object.keys(SPARK_SEND_SWAP_ERROR_TEXTS).sort()).toEqual([...WALLET_SPARK_SEND_SWAP_ERROR_CODES].sort());
+    for (const text of [...Object.values(SPARK_SEND_SWAP_ERROR_TEXTS), ...Object.values(SPARK_SEND_REFUSAL_TEXTS)]) {
+      expect(text).toMatch(/^[A-Z].*\.$/);
+      expect(text).not.toMatch(/[a-z]+-[a-z]+/);
+    }
+    expect(Object.keys(SPARK_SEND_REFUSAL_TEXTS).sort()).toEqual([
+      'never-signed',
+      'renew-context',
+      'renew-job',
+      'signer-refused',
+    ]);
   });
 
   it("has a text for every code of the installed @dfx.swiss/core's WalletApiErrorCode", () => {

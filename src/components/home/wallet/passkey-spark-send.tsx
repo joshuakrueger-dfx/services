@@ -1,10 +1,17 @@
-import { sparkSendSizeError, type WalletDestination } from '@dfx.swiss/core';
+import { sparkSendSizeError, sparkSendSwapError, type WalletDestination } from '@dfx.swiss/core';
 import { useWalletApi } from '@dfx.swiss/react';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { parseSats, shortMiddle } from './passkey-bitcoin';
-import { PASSKEY_ERROR_FEE_CHANGED, PASSKEY_ERROR_SEND_TOO_LARGE, passkeyErrorMessage } from './passkey-error-text';
+import {
+  PASSKEY_ERROR_FEE_CHANGED,
+  PASSKEY_ERROR_SEND_TOO_LARGE,
+  passkeyErrorMessage,
+  SPARK_SEND_REFUSAL_TEXTS,
+  SPARK_SEND_SWAP_ERROR_TEXTS,
+} from './passkey-error-text';
+import { formatFiatValue, useFiatValue, type SendFiat } from './passkey-fiat-value';
 import {
   PASSKEY_NOT_CONFIRMED,
   PASSKEY_NOT_CONFIRMED_TITLE,
@@ -19,6 +26,7 @@ import { PasskeySparkOpenSends, sparkSendCanBeTakenUp } from './passkey-spark-op
 import { FIELD, LABEL, PILL_OFF, PILL_ON, PRIMARY, QUIET } from './passkey-spark-receive';
 import { PASSKEY_DECLINED } from './passkey-submit';
 import { AMOUNT_FROM_CODE, DangerNotice, DESTINATION_UNSUPPORTED } from './passkey-transfer';
+import { TEST_VALUE_HINT } from './passkey-wallet-card';
 
 // Paying over Lightning and Spark. wallet-api said what the scanned, pasted or typed text is (POST
 // /v1/wallet/destination); this screen collects the amount where the answer names none, lets the Spark wallet of
@@ -39,6 +47,24 @@ const KIND_LABELS: Record<string, string> = { bolt11: 'Lightning invoice', spark
 
 // After a payment whose fee changed: prepares the payment again, which shows the fee that holds now.
 export const SPARK_NEW_OFFER = 'Show the new offer';
+
+// The confirmed fee is binding (owner decision Q5): the package signs only the amount and fee shown here.
+export const SPARK_FEE_BINDING =
+  'This fee is binding: if the payment would cost more after you confirm, nothing is sent.';
+
+// A payment that needs a leaf swap first (`swapSats` of the prepared send): the value of the wallet's leaves that go to
+// the service provider, which sends leaves of the same total back. Nothing enforces that return, so the user must see
+// the value before the yes (the package's contract), and the limit of one confirmation (SPARK_SWAP_MAX_SATS of
+// @dfx.swiss/wallet, 1,000,000 sats; owner decision of 2026-12-15).
+export const SPARK_SWAP_LABEL = 'Exchanged first';
+export const SPARK_SWAP_EXPLAINED =
+  'Before this payment, {{sats}} sats of your Lightning balance are exchanged with the service provider, which sends ' +
+  'the same value back in the amounts this payment needs. With your confirmation you trust the service provider ' +
+  'with this value.';
+export const SPARK_SWAP_LIMIT =
+  'At most 1,000,000 sats can be exchanged for one payment. A payment that needs more cannot be made; try a smaller ' +
+  'amount.';
+export const SPARK_SWAPPING = 'Exchanging sats with the service provider…';
 
 // The final status of a send that was not paid (`outcome` of the package's result).
 const NOT_PAID: Record<string, string> = {
@@ -88,12 +114,55 @@ export function preparedShown(prepared: { amountSat?: unknown; feeSat?: unknown;
   );
 }
 
+// The sentence for a send that ended without a payment, by wallet-api's `errorCode`: too large to sign or a leaf swap
+// that did not go as confirmed (both the package's answer, `sparkSendSizeError` and `sparkSendSwapError`), or a
+// signature refused on the way; undefined for every other code, which shows the final status alone.
+export function sparkSendEndText(send: { errorCode?: string | null }): string | undefined {
+  if (sparkSendSizeError(send) !== undefined) return PASSKEY_ERROR_SEND_TOO_LARGE;
+  const swap = sparkSendSwapError(send);
+  if (swap !== undefined) return SPARK_SEND_SWAP_ERROR_TEXTS[swap];
+  const code = send.errorCode;
+  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(SPARK_SEND_REFUSAL_TEXTS, code)
+    ? SPARK_SEND_REFUSAL_TEXTS[code]
+    : undefined;
+}
+
 interface SparkSendProps {
   // What wallet-api answered for the text; undefined when the page shows the unfinished payments wallet-api lists.
   destination?: WalletDestination;
   currency: WalletCurrency;
+  // Values in the display currency (switch walletFiatValues), from wallet-api's value route; absent, none are shown.
+  fiat?: SendFiat;
   onBack: () => void;
   onDone: () => void;
+}
+
+// The leaf swap of a prepared payment: its value in sats and, while wallet-api names one, in the display currency (the
+// value route computes it; this page converts nothing), what the swap means and the limit of one confirmation.
+function SparkSwap({ sats, fiat }: { sats: number; fiat?: SendFiat }): JSX.Element {
+  const { translate, locale } = useSettingsContext();
+  const t = (key: string, values?: Record<string, string | number>) => translate('screens/home', key, values);
+  const value = useFiatValue(fiat, String(sats));
+  return (
+    <div className="grid gap-2" data-testid="passkey-spark-send-swap">
+      <Rows rows={[[t(SPARK_SWAP_LABEL), `${sats} ${t('sats')}`]]} />
+      {value && fiat ? (
+        <p className="text-right text-sm leading-[1.43] text-dfxGray-800" data-testid="passkey-spark-send-swap-fiat">
+          {formatFiatValue(value.value, fiat.currency, locale)}
+          {value.testValue ? (
+            // A test value of wallet-api carries the hint of the wallet card, as on the Bitcoin send.
+            <span className="block" data-testid="passkey-spark-send-swap-fiat-test">
+              {t(TEST_VALUE_HINT)}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      <p className="text-sm leading-[1.43] text-dfxBlue-800">{t(SPARK_SWAP_EXPLAINED, { sats })}</p>
+      <p className="text-sm leading-[1.43] text-dfxGray-800" data-testid="passkey-spark-send-swap-limit">
+        {t(SPARK_SWAP_LIMIT)}
+      </p>
+    </div>
+  );
 }
 
 export default function PasskeySparkSend(props: SparkSendProps): JSX.Element {
@@ -136,6 +205,7 @@ function Rows({ rows }: { rows: [string, string][] }): JSX.Element {
 function SparkSendFlow({
   destination,
   currency,
+  fiat,
   onBack,
   onDone,
   wallet,
@@ -336,6 +406,12 @@ function SparkSendFlow({
           <DangerNotice title={t(SPARK_SEND_INCOMPLETE)} />
         )}
         <Rows rows={rows} />
+        {typeof prepared.swapSats === 'number' ? <SparkSwap sats={prepared.swapSats} fiat={fiat} /> : null}
+        {shown ? (
+          <p className="text-sm leading-[1.43] text-dfxGray-800" data-testid="passkey-spark-send-fee-binding">
+            {t(SPARK_FEE_BINDING)}
+          </p>
+        ) : null}
         {passkeyRestart || sending.passkeyRequired ? (
           <p
             role="status"
@@ -371,6 +447,8 @@ function SparkSendFlow({
     const { result } = sending;
     const paid = result.outcome === 'published';
     const notPaid = NOT_PAID[result.outcome];
+    // Why the send ended without a payment, in a sentence, by wallet-api's code of the send.
+    const endText = sparkSendEndText(result.send);
     if (paid || notPaid !== undefined) {
       // The amounts as wallet-api stored them with the send; a send that was never prepared names none.
       const sent: [string, string][] = [];
@@ -383,11 +461,7 @@ function SparkSendFlow({
               <span role="status">{t('Payment sent')}</span>
             </h2>
           ) : (
-            <DangerNotice
-              title={t(notPaid)}
-              // Whether the send was too large to sign is the package's answer for wallet-api's code of the send.
-              hint={sparkSendSizeError(result.send) !== undefined ? t(PASSKEY_ERROR_SEND_TOO_LARGE) : undefined}
-            />
+            <DangerNotice title={t(notPaid)} hint={endText === undefined ? undefined : t(endText)} />
           )}
           {sent.length > 0 ? <Rows rows={sent} /> : null}
           {result.mayPayAgain ? (
@@ -442,6 +516,8 @@ function SparkSendFlow({
     if (restartPending && passkeyRestart && !restartEnded) return status(PASSKEY_RESTART, 'passkey-spark-send-restart');
     // The confirmed fee is binding: a package that costs more was not signed. A new payment shows the fee that holds.
     const feeChanged = sending.code === 'spark-fee-increased' || sending.code === 'confirmed-payment-changed';
+    // The same for the package after a leaf swap: not the confirmed payment, so not signed; a new payment shows it.
+    const swapChanged = sending.code === 'spark-swap-changed';
     const again = sending.request;
     return (
       <div className="grid gap-3" data-testid="passkey-spark-send-failed" data-code={sending.code}>
@@ -455,7 +531,7 @@ function SparkSendFlow({
                 : (sending.userMessage ?? passkeyErrorMessage({ code: sending.code })),
           )}
         />
-        {feeChanged && again ? (
+        {(feeChanged || swapChanged) && again ? (
           <button
             type="button"
             className={PRIMARY}
@@ -485,7 +561,8 @@ function SparkSendFlow({
     return status('Preparing the payment…', 'passkey-spark-send-preparing');
   }
   // "Passkey before every payment": the package asks the passkey between the confirmation and the signature.
-  return sending.stage === 'verifying'
-    ? status(PASSKEY_PROMPT, 'passkey-spark-send-verifying')
-    : status('Sending…', 'passkey-spark-send-sending');
+  if (sending.stage === 'verifying') return status(PASSKEY_PROMPT, 'passkey-spark-send-verifying');
+  // The confirmed leaf swap runs; the package that follows is signed without a second question.
+  if (sending.stage === 'swapping') return status(SPARK_SWAPPING, 'passkey-spark-send-swapping');
+  return status('Sending…', 'passkey-spark-send-sending');
 }

@@ -1,3 +1,4 @@
+import { sparkStateSignError } from '@dfx.swiss/core';
 import type { SparkWalletSession, SparkWalletStopReason, WalletDestination } from '@dfx.swiss/core';
 import { useSparkWallet } from '@dfx.swiss/react';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
@@ -15,7 +16,7 @@ import {
 import { FeatureFlags } from '../../../config/feature-flags';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { bitcoinBlockchain } from './passkey-bitcoin';
-import { PASSKEY_ERROR_CLAIM_TOO_LARGE } from './passkey-error-text';
+import { PASSKEY_ERROR_CLAIM_PENDING, PASSKEY_ERROR_CLAIM_TOO_LARGE } from './passkey-error-text';
 import { currencySymbol, fiatKey, type WalletCurrency } from './passkey-price';
 import type { OpenPasskey } from './passkey-session';
 import { createWalletClient, paymentConfirmationOf, type SparkSessionConfig } from './wallet-client';
@@ -272,6 +273,15 @@ export function sparkClaimBlocked(code: unknown): boolean {
   return code === 'claim-leaf-limit' || code === 'claim-answer-too-large';
 }
 
+// The sentence for wallet-api's code of a wallet whose incoming transfer waits: too large to claim, or not claimed yet
+// because the sync service had no leaf data to hand the device (`claim-sign-context`, the package's answer
+// `sparkStateSignError`; the next sync that claims clears it). Undefined for every other code.
+export function sparkClaimText(code: unknown): string | undefined {
+  if (sparkClaimBlocked(code)) return PASSKEY_ERROR_CLAIM_TOO_LARGE;
+  const errorCode = typeof code === 'string' ? code : null;
+  return sparkStateSignError({ wallet: { errorCode } }) === undefined ? undefined : PASSKEY_ERROR_CLAIM_PENDING;
+}
+
 // The Lightning balance as wallet-api holds it, with how fresh it is there (`syncedAt`), or what the session says
 // instead. Its value in the wallet's display currency is the one wallet-api computed (`balance.fiat` of the package,
 // passed through): the row shows it while wallet-api names one for that currency and nothing otherwise; the app
@@ -285,8 +295,8 @@ export function PasskeySparkBalance({ currency }: { currency: WalletCurrency }):
   // The last balance the screen read stays beside a session that paused or stopped.
   const balance = spark.status === 'open' ? spark.wallet.balance : NO_BALANCE;
   const fiat = sparkFiat(balance.fiat, currency);
-  // wallet-api's word that an incoming payment waits because it is too large to claim (`wallet.errorCode`).
-  const claimBlocked = spark.status === 'open' && sparkClaimBlocked(spark.wallet.balance.walletErrorCode);
+  // wallet-api's word that an incoming payment waits, and why (`wallet.errorCode`).
+  const claimText = spark.status === 'open' ? sparkClaimText(spark.wallet.balance.walletErrorCode) : undefined;
   let detail: string;
   if (status !== undefined) detail = t(status);
   else if (balance.errorCode !== undefined) detail = t(SPARK_BALANCE_FAILED);
@@ -320,9 +330,9 @@ export function PasskeySparkBalance({ currency }: { currency: WalletCurrency }):
           </div>
         ) : null}
       </div>
-      {claimBlocked ? (
+      {claimText !== undefined ? (
         <p role="alert" className="mt-2 text-sm leading-[1.43] text-dfxRedBlue-400" data-testid="passkey-spark-claim">
-          {t(PASSKEY_ERROR_CLAIM_TOO_LARGE)}
+          {t(claimText)}
         </p>
       ) : null}
     </section>
