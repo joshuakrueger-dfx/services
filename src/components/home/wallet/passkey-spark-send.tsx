@@ -518,6 +518,9 @@ function SparkSendFlow({
     const feeChanged = sending.code === 'spark-fee-increased' || sending.code === 'confirmed-payment-changed';
     // The same for the package after a leaf swap: not the confirmed payment, so not signed; a new payment shows it.
     const swapChanged = sending.code === 'spark-swap-changed';
+    // A payment that needs a swap above the cap fails the same way when it is tried again as it is: the way out is a
+    // smaller amount (Back), so the page offers no Try again for it.
+    const swapCapped = sending.code === 'spark-swap-too-large';
     const again = sending.request;
     return (
       <div className="grid gap-3" data-testid="passkey-spark-send-failed" data-code={sending.code}>
@@ -547,7 +550,7 @@ function SparkSendFlow({
           <button type="button" className={PRIMARY} onClick={() => void wallet.followSend(openSendId)}>
             {t('Show the payment that is on its way')}
           </button>
-        ) : sending.retryable !== false && sending.request ? (
+        ) : !swapCapped && sending.retryable !== false && sending.request ? (
           <button type="button" className={PRIMARY} onClick={() => void wallet.retrySend()}>
             {t('Try again')}
           </button>

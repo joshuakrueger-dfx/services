@@ -2112,7 +2112,37 @@
       "id": "lightning-confirm",
       "source": "src/components/home/wallet/passkey-spark-send.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-confirm",
-      "description": "The prepared Lightning payment: amount, fee, total, expiries, Confirm and send, Refresh the offer"
+      "description": "The prepared Lightning payment: amount, fee, total, expiries, the binding fee, Confirm and send, Refresh the offer"
+    },
+    {
+      "id": "lightning-confirm-swap",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-confirm-swap",
+      "description": "A prepared Lightning payment that needs a leaf swap first: the value exchanged with the service provider, what it means and the limit of 1,000,000 sats per payment"
+    },
+    {
+      "id": "lightning-swapping",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-swapping",
+      "description": "After the confirmation the leaf swap runs: Exchanging sats with the service provider…"
+    },
+    {
+      "id": "lightning-swap-cap",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-swap-cap",
+      "description": "A payment that would need a swap above 1,000,000 sats is refused before anything is asked, with the sentence of the cap and Back, no Try again"
+    },
+    {
+      "id": "lightning-swap-changed",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-swap-changed",
+      "description": "The package after the swap is not the confirmed payment: nothing was sent, Show the new offer"
+    },
+    {
+      "id": "lightning-swap-interrupted",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-swap-interrupted",
+      "description": "A send that ended because its swap was interrupted: the final status with the reason in a sentence"
     },
     {
       "id": "lightning-confirm-fiat",

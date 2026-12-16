@@ -513,11 +513,40 @@ zurück. Ist ein Angebot abgelaufen, erneuert das Paket es selbst und fragt nur 
 oder Gebühr geändert haben; dann steht **The amount or the fee has changed. Please check the payment again.**
 Während das Gerät signiert und die Zahlung verfolgt wird, steht **Sending…**
 
+Unter der vorbereiteten Zahlung steht **This fee is binding: if the payment would cost more after you confirm,
+nothing is sent.** Die gezeigte Gebühr ist verbindlich (Entscheid Q5 vom 14.12.2026): Das Paket signiert nur genau
+Betrag und Gebühr, die du bestätigt hast.
+
+Eine Lightning-Wallet hält ihre Sats in Leaves fester Werte. Passen sie nicht zu Betrag und Gebühr, tauscht die
+Wallet zuerst Leaves mit dem Dienstleister, der denselben Wert in den Beträgen zurückschickt, die die Zahlung braucht.
+Die vorbereitete Zahlung zeigt diesen Tausch vor der Bestätigung: **Exchanged first** mit dem Wert in Sats (und, solange
+der Schalter `walletFiatValues` an ist und wallet-api einen Wert nennt, in der Anzeigewährung, berechnet von wallet-api),
+darunter **Before this payment, … sats of your Lightning balance are exchanged with the service provider, …** und die
+Grenze **At most 1,000,000 sats can be exchanged for one payment. A payment that needs more cannot be made; try a
+smaller amount.** Mit deiner Bestätigung vertraust du dem Dienstleister diesen Wert an; Gesamtbetrag und Gebühr
+bleiben die der Zahlung. Nach **Confirm and send** läuft der Tausch, und es steht **Exchanging sats with the service
+provider…**; das Paket nach dem Tausch signiert das Gerät ohne zweite Frage, wenn Betrag und Gebühr die bestätigten
+sind. Bräuchte die Zahlung einen Tausch über 1’000’000 Sats (Entscheid vom 15.12.2026), lehnt das Gerät sie ab, bevor
+du gefragt wirst, und es steht **This payment cannot be made right now: the wallet would have to exchange more than
+1,000,000 sats with the service provider in one step. Try a smaller amount.** Dieselbe Zahlung bräuchte denselben
+Tausch wieder, darum fehlt **Try again**; **Back** führt zum Betrag zurück. Ist das Paket nach dem Tausch nicht die
+bestätigte Zahlung, wird nichts signiert: **The payment no longer matches what you confirmed. Nothing was sent. Please
+start the payment again.** mit **Show the new offer**.
+
 Am Ende steht der Status von wallet-api: **Payment sent** für eine bezahlte Zahlung; **The payment failed. Nothing
 was sent.**, **The payment was refused. Nothing was sent.** oder **The payment expired. Nothing was sent.** mit **New
 payment**; oder **The result of this payment is not known yet. Do not pay it again.** mit **Check again**, solange
 wallet-api den Ausgang nicht kennt oder die Zahlung noch unterwegs ist. In diesem Fall bietet die Seite keine neue
-Zahlung an. Scheitert die Anfrage selbst, steht **The payment could not be completed** mit dem Satz von wallet-api;
+Zahlung an. Endet eine Zahlung ohne Zahlung mit einem Code von wallet-api, steht unter dem Status sein Satz, nie der
+Code: für den Tausch über der Grenze (`swap-cap`) der Satz der Grenze oben; **The exchange with the service provider
+was larger than this payment needs. …** (`swap-not-minimal`); **The payment no longer matches what you confirmed. …**
+(`swap-changed`); **After the exchange with the service provider your balance still did not fit this payment. …**
+(`swap-incomplete`); **The exchange with the service provider was interrupted. The payment was not sent. Your balance
+may show less until the next update.** (`swap-interrupted`); **Your wallet could not check what it was asked to sign.
+…** (`sign-context`); **The prepared payment does not match your request. Nothing was signed.** (`package-value`);
+**Your wallet refused a signature it does not give. …** (`signer-refused`, aus den Ablehnungen `never-signed`,
+`renew-context` und `renew-job` des Signers von wallet-api); **This amount is too large to send in one payment. …**
+(`leaf-limit`, `answer-too-large`). Scheitert die Anfrage selbst, steht **The payment could not be completed** mit dem Satz von wallet-api;
 **Try again** wiederholt dieselbe Zahlung mit derselben Anfragekennung und fehlt, wenn wallet-api die Ablehnung
 endgültig nennt. Ist zu einer Rechnung schon eine Zahlung unterwegs, führt **Show the payment that is on its way**
 zu ihr, statt noch einmal zu bezahlen.
@@ -865,7 +894,13 @@ Hat sich die Gebühr einer Lightning-Zahlung nach deiner Bestätigung erhöht, w
 changed. Nothing was sent. Check the new offer.** mit **Show the new offer**. Ist ein Betrag für eine einzelne
 Lightning-Zahlung zu gross, steht **This amount is too large to send in one payment. Enter a smaller amount.**; kann
 eine eingehende Zahlung noch nicht gutgeschrieben werden, steht bei der Lightning-Zeile **An incoming payment is too
-large to be added to your balance right now.**
+large to be added to your balance right now.**, oder, solange wallet-api dem Gerät die Daten der Leaves noch nicht
+übergeben konnte (`claim-sign-context`), **An incoming payment could not be added to your balance yet. It is added
+with a later update.** Lehnt das Gerät ab, was es signieren soll, weil es die Anfrage nicht selbst nachbauen oder
+lesen kann, steht **Your wallet could not check what it was asked to sign. Nothing was signed. Please try again.**;
+ohne deine gültige Bestätigung **This payment is not confirmed by you. Nothing was sent. Please try again.**; und
+für eine Lightning-Empfangsanfrage, die nicht die eigene der Wallet ist, **This payment request is not your wallet's
+own. Do not use it. Please create a new one.**
 
 - **Bitcoin:** Nach **Confirm and send** steht auf der Schaltfläche **Confirm with your passkey…**, solange die
   Abfrage offen ist, danach **Sending…** Gibt die Abfrage nichts her, ist nichts signiert, und das Paket gibt die

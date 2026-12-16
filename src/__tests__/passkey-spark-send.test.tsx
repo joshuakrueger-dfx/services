@@ -1010,6 +1010,19 @@ describe('PasskeySparkSend: a failed payment', () => {
     },
   );
 
+  // The same payment would need the same swap above the cap again: the way out is a smaller amount, not Try again.
+  it('offers no Try again for a payment whose swap would exceed the cap, only Back to a smaller amount', async () => {
+    await show(spark(failed({ code: 'spark-swap-too-large', sendId: 'send-1', retryable: true })), invoice);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(PASSKEY_ERROR_SWAP_CAP);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: SPARK_NEW_OFFER })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(actions.resetSend).toHaveBeenCalled();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(actions.retrySend).not.toHaveBeenCalled();
+  });
+
   // The package after a confirmed leaf swap is not the confirmed payment: not signed, and not offered again as it is.
   it('says that the payment no longer matches the confirmation after its swap, and prepares a new offer on request', async () => {
     await show(

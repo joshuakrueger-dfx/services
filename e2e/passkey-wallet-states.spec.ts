@@ -1937,16 +1937,22 @@ interface SparkFixture {
   // with `outcome` (or stays at the signature without one).
   // `passkey`: "passkey before every payment" is on, so after the confirmation the passkey is asked; the prompt
   // stays open ('hold') or gives nothing ('declined').
+  // 'swap-cap': the payment needs a leaf swap above the cap, which the device refuses before the user is asked.
   send?:
     | 'hold'
     | 'retryable'
     | 'final'
     | 'open'
+    | 'swap-cap'
     | {
-        // 'incomplete': the prepared send names no fee and no total.
-        prepared: 'sats' | 'fiat' | 'renewed' | 'incomplete';
+        // 'incomplete': the prepared send names no fee and no total. 'swap': it needs a leaf swap first.
+        prepared: 'sats' | 'fiat' | 'renewed' | 'incomplete' | 'swap';
         outcome?: string;
+        // wallet-api's code of a send that ended without a payment.
+        errorCode?: string;
         passkey?: 'hold' | 'declined';
+        // After the yes to a swap: it runs ('hold'), or the package after it is not the confirmed one ('changed').
+        swap?: 'hold' | 'changed';
       };
   // A followed send reads as not signed yet ('open'); absent, following it never ends.
   follow?: 'open';
@@ -2074,7 +2080,9 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
           : new Promise(() => undefined),
       send: async (
         request: { destination: string; amountSats?: number; amountFiat?: { amount: string; currency: string } },
-        confirm: (prepared: unknown) => Promise<unknown>,
+        // The package hands every confirmation its approval (`WalletPaymentApproval`): whether the click asks the
+        // passkey, and `approve()`, which the hook calls in the confirming click. No ceremony runs here.
+        confirm: (prepared: unknown, approval: { passkeyRequired: boolean; approve: () => void }) => Promise<unknown>,
         options: { onProgress: (progress: unknown) => void },
       ) => {
         const mode = spark.send;
@@ -2086,32 +2094,49 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
         }
         options.onProgress({ stage: 'preparing', clientRequestId, sendId });
         if (mode === undefined || mode === 'hold') return new Promise(() => undefined);
+        if (mode === 'swap-cap') {
+          throw Object.assign(new Error('swap too large'), {
+            code: 'spark-swap-too-large',
+            sendId,
+            swapSats: 2097152,
+            maxSwapSats: 1000000,
+          });
+        }
         const fiat = mode.prepared === 'fiat';
         const amountSat = fiat ? 14481 : (request.amountSats ?? 21000);
         const feeSat = mode.prepared === 'renewed' ? 15 : 12;
-        await confirm({
-          id: sendId,
-          clientRequestId,
-          destination: { kind: 'bolt11', invoice: request.destination },
-          amountSat,
-          ...(mode.prepared === 'incomplete' ? {} : { feeSat, totalSat: amountSat + feeSat }),
-          amountFiat: fiat ? { amount: '10.50', currency: 'chf' } : null,
-          rate: fiat ? { currency: 'chf', price: 72514.31, time: '2026-12-01T10:00:00.000Z' } : null,
-          invoiceExpiresAt: '2026-12-01T11:00:00.000Z',
-          expiresAt: '2026-12-01T10:05:00.000Z',
-          renewals: mode.prepared === 'renewed' ? 1 : 0,
-        });
+        await confirm(
+          {
+            id: sendId,
+            clientRequestId,
+            destination: { kind: 'bolt11', invoice: request.destination },
+            amountSat,
+            ...(mode.prepared === 'incomplete' ? {} : { feeSat, totalSat: amountSat + feeSat }),
+            swapSats: mode.prepared === 'swap' ? 32768 : null,
+            amountFiat: fiat ? { amount: '10.50', currency: 'chf' } : null,
+            rate: fiat ? { currency: 'chf', price: 72514.31, time: '2026-12-01T10:00:00.000Z' } : null,
+            invoiceExpiresAt: '2026-12-01T11:00:00.000Z',
+            expiresAt: '2026-12-01T10:05:00.000Z',
+            renewals: mode.prepared === 'renewed' ? 1 : 0,
+          },
+          { passkeyRequired: mode.passkey !== undefined, approve: () => undefined },
+        );
         if (mode.passkey) {
           options.onProgress({ stage: 'verifying', clientRequestId, sendId });
           if (mode.passkey === 'hold') return new Promise(() => undefined);
           throw Object.assign(new Error('The passkey did not confirm'), { code: 'passkey-declined' });
+        }
+        if (mode.swap) {
+          options.onProgress({ stage: 'swapping', clientRequestId, sendId });
+          if (mode.swap === 'hold') return new Promise(() => undefined);
+          throw Object.assign(new Error('changed'), { code: 'spark-swap-changed', sendId });
         }
         options.onProgress({ stage: 'signing', clientRequestId, sendId });
         const outcome = mode.outcome;
         if (outcome === undefined) return new Promise(() => undefined);
         const notPaid = outcome === 'failed' || outcome === 'refused' || outcome === 'expired';
         return {
-          send: { id: sendId, amountSat, feeSat },
+          send: { id: sendId, amountSat, feeSat, errorCode: mode.errorCode ?? null },
           outcome,
           final: notPaid || outcome === 'published',
           mayPayAgain: notPaid,
@@ -2650,6 +2675,55 @@ test.describe('Passkey Lightning payment states', () => {
       'The amount or the fee has changed. Please check the payment again.',
     );
     await shot(page, 'passkey-lightning-confirm-renewed.png');
+  });
+
+  // A payment that needs a leaf swap first: its value, what it means and the limit of one confirmation (1,000,000
+  // sats) stand on the confirm step; after the yes the swap runs.
+  test('shows the leaf swap a payment needs before the confirmation, then the swap that runs', async ({ page }) => {
+    const view = await startLightning(page, { ...SPARK_RUNNING, send: { prepared: 'swap', swap: 'hold' } });
+    const swap = page.getByTestId('passkey-spark-send-swap');
+    await expect(swap.getByText('32768 sats', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('passkey-spark-send-swap-limit')).toContainText('1,000,000 sats');
+    await expect(page.getByTestId('passkey-spark-send-fee-binding')).toBeVisible();
+    await shot(page, 'passkey-lightning-confirm-swap.png');
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-send-swapping')).toHaveText(
+      'Exchanging sats with the service provider…',
+    );
+    await shot(page, 'passkey-lightning-swapping.png');
+  });
+
+  test('says that a payment needing a swap above the cap cannot be made, before anything is asked', async ({
+    page,
+  }) => {
+    await startLightning(page, { ...SPARK_RUNNING, send: 'swap-cap' });
+    await expect(page.getByTestId('passkey-spark-send-failed')).toContainText(
+      'the wallet would have to exchange more than 1,000,000 sats with the service provider in one step',
+    );
+    await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
+    await shot(page, 'passkey-lightning-swap-cap.png');
+  });
+
+  test('says that the package after the swap is not the confirmed payment, with a new offer', async ({ page }) => {
+    const view = await startLightning(page, { ...SPARK_RUNNING, send: { prepared: 'swap', swap: 'changed' } });
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-send-failed')).toContainText(
+      'The payment no longer matches what you confirmed.',
+    );
+    await expect(page.getByRole('button', { name: 'Show the new offer', exact: true })).toBeVisible();
+    await shot(page, 'passkey-lightning-swap-changed.png');
+  });
+
+  test('says why a send ended when its swap was interrupted', async ({ page }) => {
+    const view = await startLightning(page, {
+      ...SPARK_RUNNING,
+      send: { prepared: 'sats', outcome: 'failed', errorCode: 'swap-interrupted' },
+    });
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-send-done')).toContainText(
+      'The exchange with the service provider was interrupted.',
+    );
+    await shot(page, 'passkey-lightning-swap-interrupted.png');
   });
 
   const outcomes: [string, string][] = [
