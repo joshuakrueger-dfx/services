@@ -219,6 +219,24 @@ export async function ensureSparkWalletOpen(page: Page, timeout = 180_000): Prom
   await expect(page.getByTestId('passkey-spark-sats').first()).toBeVisible({ timeout });
 }
 
+/**
+ * Reopens the wallet as a visitor does who reloads the page: a new page load, so a new connect of the device signer,
+ * then the desk again, through the passkey login when the wallet asks for it, and the Lightning row of the desk.
+ */
+export async function reopenSparkWallet(page: Page, timeout = 180_000): Promise<'restored' | 'login'> {
+  await page.reload();
+  const login = page.getByRole('button', { name: 'Log in', exact: true });
+  const sats = page.getByTestId('passkey-spark-sats').first();
+  await expect(login.or(sats).first()).toBeVisible({ timeout: 60_000 });
+  let how: 'restored' | 'login' = 'restored';
+  if (await login.isVisible().catch(() => false)) {
+    how = 'login';
+    await login.click();
+  }
+  await expect(sats).toBeVisible({ timeout });
+  return how;
+}
+
 /** Receive -> Lightning invoice over `sats` -> the invoice wallet-api answered. Leaves the receive view open. */
 export async function createSparkInvoice(page: Page, sats?: number, timeout = 120_000): Promise<string> {
   await page.getByRole('button', { name: 'Receive', exact: true }).click();

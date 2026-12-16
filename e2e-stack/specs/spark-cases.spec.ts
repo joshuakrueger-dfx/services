@@ -28,7 +28,6 @@ import {
   confirmSparkSend,
   createSparkInvoice,
   describeRefusals,
-  ensureSparkWalletOpen,
   enterSparkDestination,
   expectSparkBalance,
   inflateNextDeviceAnswer,
@@ -40,6 +39,7 @@ import {
   prepareSparkSend,
   readSparkOffer,
   receiveFromAlice,
+  reopenSparkWallet,
   sparkAvailableLeaves,
   sparkBalance,
   sparkLeaves,
@@ -534,10 +534,14 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     const refusedBeforeReload = refusals
       .filter((r) => r.wallet === 'Cases A' && r.at >= since.getTime())
       .map((r) => r.reason);
-    await step(name, 'wallet reopened (a new connect of the device)', async () => {
-      await a.page.reload();
-      await ensureSparkWalletOpen(a.page);
-    });
+    await step(
+      name,
+      'wallet reopened (a new connect of the device)',
+      async () => {
+        return reopenSparkWallet(a.page);
+      },
+      (how) => ({ how }),
+    );
     record(name, 'refused before the reopening', { reasons: refusedBeforeReload });
     await step(
       name,
