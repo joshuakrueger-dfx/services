@@ -4,3 +4,8 @@ playwright-report/
 .env
 .env.generated
 node_modules/
+# Filled per run by scripts/up.sh (package-overrides/README.md); only the README and the list of the unpublished
+# packages are tracked.
+package-overrides/*
+!package-overrides/README.md
+!package-overrides/unpublished.json
