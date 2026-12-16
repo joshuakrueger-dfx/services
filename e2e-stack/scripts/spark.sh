@@ -107,7 +107,39 @@ spark_start_network() {
   for service in spark-init spark-migrations-0 spark-migrations-1 spark-migrations-2; do
     wait_for_completed "$service" 300 || exit 1
   done
+  spark_write_local_operators "$STACK_DIR/.env.generated"
   compose up -d --no-deps spark-miner spark-so-0 spark-so-1 spark-so-2 spark-proxy spark-ldk-ssp spark-ldk-alice
+}
+
+# The signing operators of the network, as wallet-api names them to the device (SPARK_LOCAL_OPERATORS, `GET
+# /v1/wallet/config` -> sparkLocalOperators): threshold, id, identifier and identity public key of each, read from the
+# configuration spark-init wrote for the SDK of wallet-sync. The device signs a claim, a transfer or a receive only
+# for exactly these operators; without them it refuses every receive of the local network (`policy`). Written into
+# the generated environment file before wallet-api starts.
+spark_write_local_operators() { # generated env file
+  local container config operators
+  container="$(compose ps -aq spark-init | head -n 1)"
+  if ! config="$(docker cp "$container:/out/spark-config.json" - | tar -xO)"; then
+    log_error "Could not read spark-config.json from spark-init."
+    exit 1
+  fi
+  operators="$(printf '%s' "$config" | node -e '
+    let text = "";
+    process.stdin.on("data", (chunk) => (text += chunk));
+    process.stdin.on("end", () => {
+      const config = JSON.parse(text);
+      const operators = config.signing_operators.map((operator) => ({
+        id: operator.id,
+        identifier: operator.identifier,
+        identityPublicKey: operator.identity_public_key,
+      }));
+      process.stdout.write(JSON.stringify({ threshold: config.threshold, operators }));
+    });
+  ')"
+  sed -i '/^E2E_SPARK_LOCAL_OPERATORS=/d' "$1"
+  # Single quotes: Compose reads the JSON as it is.
+  printf "E2E_SPARK_LOCAL_OPERATORS='%s'\n" "$operators" >> "$1"
+  log_info "The operators of the local network for wallet-api: $(printf '%s' "$operators" | head -c 80)..."
 }
 
 # Waits until a wallet can be served: the operators hold their keyshares, the SSP's pool is stocked, and Alice's

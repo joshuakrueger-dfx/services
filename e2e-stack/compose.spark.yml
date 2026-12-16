@@ -397,6 +397,9 @@ services:
     environment:
       SPARK_NETWORK: regtest
       SPARK_LOCAL_SSP_IDENTITY_PUBLIC_KEY: ${E2E_SPARK_SSP_IDENTITY_PUBLIC_KEY:-}
+      # The signing operators of the local network (feat/spark-local-operators): scripts/spark.sh reads them from the
+      # configuration spark-init wrote. The device pins them; without them it refuses every receive (`policy`).
+      SPARK_LOCAL_OPERATORS: ${E2E_SPARK_LOCAL_OPERATORS:-}
 
   # Its sync service: the Breez SDK with the proxy signers, built with the configuration of the local network.
   # A station (see above): the image of wallet-api with the supervisor, the same start command below it. The
