@@ -39,6 +39,7 @@ import {
   prepareSparkSend,
   readSparkOffer,
   receiveFromAlice,
+  reopenSparkWallet,
   sparkAvailableLeaves,
   sparkBalance,
   sparkLeaves,
@@ -503,6 +504,17 @@ test.describe('The Lightning cases, full stack on a local Spark network', () => 
     let renewals: Awaited<ReturnType<typeof sparkRenewals>> = [];
     for (let n = 1; n <= 24; n += 1) {
       const [from, to] = n % 2 === 1 ? [p, q] : [q, p];
+      // The receiving device signed this very leaf away in an earlier transfer, and in one connect it prepares no
+      // claim for a leaf it gave away (held leaf rule): it refused the claim of transfer 2 (policy) in the first run.
+      // A new connect of the receiver, as a visitor who reopens the wallet, lets it claim the leaf again.
+      if (n > 1) {
+        await step(
+          name,
+          `transfer ${n}: receiver reopened`,
+          () => reopenSparkWallet(to.page),
+          (how) => ({ how }),
+        );
+      }
       const asked = Date.now();
       const offer = await prepareSparkSend(from.page, addresses.get(to.accountId) as string, 4_096);
       const offerMs = Date.now() - asked;
