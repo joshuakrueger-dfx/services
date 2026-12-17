@@ -30,6 +30,7 @@ import {
 } from './passkey-payment-prompt';
 import { fiatKey, type WalletCurrency } from './passkey-price';
 import { sparkStatusText, usePasskeySpark } from './passkey-spark';
+import PasskeySparkDeviceLnurl, { type SparkLnurlDevice } from './passkey-spark-device-lnurl';
 import PasskeySparkLookup, { SPARK_LOOKUP_LOOKING, sparkLookupKind, type SparkLookups } from './passkey-spark-lookup';
 import { PasskeySparkMerchantConfirm, SparkMerchantStatus } from './passkey-spark-merchant';
 import { PasskeySparkOpenSends, sparkSendCanBeTakenUp } from './passkey-spark-open';
@@ -198,7 +199,7 @@ export default function PasskeySparkSend(props: SparkSendProps): JSX.Element {
       </div>
     );
   }
-  return <SparkSendFlow {...props} wallet={spark.wallet} lookups={spark.lookups} />;
+  return <SparkSendFlow {...props} wallet={spark.wallet} lookups={spark.lookups} deviceLnurl={spark.deviceLnurl} />;
 }
 
 // The codes of a send of a lookup that ended because its invoice ran out or no longer passed the check of the device
@@ -206,6 +207,23 @@ export default function PasskeySparkSend(props: SparkSendProps): JSX.Element {
 // new invoice, which the device checks again; nothing was signed.
 export const SPARK_LOOKUP_RENEW_CODES: readonly string[] = ['SparkInvoiceExpired', 'spark-lnurl-mismatch'];
 export const SPARK_LOOKUP_RENEW = 'Get a new invoice';
+
+// Whether the running send is the one whose checked invoice the confirmation showed: the send of that lookup, or (owner
+// decision D2, `lookupId` empty) the send of exactly that invoice the device fetched itself.
+export function sparkSendOfShown(
+  request: { lookupId?: string; lnurlInvoice?: { bolt11: string } } | undefined,
+  shown: { shown: SparkWalletLnurlShown; invoice: string },
+): boolean {
+  if (shown.shown.lookupId !== '') return request?.lookupId === shown.shown.lookupId;
+  const bolt11 = request?.lnurlInvoice?.bolt11;
+  return (
+    typeof bolt11 === 'string' &&
+    bolt11
+      .trim()
+      .toLowerCase()
+      .replace(/^lightning:/, '') === shown.invoice
+  );
+}
 
 function Rows({ rows }: { rows: [string, string][] }): JSX.Element {
   return (
@@ -231,7 +249,12 @@ function SparkSendFlow({
   onDone,
   wallet,
   lookups,
-}: SparkSendProps & { wallet: SparkWalletInterface; lookups?: SparkLookups }): JSX.Element {
+  deviceLnurl,
+}: SparkSendProps & {
+  wallet: SparkWalletInterface;
+  lookups?: SparkLookups;
+  deviceLnurl?: SparkLnurlDevice;
+}): JSX.Element {
   const { translate, locale } = useSettingsContext();
   const { getPrices } = useWalletApi();
   const t = (key: string, values?: Record<string, string | number>) => translate('screens/home', key, values);
@@ -244,6 +267,9 @@ function SparkSendFlow({
   const [fiatOffered, setFiatOffered] = useState(false);
   // The lookup whose invoice ran out before the signature: the next lookup renews it (SPARK_LOOKUP_RENEW).
   const [renewOf, setRenewOf] = useState<string>();
+  // The round of the device's own requests of a third-party server (owner decision D2): a new round fetches the pay
+  // request and a new invoice again (SPARK_LOOKUP_RENEW of such a send).
+  const [deviceRound, setDeviceRound] = useState(0);
 
   // A new destination starts with a clean send. Without one the view starts nothing by itself: it shows what
   // wallet-api lists as unfinished, or the send the wallet is still on. Once, when the view opens.
@@ -295,15 +321,17 @@ function SparkSendFlow({
     }
   }, [sending.stage, restartPending, retrySend]);
 
-  // Scan to pay: what the device checked of the lookup's invoice and the confirmation showed (`lnurl` of the prepared
-  // send), so that the paying and the paid state name the same receiver. Only for the send of that lookup.
-  const shownRef = useRef<SparkWalletLnurlShown | undefined>(undefined);
-  if (sending.stage === 'confirming' && sending.prepared.lnurl) shownRef.current = sending.prepared.lnurl;
+  // Scan to pay: what the device checked of the invoice and the confirmation showed (`lnurl` of the prepared send), so
+  // that the paying and the paid state name the same receiver. Only for the send of that lookup, or of that invoice the
+  // device fetched itself (owner decision D2: `lookupId` empty, the invoice is the one of the request).
+  const shownRef = useRef<{ shown: SparkWalletLnurlShown; invoice: string } | undefined>(undefined);
+  if (sending.stage === 'confirming' && sending.prepared.lnurl) {
+    const { invoice } = sending.prepared.destination as { invoice?: unknown };
+    shownRef.current = { shown: sending.prepared.lnurl, invoice: String(invoice) };
+  }
   const merchant =
-    shownRef.current !== undefined &&
-    sending.stage !== 'idle' &&
-    sending.request?.lookupId === shownRef.current.lookupId
-      ? shownRef.current
+    shownRef.current !== undefined && sending.stage !== 'idle' && sparkSendOfShown(sending.request, shownRef.current)
+      ? shownRef.current.shown
       : undefined;
 
   // The invoice of the merchant confirmation ran out: the send is declined unsigned, and once the package has closed
@@ -312,7 +340,9 @@ function SparkSendFlow({
   const resetSend = wallet.resetSend;
   useEffect(() => {
     if (renewing === undefined || (sending.stage !== 'done' && sending.stage !== 'failed')) return;
-    setRenewOf(renewing);
+    // An invoice the device fetched itself (no lookup): the device fetches a new one.
+    if (renewing === '') setDeviceRound((round) => round + 1);
+    else setRenewOf(renewing);
     setRenewing(undefined);
     resetSend();
   }, [renewing, sending.stage, resetSend]);
@@ -342,9 +372,12 @@ function SparkSendFlow({
     const checked = wallet.destination.status === 'ready' && wallet.destination.destination === destination;
     if (sparkLookupKind(destination.kind)) {
       // A payment link, an LNURL-pay or a Lightning address: the text the wallet checked goes to wallet-api's lookup,
-      // and the send pays the invoice of the lookup (`lookupId`), which the device checks before it signs.
+      // and the send pays the invoice of the lookup (`lookupId`), which the device checks before it signs. A
+      // third-party server (`resolver` `device`, owner decision D2): the device fetches the invoice itself and the send
+      // pays exactly that invoice (`lnurlInvoice`).
       const scanned = checked ? (wallet.destination as { input: string }).input : undefined;
-      if (scanned === undefined || !lookups) {
+      const byDevice = destination.resolver === 'device';
+      if (scanned === undefined || (byDevice ? !deviceLnurl : !lookups)) {
         return (
           <div className="grid gap-3" data-testid="passkey-spark-send-off">
             <DangerNotice title={t(DESTINATION_UNSUPPORTED)} />
@@ -352,12 +385,23 @@ function SparkSendFlow({
           </div>
         );
       }
+      if (byDevice) {
+        return (
+          <PasskeySparkDeviceLnurl
+            key={`${scanned}#${deviceRound}`}
+            input={scanned}
+            lnurl={deviceLnurl as SparkLnurlDevice}
+            onInvoice={(lnurlInvoice) => void wallet.send({ lnurlInvoice })}
+            onBack={leave}
+          />
+        );
+      }
       return (
         <PasskeySparkLookup
           key={renewOf ?? scanned}
           input={scanned}
           renew={renewOf}
-          lookups={lookups}
+          lookups={lookups as SparkLookups}
           onInvoice={(lookup) => void wallet.send({ lookupId: lookup.id, scanned })}
           onBack={leave}
         />
@@ -521,8 +565,9 @@ function SparkSendFlow({
         />
       );
     }
-    // A send of a lookup whose package names nothing the device checked is not confirmed.
-    const unchecked = sending.request.lookupId !== undefined;
+    // A send of a lookup or of an invoice the device fetched whose package names nothing the device checked is not
+    // confirmed.
+    const unchecked = sending.request.lookupId !== undefined || sending.request.lnurlInvoice !== undefined;
     return (
       <div className="grid gap-3" data-testid="passkey-spark-send-confirm">
         {renewed}
@@ -647,9 +692,11 @@ function SparkSendFlow({
     // smaller amount (Back), so the page offers no Try again for it.
     const swapCapped = sending.code === 'spark-swap-too-large';
     const again = sending.request;
-    // A send of a lookup whose invoice ran out or no longer passed the device's check: a new invoice of the same target.
-    const renewLookup =
-      again?.lookupId !== undefined && SPARK_LOOKUP_RENEW_CODES.includes(sending.code) ? again.lookupId : undefined;
+    // A send of a lookup whose invoice ran out or no longer passed the device's check: a new invoice of the same target
+    // (for an invoice the device fetched itself, `''`: the device fetches a new one).
+    const renewLookup = SPARK_LOOKUP_RENEW_CODES.includes(sending.code)
+      ? (again?.lookupId ?? (again?.lnurlInvoice !== undefined ? '' : undefined))
+      : undefined;
     return (
       <div className="grid gap-3" data-testid="passkey-spark-send-failed" data-code={sending.code}>
         <DangerNotice
@@ -667,7 +714,8 @@ function SparkSendFlow({
             type="button"
             className={PRIMARY}
             onClick={() => {
-              setRenewOf(renewLookup);
+              if (renewLookup === '') setDeviceRound((round) => round + 1);
+              else setRenewOf(renewLookup);
               wallet.resetSend();
             }}
           >

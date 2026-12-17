@@ -2232,7 +2232,7 @@
       "id": "scan-amount",
       "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-scan-amount",
-      "description": "Scan to pay: a Lightning address that leaves the amount open, with description, receiver and the amount in sats"
+      "description": "Scan to pay: an LNURL-pay of the DFX API that leaves the amount open (a lookup), with description, receiver and the amount in sats"
     },
     {
       "id": "scan-no-lightning",
@@ -2307,16 +2307,22 @@
       "description": "Scan to pay: the device could not ask the server of the payment request itself (owner decision D1), nothing signed"
     },
     {
+      "id": "scan-address-amount",
+      "source": "src/components/home/wallet/passkey-spark-device-lnurl.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-address-amount",
+      "description": "Scan to pay: the pay request of a Lightning address of a third-party server that the device fetched itself (owner decision D2), with description, address, server, the accepted range and the amount in sats"
+    },
+    {
       "id": "scan-confirm-address",
       "source": "src/components/home/wallet/passkey-spark-merchant.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-scan-confirm-address",
-      "description": "Scan to pay: the confirmation of a Lightning address of a third-party server (owner decision D2), with its server and without a fiat amount"
+      "description": "Scan to pay: the confirmation of a Lightning address of a third-party server whose invoice the device fetched itself (owner decision D2), with its server and without a fiat amount"
     },
     {
       "id": "scan-address-unreachable",
-      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "source": "src/components/home/wallet/passkey-spark-device-lnurl.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-scan-address-unreachable",
-      "description": "Scan to pay: a third-party server that blocks the request of the browser (CORS), nothing signed"
+      "description": "Scan to pay: a third-party server the device cannot ask from the browser (CORS or no connection), nothing paid"
     },
     {
       "id": "spark-home-unfinished",

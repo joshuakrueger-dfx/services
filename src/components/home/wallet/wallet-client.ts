@@ -3,6 +3,8 @@ import {
   BitcoinSend,
   createDefaultKeyValueStore,
   CredentialCache,
+  fetchSparkLnurlInvoice,
+  fetchSparkLnurlPayRequest,
   IMPORT_SEND_SCAN,
   ImportedWallets,
   KeyRing,
@@ -21,6 +23,7 @@ import {
   WalletManagement,
   type KeyValueStore,
   type OpenedImportedWallet,
+  type SparkLnurlPayRequest,
 } from '@dfx.swiss/wallet';
 import { Api } from '../../../config/api';
 import { FeatureFlags } from '../../../config/feature-flags';
@@ -35,6 +38,7 @@ import {
 import { PASSKEY_SEED_MISMATCH, walletEnvForHost } from './passkey-host';
 import { lnurlDirectGet } from './passkey-lnurl-direct';
 import { setPaymentPrompt } from './passkey-payment-prompt';
+import type { SparkLnurlDevice } from './passkey-spark-device-lnurl';
 import type { OpenPasskey } from './passkey-session';
 import type { WalletSelector, WalletSlotKey } from './passkey-wallet-management';
 
@@ -415,10 +419,23 @@ export function createWalletClient() {
         // user's yes and before it signs, the device asks the DFX API itself for the invoice of the scanned link and
         // signs only exactly the invoice of the package. The package chooses the URL (its own host list per
         // environment, host and link id from the scanned text); this page sends the one GET (passkey-lnurl-direct.ts,
-        // the named exception of the wallet client rule). For a Lightning address or an LNURL-pay of any server (owner
-        // decision D2) the package asks the scanned server itself the same way. Required for every send of a lookup.
+        // the named exception of the wallet client rule). Required for every send of a lookup.
         lnurlDirectCheck: { get: (url: string) => lnurlDirectGet(url) },
       });
+    },
+    // Scan to pay of a Lightning address or an LNURL-pay of a third-party server (owner decision D2, reversed flow):
+    // the device fetches the pay request and then the invoice of the entered amount from the scanned server itself and
+    // checks it for the environment and the Spark network of the session (the same config as `sparkSession`). The
+    // package chooses each URL from the scanned text; this page sends each GET (passkey-lnurl-direct.ts). The invoice
+    // it answers is the one the send pays (`send({ lnurlInvoice })`).
+    sparkLnurl: (config: SparkSessionConfig): SparkLnurlDevice => {
+      const direct = { get: (url: string) => lnurlDirectGet(url) };
+      const network = sparkNetworkOf(config, { env });
+      return {
+        payRequest: (scanned: string) => fetchSparkLnurlPayRequest(scanned, direct, env),
+        invoice: (payRequest: SparkLnurlPayRequest, amountSats: number) =>
+          fetchSparkLnurlInvoice(payRequest, amountSats, direct, { env, network }),
+      };
     },
     // "Passkey before every payment" of the session's account, on the same wallet-api and with the passkey
     // ceremonies of this page. Built once per unlocked wallet (see passkey-desk.tsx) and only while the switch

@@ -277,6 +277,11 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
       // The package's explicit "feature off" of the option `paymentConfirmation`, which every payment object
       // requires: it reads nothing and asks nothing.
       'PAYMENT_CONFIRMATION_DISABLED',
+      // Scan to pay of a third-party Lightning address or LNURL-pay (owner decision D2, reversed flow): the package
+      // chooses each URL from the scanned text and checks the answers; its only requests are the GETs of the `get`
+      // this file passes (passkey-lnurl-direct.ts, the named exception), never one of its own.
+      'fetchSparkLnurlPayRequest',
+      'fetchSparkLnurlInvoice',
     ]),
   },
   // The guards of the open wallet (M-07): the idle timer and the one-tab claim. Both run only in this browser (a timer,

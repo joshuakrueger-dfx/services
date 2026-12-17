@@ -61,6 +61,17 @@ jest.mock('../components/home/wallet/passkey-spark-lookup', () => ({
   },
 }));
 
+// The device's own fetch of a third-party server (owner decision D2) has its own tests
+// (passkey-spark-device-lnurl.test.tsx); here it only names what it was given.
+const mockDeviceView = jest.fn();
+jest.mock('../components/home/wallet/passkey-spark-device-lnurl', () => ({
+  __esModule: true,
+  default: (props: { input: string }) => {
+    mockDeviceView(props);
+    return <div data-testid="device-lnurl">{props.input}</div>;
+  },
+}));
+
 import type { WalletDestination } from '@dfx.swiss/core';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { PasskeySpark } from '../components/home/wallet/passkey-spark';
@@ -80,6 +91,7 @@ import PasskeySparkSend, {
   sparkSendEntered,
   SPARK_LOOKUP_RENEW,
   SPARK_LOOKUP_RENEW_CODES,
+  sparkSendOfShown,
 } from '../components/home/wallet/passkey-spark-send';
 import {
   PASSKEY_ERROR_LNURL_MISMATCH,
@@ -1650,5 +1662,164 @@ describe('PasskeySparkSend: scan to pay', () => {
     );
     expect(screen.getByRole('alert')).toHaveTextContent(PASSKEY_ERROR_LNURL_MISMATCH);
     expect(screen.getByRole('alert')).not.toHaveTextContent('spark-lnurl-mismatch');
+  });
+});
+
+// Owner decision D2, reversed flow: a Lightning address or an LNURL-pay of a third-party server (`resolver` `device`)
+// is fetched by the device itself, and the send pays exactly the invoice it fetched (`lnurlInvoice`).
+describe('PasskeySparkSend: scan to pay of a third-party server, fetched by the device', () => {
+  const address: WalletDestination = {
+    kind: 'lightningAddress',
+    family: 'spark',
+    normalized: 'https://pay.example.com/.well-known/lnurlp/alice',
+    resolver: 'device',
+    address: 'alice@pay.example.com',
+  } as WalletDestination;
+  const deviceLnurl = { payRequest: jest.fn(), invoice: jest.fn() };
+  const lookups = { createLnurlLookup: jest.fn(), getLnurlLookup: jest.fn(), renewLnurlLookup: jest.fn() };
+  const fetched = {
+    kind: 'lightningAddress',
+    address: 'alice@pay.example.com',
+    link: 'https://pay.example.com/.well-known/lnurlp/alice',
+    host: 'pay.example.com',
+    metadata: '[["text/plain","Coffee for Alice"]]',
+    bolt11: INVOICE.toUpperCase(),
+    amountSats: 21000,
+  };
+  const shown = {
+    lookupId: '',
+    kind: 'lightningAddress',
+    address: 'alice@pay.example.com',
+    description: 'Coffee for Alice',
+    merchant: null,
+    fiat: null,
+    host: 'pay.example.com',
+    amountSats: 21000,
+    paymentHash: 'ab'.repeat(32),
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  };
+
+  function withDevice(state: PasskeySpark, withLookupRoutes = true): PasskeySpark {
+    return {
+      ...(state as Extract<PasskeySpark, { status: 'open' }>),
+      deviceLnurl,
+      ...(withLookupRoutes ? { lookups } : {}),
+    } as PasskeySpark;
+  }
+
+  const deviceConfirming = (patch: Record<string, unknown> = {}): Sending =>
+    ({ ...confirming({ lnurl: { ...shown, ...patch } }), request: { lnurlInvoice: fetched } }) as Sending;
+
+  beforeEach(() => {
+    mockDeviceView.mockClear();
+    mockLookupView.mockClear();
+  });
+
+  it('hands the checked text to the device and pays exactly the invoice it fetched, without a lookup', async () => {
+    await show(withDevice(spark()), address);
+    expect(screen.getByTestId('device-lnurl')).toHaveTextContent('scanned text');
+    expect(mockLookupView).not.toHaveBeenCalled();
+    expect(mockDeviceView).toHaveBeenLastCalledWith(
+      expect.objectContaining({ input: 'scanned text', lnurl: deviceLnurl }),
+    );
+    const { onInvoice, onBack: leave } = mockDeviceView.mock.calls[mockDeviceView.mock.calls.length - 1][0];
+    act(() => onInvoice(fetched));
+    expect(actions.send).toHaveBeenCalledTimes(1);
+    expect(actions.send).toHaveBeenCalledWith({ lnurlInvoice: fetched });
+    expect(lookups.createLnurlLookup).not.toHaveBeenCalled();
+    actions.resetSend.mockClear();
+    act(() => leave());
+    expect(actions.resetSend).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches nothing without the device's requests, and needs no lookup routes", async () => {
+    await show(spark(), address);
+    expect(screen.queryByTestId('device-lnurl')).not.toBeInTheDocument();
+    expect(screen.getByTestId('passkey-spark-send-off')).toBeInTheDocument();
+    const view = await show(withDevice(spark(), false), address);
+    expect(view.getAllByTestId('device-lnurl')).toHaveLength(1);
+  });
+
+  it('confirms it on the merchant confirmation and names the receiver until it is paid', async () => {
+    const view = await show(withDevice(spark(deviceConfirming())), address);
+    expect(screen.getByTestId('passkey-spark-merchant')).toHaveTextContent('Coffee for Alice');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    expect(actions.confirmSend).toHaveBeenCalledTimes(1);
+    rerender(view, withDevice(spark({ stage: 'signing', request: { lnurlInvoice: fetched } } as Sending)), address);
+    expect(screen.getByTestId('passkey-spark-send-sending')).toHaveTextContent('Paying Coffee for Alice…');
+    rerender(view, withDevice(spark({ ...done('published'), request: { lnurlInvoice: fetched } } as Sending)), address);
+    expect(screen.getByTestId('passkey-spark-merchant-paid')).toHaveTextContent('Paid to Coffee for Alice');
+  });
+
+  it('names no receiver for the send of another invoice or of a lookup', async () => {
+    const view = await show(withDevice(spark(deviceConfirming())), address);
+    const other = { ...fetched, bolt11: `lnbcrt1other${'q'.repeat(20)}` };
+    rerender(view, withDevice(spark({ ...done('published'), request: { lnurlInvoice: other } } as Sending)), address);
+    expect(screen.queryByTestId('passkey-spark-merchant-paid')).not.toBeInTheDocument();
+    rerender(view, withDevice(spark({ ...done('published'), request: { lookupId: 'lookup-1' } } as Sending)), address);
+    expect(screen.queryByTestId('passkey-spark-merchant-paid')).not.toBeInTheDocument();
+    rerender(view, withDevice(spark({ ...done('published'), request: { destination: INVOICE } } as Sending)), address);
+    expect(screen.queryByTestId('passkey-spark-merchant-paid')).not.toBeInTheDocument();
+  });
+
+  it('does not confirm a send of a fetched invoice whose package names nothing the device checked', async () => {
+    await show(
+      withDevice(spark({ ...confirming({ lnurl: null }), request: { lnurlInvoice: fetched } } as Sending)),
+      address,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(PASSKEY_ERROR_LNURL_MISMATCH);
+    expect(screen.getByRole('button', { name: 'Confirm and send' })).toBeDisabled();
+  });
+
+  it('fetches a new invoice for a run-out one of the merchant confirmation', async () => {
+    const view = await show(withDevice(spark(deviceConfirming({ expiresAt: '2026-12-01T10:00:00.000Z' }))), address);
+    actions.resetSend.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: SPARK_LOOKUP_RENEW }));
+    expect(actions.declineSend).toHaveBeenCalledTimes(1);
+    act(() =>
+      rerender(
+        view,
+        withDevice(
+          spark({ stage: 'failed', code: 'spark-send-declined', request: { lnurlInvoice: fetched } } as Sending),
+        ),
+        address,
+      ),
+    );
+    expect(actions.resetSend).toHaveBeenCalledTimes(1);
+    const before = mockDeviceView.mock.calls.length;
+    rerender(view, withDevice(spark()), address);
+    expect(screen.getByTestId('device-lnurl')).toBeInTheDocument();
+    expect(mockDeviceView.mock.calls.length).toBeGreaterThan(before);
+    expect(mockLookupView).not.toHaveBeenCalled();
+  });
+
+  it.each(['SparkInvoiceExpired', 'spark-lnurl-mismatch'])(
+    'fetches a new invoice after a send of a fetched invoice ended with %s',
+    async (code) => {
+      const view = await show(
+        withDevice(spark({ stage: 'failed', request: { lnurlInvoice: fetched }, code } as unknown as Sending)),
+        address,
+      );
+      actions.resetSend.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: SPARK_LOOKUP_RENEW }));
+      expect(actions.resetSend).toHaveBeenCalledTimes(1);
+      rerender(view, withDevice(spark()), address);
+      expect(screen.getByTestId('device-lnurl')).toBeInTheDocument();
+      expect(mockLookupView).not.toHaveBeenCalled();
+    },
+  );
+
+  it('matches a send to the confirmed receiver by its lookup or by exactly its fetched invoice', () => {
+    const lookupShown = { shown: { ...shown, lookupId: 'lookup-1' }, invoice: INVOICE };
+    const deviceShown = { shown, invoice: INVOICE };
+    expect(sparkSendOfShown({ lookupId: 'lookup-1' }, lookupShown)).toBe(true);
+    expect(sparkSendOfShown({ lookupId: 'lookup-2' }, lookupShown)).toBe(false);
+    expect(sparkSendOfShown({ lnurlInvoice: { bolt11: ` lightning:${INVOICE.toUpperCase()} ` } }, deviceShown)).toBe(
+      true,
+    );
+    expect(sparkSendOfShown({ lnurlInvoice: { bolt11: 'lnbcrt1other' } }, deviceShown)).toBe(false);
+    expect(sparkSendOfShown({ lookupId: '' }, deviceShown)).toBe(false);
+    expect(sparkSendOfShown(undefined, deviceShown)).toBe(false);
   });
 });

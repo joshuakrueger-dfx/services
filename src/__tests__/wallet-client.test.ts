@@ -40,6 +40,8 @@ const mockConfirmationCreated = jest.fn((_options: unknown) => undefined);
 // The explicit "feature off" of the required option paymentConfirmation, as the client hands it on: the package's
 // own, member by member (the mock below).
 const paymentConfirmationOff = expect.objectContaining({ disabled: true });
+const mockFetchPayRequest = jest.fn((..._args: unknown[]): unknown => 'pay request');
+const mockFetchInvoice = jest.fn((..._args: unknown[]): unknown => 'invoice');
 const mockSparkNetworkOf = jest.fn((_config: unknown, _gate: unknown): unknown => 'regtest');
 const mockSparkLocalSspOf = jest.fn((_config: unknown, _gate: unknown): unknown => undefined);
 const mockSparkLocalOperatorsOf = jest.fn((_config: unknown, _gate: unknown): unknown => undefined);
@@ -92,6 +94,8 @@ jest.mock('@dfx.swiss/wallet', () => ({
     return { spark: true };
   },
   sparkNetworkOf: (config: unknown, gate: unknown) => mockSparkNetworkOf(config, gate),
+  fetchSparkLnurlPayRequest: (...args: unknown[]) => mockFetchPayRequest(...args),
+  fetchSparkLnurlInvoice: (...args: unknown[]) => mockFetchInvoice(...args),
   sparkLocalSspOf: (config: unknown, gate: unknown) => mockSparkLocalSspOf(config, gate),
   sparkLocalOperatorsOf: (config: unknown, gate: unknown) => mockSparkLocalOperatorsOf(config, gate),
   PAYMENT_CONFIRMATION_DISABLED: {
@@ -980,6 +984,52 @@ describe('createWalletClient', () => {
         else delete (globalThis as { fetch?: unknown }).fetch;
       }
       expect(asked).toEqual(['https://api.dfx.swiss/v1/lnurlp/cb/pl_1?amount=1000']);
+    });
+
+    // Owner decision D2, reversed flow: the device fetches the pay request and the invoice of a third-party server
+    // itself, with this page's GET, for the environment and the Spark network of the session's config.
+    it("gives the device's own fetch of a third-party server the page's GET, the environment and the network", async () => {
+      mockFetchPayRequest.mockReturnValue('pay request');
+      mockFetchInvoice.mockReturnValue('invoice');
+      const config = { families: { spark: true }, sparkNetwork: 'regtest' };
+      const lnurl = createWalletClient().sparkLnurl(config);
+      expect(mockSparkNetworkOf).toHaveBeenCalledWith(config, { env: 'stg' });
+      expect(await lnurl.payRequest('alice@pay.example.com')).toBe('pay request');
+      const payRequest = { minSats: 1 } as never;
+      expect(await lnurl.invoice(payRequest, 21)).toBe('invoice');
+      const [scanned, direct, env] = mockFetchPayRequest.mock.calls[0] as [
+        string,
+        { get: (url: string) => unknown },
+        string,
+      ];
+      expect([scanned, env]).toEqual(['alice@pay.example.com', 'stg']);
+      const [asked, amount, invoiceDirect, options] = mockFetchInvoice.mock.calls[0] as [
+        unknown,
+        number,
+        { get: unknown },
+        unknown,
+      ];
+      expect([asked, amount, options]).toEqual([payRequest, 21, { env: 'stg', network: 'regtest' }]);
+      expect(invoiceDirect).toBe(direct);
+      const fetchDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+      const urls: string[] = [];
+      Object.defineProperty(globalThis, 'fetch', {
+        configurable: true,
+        writable: true,
+        value: async (url: string) => {
+          urls.push(url);
+          return { status: 200, text: async () => '{"tag":"payRequest"}' };
+        },
+      });
+      try {
+        await expect(direct.get('https://pay.example.com/.well-known/lnurlp/alice')).resolves.toEqual({
+          tag: 'payRequest',
+        });
+      } finally {
+        if (fetchDescriptor) Object.defineProperty(globalThis, 'fetch', fetchDescriptor);
+        else delete (globalThis as { fetch?: unknown }).fetch;
+      }
+      expect(urls).toEqual(['https://pay.example.com/.well-known/lnurlp/alice']);
     });
 
     it('keeps the session switched off while wallet-api has the spark family off', () => {

@@ -1492,7 +1492,11 @@
     "Paying {{merchant}}…": "Pagamento a {{merchant}}…",
     "Paid to {{merchant}}": "Pagato a {{merchant}}",
     "Server": "Server",
-    "The wallet could not check the invoice with the receiver's server itself. The server may not allow it, or the connection is down. Nothing was signed.": "Il wallet non è riuscito a verificare da sé la fattura presso il server del destinatario. Il server forse non lo consente, oppure la connessione è interrotta. Non è stato firmato nulla."
+    "The wallet could not check the invoice with the receiver's server itself. The server may not allow it, or the connection is down. Nothing was signed.": "Il wallet non è riuscito a verificare da sé la fattura presso il server del destinatario. Il server forse non lo consente, oppure la connessione è interrotta. Non è stato firmato nulla.",
+    "The wallet asks the receiver's server for the invoice itself. Nothing is paid yet.": "Il wallet chiede direttamente la fattura al server del destinatario. Non viene ancora pagato nulla.",
+    "This payment request accepts {{min}} to {{max}} sats.": "Questa richiesta di pagamento accetta da {{min}} a {{max}} sats.",
+    "Lightning address": "Indirizzo Lightning",
+    "The wallet could not reach the receiver's server. The server may not allow requests from this app, or the connection is down. Nothing was paid.": "Il wallet non ha potuto raggiungere il server del destinatario. Il server forse non consente richieste da questa app, oppure la connessione è interrotta. Non è stato pagato nulla."
   },
   "screens/buy": {
     "You spend": "Si spende",

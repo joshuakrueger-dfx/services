@@ -1,5 +1,8 @@
 const mockUseSparkWallet = jest.fn();
 const mockSparkSession = jest.fn();
+// The device's own requests of scan to pay for a third-party server (owner decision D2), for the same config.
+const mockDeviceLnurl = { payRequest: jest.fn(), invoice: jest.fn() };
+const mockSparkLnurl = jest.fn((_config: unknown) => mockDeviceLnurl);
 
 // The lookup routes of scan to pay, as useWalletApi of the wallet's session answers them (stable per token).
 const mockLookups = { createLnurlLookup: jest.fn(), getLnurlLookup: jest.fn(), renewLnurlLookup: jest.fn() };
@@ -13,6 +16,8 @@ const mockPaymentConfirmationDisabled = { disabled: true };
 jest.mock('../components/home/wallet/wallet-client', () => ({
   createWalletClient: () => ({
     sparkSession: (session: unknown, config: unknown) => mockSparkSession(session, config),
+    // A case that resets every mock still gets the stable requests.
+    sparkLnurl: (config: unknown) => mockSparkLnurl(config) ?? mockDeviceLnurl,
   }),
   // The session's PaymentConfirmation, or the package's explicit "feature off".
   paymentConfirmationOf: (session: { paymentConfirmation?: unknown }) =>
@@ -188,8 +193,10 @@ describe('PasskeySparkScope', () => {
       blockchain: BLOCKCHAIN,
       paymentConfirmation: mockPaymentConfirmationDisabled,
     });
-    // The lookup routes of scan to pay go with the wallet, with the session of this wallet.
-    expect(seen).toEqual({ status: 'open', wallet, lookups: mockLookups });
+    // The lookup routes of scan to pay go with the wallet, with the session of this wallet, and the device's own
+    // requests of a third-party server for the same config (owner decision D2).
+    expect(seen).toEqual({ status: 'open', wallet, lookups: mockLookups, deviceLnurl: mockDeviceLnurl });
+    expect(mockSparkLnurl.mock.calls).toEqual([[{ families: { spark: true }, sparkNetwork: 'regtest' }]]);
     expect(mockUseWalletApi).toHaveBeenLastCalledWith('wallet-token');
     expect(session.disconnect).not.toHaveBeenCalled();
   });
@@ -658,7 +665,12 @@ describe('PasskeySparkScope', () => {
     await settle();
     await act(async () => failStart(new Error('late')));
 
-    expect(seen).toEqual({ status: 'open', wallet: expect.anything(), lookups: mockLookups });
+    expect(seen).toEqual({
+      status: 'open',
+      wallet: expect.anything(),
+      lookups: mockLookups,
+      deviceLnurl: mockDeviceLnurl,
+    });
     expect(screen.getByRole('status')).not.toHaveTextContent(SPARK_UNAVAILABLE);
   });
 
@@ -680,7 +692,20 @@ describe('PasskeySparkScope', () => {
         blockchain: BLOCKCHAIN,
         paymentConfirmation: mockPaymentConfirmationDisabled,
       });
+      // Without scripted requests of the device the wallet offers none.
+      expect(seen).toEqual({ status: 'open', wallet: expect.anything(), lookups: mockLookups });
       view.unmount();
+    });
+
+    it("shows the device's scripted requests the handbook gives, never the page's own", async () => {
+      window.__dfxHandbookSpark = { handbook: true } as unknown as NonNullable<Window['__dfxHandbookSpark']>;
+      const scripted = { payRequest: jest.fn(), invoice: jest.fn() };
+      window.__dfxHandbookSparkLnurl = scripted;
+      render(scope(passkey(), SPARK_ON));
+      await settle();
+      expect(mockSparkLnurl).not.toHaveBeenCalled();
+      expect(seen).toEqual({ status: 'open', wallet: expect.anything(), lookups: mockLookups, deviceLnurl: scripted });
+      delete window.__dfxHandbookSparkLnurl;
     });
 
     it('cannot switch Spark on', async () => {
@@ -696,6 +721,7 @@ describe('PasskeySparkScope', () => {
     it('is ignored by a production build', async () => {
       (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
       window.__dfxHandbookSpark = { handbook: true } as unknown as NonNullable<Window['__dfxHandbookSpark']>;
+      window.__dfxHandbookSparkLnurl = { payRequest: jest.fn(), invoice: jest.fn() };
       const session = device();
       mockSparkSession.mockReturnValue(session);
       render(scope(passkey(), SPARK_ON));
@@ -707,6 +733,8 @@ describe('PasskeySparkScope', () => {
         blockchain: BLOCKCHAIN,
         paymentConfirmation: mockPaymentConfirmationDisabled,
       });
+      expect((seen as Extract<PasskeySpark, { status: 'open' }>).deviceLnurl).toBe(mockDeviceLnurl);
+      delete window.__dfxHandbookSparkLnurl;
     });
   });
 });

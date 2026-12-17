@@ -1437,10 +1437,13 @@ the scanned text, never from a server answer) and checks the answer; the app onl
 `passkey-lnurl-direct.ts` is the only wallet file that may use `fetch` (by its bare name), without cookie, login,
 redirect or referrer, with a time and a size limit, and `wallet-client.ts` hands it to the Spark session as
 `lnurlDirectCheck`. When the request gets no answer (offline, a server whose CORS does not allow it), nothing is signed
-and the send page says so. For a Lightning address or an LNURL-pay of any server (owner decision D2 of 17.12.), the
-same file sends the device's two GETs to the server named in the scanned text: its pay request and its callback on
-the same origin with only the amount; the package refuses every server that is not a public name over https on the
-default port, and signs only the invoice that callback answers.
+and the send page says so. For a Lightning address or an LNURL-pay of any other server (owner decision D2 of 17.12.,
+reversed flow) wallet-api only classifies the scanned text (`resolver` `device`) and asks nothing there: the same
+file sends the device's two GETs to the server named in the scanned text, its pay request and, once the user entered
+the amount, its callback on the same origin with only the amount (`sparkLnurl` of `wallet-client.ts`, through
+`fetchSparkLnurlPayRequest` and `fetchSparkLnurlInvoice` of the package, which refuses every server that is not a
+public name over https on the default port and checks the invoice). The send pays exactly that invoice
+(`send({ lnurlInvoice })`), and the package signs only a package that pays it.
 
 The full rule, with its reasons, is the architecture rule of DFXswiss/wallet-api,
 [docs/architecture-rule.md](https://github.com/DFXswiss/wallet-api/blob/develop/docs/architecture-rule.md) on its

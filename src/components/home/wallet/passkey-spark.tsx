@@ -19,6 +19,7 @@ import { bitcoinBlockchain } from './passkey-bitcoin';
 import { PASSKEY_ERROR_CLAIM_PENDING, PASSKEY_ERROR_CLAIM_TOO_LARGE } from './passkey-error-text';
 import { currencySymbol, fiatKey, type WalletCurrency } from './passkey-price';
 import type { OpenPasskey } from './passkey-session';
+import type { SparkLnurlDevice } from './passkey-spark-device-lnurl';
 import type { SparkLookups } from './passkey-spark-lookup';
 import { createWalletClient, paymentConfirmationOf, type SparkSessionConfig } from './wallet-client';
 
@@ -34,6 +35,8 @@ declare global {
     // takes, shown instead of the device's own. It cannot switch Spark on: the switch walletSpark and the spark family
     // of wallet-api's config still decide whether anything of Spark renders.
     __dfxHandbookSpark?: SparkWalletSession;
+    // The same for the device's own requests of scan to pay (owner decision D2): scripted answers, never a request.
+    __dfxHandbookSparkLnurl?: SparkLnurlDevice;
   }
 }
 
@@ -48,9 +51,11 @@ export function sparkOn(config: SparkSessionConfig | undefined): boolean {
 
 // `unavailable`: the session could not be built or started on this device (for example a network wallet-api names
 // that this environment does not allow, or the signer module that did not load). `lookups`: wallet-api's LNURL lookup
-// of scan to pay with the session of the open wallet (passkey-spark-lookup.tsx).
+// of scan to pay with the session of the open wallet (passkey-spark-lookup.tsx). `deviceLnurl`: the device's own requests
+// of a third-party Lightning address or LNURL-pay (passkey-spark-device-lnurl.tsx, owner decision D2).
 export type PasskeySpark =
-  { status: 'unavailable' } | { status: 'open'; wallet: SparkWalletInterface; lookups?: SparkLookups };
+  | { status: 'unavailable' }
+  | { status: 'open'; wallet: SparkWalletInterface; lookups?: SparkLookups; deviceLnurl?: SparkLnurlDevice };
 
 const SparkContext = createContext<PasskeySpark | undefined>(undefined);
 
@@ -142,6 +147,8 @@ function SparkLink({
   checkRef?: SparkDestinationCheckRef;
 }): null {
   const [session, setSession] = useState<SparkWalletSession>();
+  // The device's own requests of scan to pay for a third-party server (owner decision D2), for the same config.
+  const [deviceLnurl, setDeviceLnurl] = useState<SparkLnurlDevice>();
   const [unavailable, setUnavailable] = useState(false);
   // "Passkey before every payment" of the session: the device session asks it before a send is signed, and the
   // hook reads the setting with the same object.
@@ -151,6 +158,8 @@ function SparkLink({
     const shown = handbookSession();
     if (shown) {
       setSession(shown);
+      // Only where the handbook session is shown (never in a production build): its scripted requests of the device.
+      setDeviceLnurl(window.__dfxHandbookSparkLnurl);
       return undefined;
     }
     let current = true;
@@ -159,12 +168,15 @@ function SparkLink({
     };
     let device: ReturnType<ReturnType<typeof createWalletClient>['sparkSession']>;
     try {
-      device = createWalletClient().sparkSession(open, {
+      const client = createWalletClient();
+      const config = {
         families: { spark: true },
         sparkNetwork,
         ...(sparkLocalSspKey === undefined ? {} : { sparkLocalSsp: { identityPublicKey: sparkLocalSspKey } }),
         ...(sparkLocalOperatorsKey === undefined ? {} : { sparkLocalOperators: JSON.parse(sparkLocalOperatorsKey) }),
-      });
+      };
+      device = client.sparkSession(open, config);
+      setDeviceLnurl(client.sparkLnurl(config));
     } catch {
       fail();
       return undefined;
@@ -174,6 +186,7 @@ function SparkLink({
     return () => {
       current = false;
       setSession(undefined);
+      setDeviceLnurl(undefined);
       setUnavailable(false);
       device.disconnect().catch(() => undefined);
     };
@@ -218,9 +231,14 @@ function SparkLink({
     onChange(
       unavailable
         ? { status: 'unavailable' }
-        : { status: 'open', wallet, lookups: { createLnurlLookup, getLnurlLookup, renewLnurlLookup } },
+        : {
+            status: 'open',
+            wallet,
+            lookups: { createLnurlLookup, getLnurlLookup, renewLnurlLookup },
+            ...(deviceLnurl ? { deviceLnurl } : {}),
+          },
     );
-  }, [wallet, unavailable, createLnurlLookup, getLnurlLookup, renewLnurlLookup]);
+  }, [wallet, unavailable, createLnurlLookup, getLnurlLookup, renewLnurlLookup, deviceLnurl]);
   useEffect(() => () => onChange(undefined), []);
 
   return null;

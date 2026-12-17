@@ -38,6 +38,12 @@ import {
   SPARK_MERCHANT_VALID,
 } from '../components/home/wallet/passkey-spark-merchant';
 import { SPARK_LOOKUP_RENEW } from '../components/home/wallet/passkey-spark-send';
+import {
+  SPARK_DEVICE_ADDRESS,
+  SPARK_DEVICE_FETCHING_HINT,
+  SPARK_DEVICE_RANGE,
+  SPARK_DEVICE_UNREACHABLE,
+} from '../components/home/wallet/passkey-spark-device-lnurl';
 
 // The texts of scan to pay (a payment link, an LNURL-pay or a Lightning address): the lookup, its refusals, the sentence
 // of every failure code of wallet-api's lookup, the codes of its routes and the device's check of the invoice.
@@ -64,10 +70,15 @@ const scanToPayKeys = [
   PASSKEY_ERROR_LOOKUP_NOT_READY,
   PASSKEY_ERROR_LOOKUP_FAILED,
   PASSKEY_ERROR_LOOKUP_CONFLICT,
+  // Owner decision D2, reversed flow: the device fetches the invoice of a third-party server itself.
+  SPARK_DEVICE_FETCHING_HINT,
+  SPARK_DEVICE_RANGE,
+  SPARK_DEVICE_ADDRESS,
+  SPARK_DEVICE_UNREACHABLE,
 ];
 
 it('translates every text of scan to pay in German, French and Italian', () => {
-  expect(new Set(scanToPayKeys).size).toBe(32);
+  expect(new Set(scanToPayKeys).size).toBe(36);
   for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
     const home = messages as Record<string, string>;
     for (const key of scanToPayKeys) {
@@ -76,6 +87,8 @@ it('translates every text of scan to pay in German, French and Italian', () => {
       expect(home[key]).toBe(home[key].trim());
       expect(home[key]).not.toBe(key);
     }
+    expect(home[SPARK_DEVICE_RANGE]).toContain('{{min}}');
+    expect(home[SPARK_DEVICE_RANGE]).toContain('{{max}}');
   }
 });
 
