@@ -24,6 +24,13 @@ scanned from an image (BOLT11, Lightning address, payment link, BIP-21 with an i
 plain Bitcoin address on-chain), the own Lightning address on the local domain `wallet.e2e.test`, sign-out and
 restore, and "Passkey before every payment" with a wrong passkey.
 
+The swap cases (`specs/spark-swap-kept.spec.ts`) add the leaf swap the user confirmed, through the real device: kept
+when a refresh reorders the leaves between offer and confirmation, offered anew with a second confirmation when its
+leaves are taken. This branch sits on the app commit `87f39e57` of `test/passkey-wallet-lightning-app-fixes`
+(`fix/passkey-wallet-passkey-not-verified-text` `3799953b` with the change of
+`fix/passkey-wallet-lookup-receiver-codes` `7cc88fa0`, a fresh commit), and wallet-api takes
+`fix/spark-swap-kept-plan` `0ec75934` and `fix/lightning-address-lookup-reasons` `9c756c49` (`scripts/pins.sh`).
+
 ## Running it
 
 ```bash
@@ -437,15 +444,16 @@ Defects of scan to pay (stage 2):
 Spark address and the payer of A's address) and one merchant of the local DFX API; the scan helpers of stage 2 are in
 `specs/fixtures/scan-to-pay.ts`. Before each payment the leaves of the last one are left to settle
 (`settleSparkLeaves`); a payment that ends `swap-changed` is started again once, as its screen asks, and counted
-(`SWAP-CHANGED` line, see the defects).
+(`SWAP-CHANGED` line, see the defects). Every attempt of a payment prints an `ATTEMPT` line with the status and the
+code its send ended with in wallet-api, the restart too.
 
-| Case                            | What it does and asserts                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. receive                      | An invoice of 3,000 sats and one of 5 CHF (6,896 sats at the price mock): QR shown, "Copy invoice" puts exactly the invoice on the clipboard, "Expires …", Alice pays, the screen turns to "Payment received" by itself; the desk shows the balance in sats and CHF, the portfolio's total and "Bitcoin Spark" with the same value; both payments in the one history list (no list of their own)                                                  |
-| 2. send by scanned QR image     | Each code as a PNG on the camera: BOLT11 (1,000), Lightning address `shop@merchant.e2e.test` (1,200), payment link of the DFX API (10 CHF, `Completed`), BIP-21 with `lightning=` BOLT11 (1,000, Lightning first) and with `lightning=` LNURL (1,300), the Spark address of R (1,500): six sends published, each paid exactly; a plain Bitcoin address: "Bitcoin (on-chain)" with its sentence, 0.0002 BTC broadcast and in the mempool (regtest) |
-| 3. own Lightning address        | Settings: claim `sa…`: `sa…@wallet.e2e.test` and "Payments to this address are not possible yet."; Receive › Lightning › Lightning address shows it; R scans it: the lookup ends refused ("The receiver's server refused this payment request."), no send - not settled (L3 is blocked)                                                                                                                                                           |
-| 4. sign-out and restore         | A's desk before (balance, history entries); sign-out; passkey A imported into a separate Chromium profile does not unlock (the virtual authenticator exports no PRF secret); the fresh profile on A's device (cookies, storage, IndexedDB and caches of the site removed): log in with passkey A, the same balance, every history entry and the Lightning address back; passkey B in its own profile: 0 sats, "No transactions yet.", no address  |
-| 5. passkey before every payment | Switched on in Settings; a payment of 2,000 sats asks the passkey (`payment-confirmation/begin` 200) and is published; B's key under A's credential id, and B's credential as it is: not published, no signature stored, Alice gets nothing, the send's end is not `swap-changed`                                                                                                                                                                 |
+| Case                            | What it does and asserts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. receive                      | An invoice of 3,000 sats and one of 5 CHF (6,896 sats at the price mock): QR shown, "Copy invoice" puts exactly the invoice on the clipboard, "Expires …", Alice pays, the screen turns to "Payment received" by itself; the desk shows the balance in sats and CHF, the portfolio's total and "Bitcoin Spark" with the same value; both payments in the one history list (no list of their own)                                                                                                                                                                                              |
+| 2. send by scanned QR image     | Each code as a PNG on the camera: BOLT11 (1,000), Lightning address `shop@merchant.e2e.test` (1,200), payment link of the DFX API (10 CHF, `Completed`), BIP-21 with `lightning=` BOLT11 (1,000, Lightning first) and with `lightning=` LNURL (1,300), the Spark address of R (1,500): six sends published, each paid exactly; a plain Bitcoin address: "Bitcoin (on-chain)" with its sentence, 0.0002 BTC broadcast and in the mempool (regtest)                                                                                                                                             |
+| 3. own Lightning address        | Settings: claim `sa…`: `sa…@wallet.e2e.test` and "Payments to this address are not possible yet."; Receive › Lightning › Lightning address shows it; R scans it while A is open: the lookup ends `notAvailableYet`, "Payments to this Lightning address are not available yet. Nothing was paid.", no send - not settled (L3 is blocked)                                                                                                                                                                                                                                                      |
+| 4. sign-out and restore         | A's desk before (balance, history entries); sign-out; R scans A's address again until the lookup ends `receiverOffline`, "The receiver's wallet is offline right now. Nothing was paid.", no send; passkey A imported into a separate Chromium profile does not unlock (the virtual authenticator exports no PRF secret); the fresh profile on A's device (cookies, storage, IndexedDB and caches of the site removed): log in with passkey A, the same balance, every history entry and the Lightning address back; passkey B in its own profile: 0 sats, "No transactions yet.", no address |
+| 5. passkey before every payment | Switched on in Settings; a payment of 2,000 sats asks the passkey (`payment-confirmation/begin` 200) and is published; B's key under A's credential id (signature 400 `ChallengeInvalid`, "Your passkey could not be verified. Nothing was sent or changed."), and B's credential as it is: not published, no signature stored, Alice gets nothing, the send's end is not `swap-changed`                                                                                                                                                                                                      |
 
 Defects of stage 3:
 
@@ -460,19 +468,95 @@ Defects of stage 3:
   `DestinationUnrecognized`, "This payment request cannot be paid"). Fixed on `fix/spark-lnurl-lookup-bip21` `36bab14f`
   (the lookup reads a BIP-21 URI by its `lightning` value and refuses what the destination check refuses); 2 of 12 of
   its tests fail on `ca221be5`, mutations Q01 to Q05 killed, the service 100 % covered. The integration takes it.
-- **A confirmed payment can end `swap-changed` with nothing changed by the user (wallet-api, sync service, open).** Every
-  Lightning payment of these wallets needs a leaf swap; at the confirmation the swap is built again and must equal
-  the one confirmed (amount, fee, value to swap). In the runs of 2026-12-17, 3 of 26 swaps did not, the first check
-  threw before any sign request (no signature, nothing sent), also after 10 s without a change of the leaves; the
-  screen says "The payment no longer matches what you confirmed. ... Please start the payment again." Whether the
-  SDK's package or the fee differed is not recorded (the plan at the confirmation is not stored). Not fixed: it needs
-  the plan of both moments, which wallet-api does not keep. In the two clean runs below: run 1 none; run 2 the BOLT11
-  payment, and its one restart failed as well (its error code is not recorded: the harness logs only the first
-  attempt), which turned case 2 red and, through the restarted worker, cases 4 and 5.
+- **A confirmed payment could end `swap-changed` with nothing changed by the user (wallet-api, sync service).** Every
+  Lightning payment of these wallets needs a leaf swap; at the confirmation the swap was built again and had to equal
+  the one confirmed (amount, fee, value to swap). While `-8` was built, 3 of 26 swaps did not; in its clean run 2 the
+  BOLT11 payment and its restart did not, which turned case 2 red and, through the restarted worker, cases 4 and 5. The cause:
+  SDK 0.28.3 selects the leaves of a swap in the order its tree store returns them (`SLIM_LEAF_CANDIDATES_SQL` has no
+  ORDER BY; the plan is a bitmap heap scan, so the order is the order of the rows), and a refresh of the leaves deletes
+  and inserts the rows again. Fixed on `fix/spark-swap-kept-plan` `0ec75934` (on `36bab14f`): the swap package shown
+  at the prepare is kept with the send and carried out while its leaves are held; when they are not, nothing is
+  signed and the send is offered anew for a second confirmation. The cases of "The swap the user was shown" below are
+  red on the chain without it (`swap-changed` in both) and green with it.
+- **A payer of an own Lightning address was told "refused" (wallet-api lookup and app).** wallet-api's own LNURL-pay
+  callback answers "Payments to this Lightning address are not available yet" while the receiver's session is live and
+  "receiver offline" while it is not; the lookup turned both into `refused`. Fixed on
+  `fix/lightning-address-lookup-reasons` `9c756c49` (wallet-api: `notAvailableYet`, `receiverOffline`) and
+  `fix/passkey-wallet-lookup-receiver-codes` `7cc88fa0` (app: a sentence for each, "Try again" for the offline one);
+  cases 3 and 4 assert both. The app branch leaves one unit test behind: `passkey-scan-to-pay-translations.test.ts`
+  still pins 31 texts of scan to pay, the two new sentences make 33 (both translated); 1 of its 3 tests fails on
+  `7cc88fa0` and on this branch's app commit. Fixed on `fix/passkey-wallet-lookup-receiver-codes-count` (on
+  `7cc88fa0`); not taken into the app commit of this branch, which the Full-Stack test does not run.
+- **A passkey answer wallet-api could not verify got the generic sentence (app).** B's key under A's credential id
+  (400 `ChallengeInvalid`) showed "Something went wrong. Your bitcoin is safe."; fixed on
+  `fix/passkey-wallet-passkey-not-verified-text` `3799953b`: "Your passkey could not be verified. Nothing was sent or
+  changed. Please try again with the passkey of this wallet." Case 5 asserts it.
+
+### The swap the user was shown
+
+`specs/spark-swap-kept.spec.ts`, in the same project after stage 3. Each case has a wallet of its own with three leaves
+(8,192, 2,048 and 1,024 sats, one receive each) and pays Alice 3,000 sats (fee 14): the swap is either the leaf of
+8,192 or the two small leaves, by the order of the rows. The test reads the swap the confirmation shows, the swap
+package wallet-api kept (`swap_package`) and the rows of the SDK's tree store (`wallet-spark-db`), changes the store
+between the offer and the confirmation, and asserts what the device signs (`spark_sign_request` of the send).
+
+| Case                                  | Between offer and confirmation                                                                                                                                                                                                                                | Asserted with `0ec75934`                                                                                                                                                                                                                                                          | On the chain without it                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| (i)a a refresh reorders the leaves    | the wallet's unreserved leaf rows deleted and inserted again in one transaction, as `set_leaves` of the SDK's Postgres tree store does, until the store's own selection query returns an order whose swap is the other one (one refresh was enough each time) | one "Confirm and send"; the swap's `prepareTransfer` and `signFrost` name exactly the leaves shown; `swap_sats` the value shown; published; Alice exactly 3,000; one send                                                                                                         | `swap-changed` at the confirmation, no sign request, nothing sent                                |
+| (i)b the leaves of the swap are taken | a reservation of the wallet's own store (purpose `Payment`, as a payment that holds leaves) on the leaves of the swap shown                                                                                                                                   | the offer comes again with the other swap value (8,192 after 3,072, or the reverse); the send `prepared` again with `confirmed_at` null; no sign request of the send before the second yes; the second "Confirm and send" publishes it with the other leaves; Alice exactly 3,000 | `swap-changed`, "The payment no longer matches what you confirmed. ... start the payment again." |
+
+In the three runs of these cases on the old chain, in two of six wallets the rows read right after the offer were
+already in an order whose swap is not the one the SDK had selected for the offer: the reorder happens by itself.
 
 ## Measured
 
-### The project `spark-cases` with stage 3, twice from a clean state
+### The project `spark-cases` with stage 3 and the swap cases, twice from a clean state
+
+2026-12-17, one work VM (8 CPU, 16 GiB and 16 GiB of swap, arm64). Each run is `scripts/run.sh --project=spark-cases`
+with `E2E_SPARK=1` on removed volumes: setup, stage 1, stage 2, stage 3, the swap cases; the log of the sync service is
+kept for every run (`spark send ended`, `spark swap offered again`, `spark swap carried out`). The wallet-api
+integration of `scripts/pins.sh` at this branch (`0ec75934` and `9c756c49` in the place of `36bab14f`; tree
+`63fe085e`), packages `dfff29bc`, the app `87f39e57`, the loc patch with Spark, `dfxHistory`, `walletLightningAddress`
+and `lightningAddress` on. Both runs on this branch at `a07bb937`, one after the other, nothing changed between them.
+
+| Run | Stage 1  | Stage 2                                           | Stage 3 | Swap cases | `run.sh`    |
+| --- | -------- | ------------------------------------------------- | ------- | ---------- | ----------- |
+| 1   | 15 of 15 | 7 of 8; failed: link without Lightning (open, D3) | 5 of 5  | 2 of 2     | 53 min 15 s |
+| 2   | 15 of 15 | 7 of 8, the same failure                          | 5 of 5  | 2 of 2     | 39 min 36 s |
+
+Run 1 includes the first build of the app images on that VM.
+
+Stage 3 and the swap cases, seconds per step, run 1 / run 2:
+
+| Case and step                                          | On the screen and in the rows (the same in both runs unless named)                                                                                                                                              | Run 1                              | Run 2                |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------- |
+| 1. invoices of 3,000 sats and 5.00 CHF; Alice pays     | QR, copy, expiry; "Payment received"; Total balance CHF 7.18; both receives in the one list                                                                                                                     | 1.9 + 9.9; 1.9 + 4.9               | 1.9 + 9.9; 1.9 + 4.9 |
+| 2. six scanned Lightning payments                      | BOLT11 1,000, Lightning address 1,200, payment link 14,424 (`PL` Completed), BIP-21 BOLT11 1,000, BIP-21 LNURL 1,300, Spark address 1,500: each published at the first attempt                                  | 4.3 to 6.3                         | 4.2 to 6.3           |
+| 2. plain Bitcoin address                               | "Bitcoin (on-chain)"; 20,000 sats broadcast on regtest                                                                                                                                                          | 0.4 + 1.0                          | 0.4 + 1.0            |
+| 3. R pays A's address while A is open                  | `notAvailableYet`: "Payments to this Lightning address are not available yet. Nothing was paid."; no send; not settled                                                                                          | 0.9                                | 0.7                  |
+| 4. R pays A's address after A signed out               | `receiverOffline`: "The receiver's wallet is offline right now. Nothing was paid. Please try again later." with "Try again"; no send                                                                            | 48.9 (3 × `notAvailableYet` first) | 0.7                  |
+| 4. restore with passkey A; passkey B                   | balance 69,388, every history entry and the address back; B: 0, no history, no address                                                                                                                          | 0.9; 16.3                          | 1.1; 16.2            |
+| 5. E6: A pays 2,000; B's key; B's credential           | begin before the click, one assertion, 201, published; 400 and "Your passkey could not be verified. Nothing was sent or changed."; not asserted, "The passkey was not confirmed."                               | 21.5; 20.6; 17.8                   | 21.5; 20.4; 17.7     |
+| (i)a offer; refresh in another order; one confirmation | swap shown 8,192 (rows 2,048 · 1,024 · 8,192 / 8,192 · 2,048 · 1,024); after the refresh 1,024 · 2,048 · 8,192, whose swap is 1,024 + 2,048; the swap signed with the leaf of 8,192; published                  | 2.1; 0.0; 3.9                      | 2.2; 0.0; 3.9        |
+| (i)b offer; leaves taken; offered anew; second yes     | run 1: 8,192 shown, taken, offered anew with 3,072; run 2: 3,072 shown, taken, offered anew with 8,192; `prepared`, `confirmed_at` null, no sign request before the second yes; published with the other leaves | 2.1; 2.1; 3.9                      | 2.1; 2.1; 3.9        |
+
+Every attempt of a payment (`ATTEMPT` lines, stage 3), both runs alike: the six scanned payments and the E6 payment
+of passkey A published at attempt 1 (no restart, `SWAP-CHANGED` empty); B's key: the send stays `prepared` without a
+code (nothing signed); B's credential: `refused` / `user-declined`.
+
+The sync service's end of every send and every swap (its log), both runs alike: 24 swaps carried out as kept
+(`plan: kept`), one offered again (`reason: leaves`, case (i)b), no `swap-changed`; four sends ended, each the end its
+stage 1 case asserts: `prepare` / `swap-cap`, `swap` / `answer-too-large`, `swap` / `expired`, `swap` /
+`swap-interrupted`.
+
+Refused sign requests (`REFUSED` lines, every device of the run): `prepareTransfer` / `send` / `answer-too-large`, 1 in
+each run (stage 1, the refusal the case expects). Stage 2, stage 3 and the swap cases: 0 in both runs.
+
+The wallet-api suites on this integration (`891d4719`, the same pins), each on a fresh Postgres, before the runs:
+types, `test` (4,056 passed, 73 skipped), `test:spark` (593), `test:sync` (3,223), `check:architecture` (165), lint and
+the formatter's check, all exit 0.
+
+### The project `spark-cases` with stage 3, twice from a clean state (`-8`)
 
 2026-12-17, one work VM (8 CPU, 16 GiB, arm64). Each run is `scripts/run.sh --project=spark-cases` with `E2E_SPARK=1`
 on removed volumes: setup, stage 1, stage 2, stage 3. The wallet-api integration `1d59c45e` (the heads of the stage 3
@@ -791,6 +875,11 @@ Not real in the cases of `spark-cases`, by design of the case:
 - The device latency is a delay in the browser's network path of the device's answers (`delayDeviceAnswers`); the
   device signs at its own speed.
 - The stale price is a price source that fails for over a minute; the changed price is a price the mock answers.
+- The swap cases change the SDK's tree store from the test: (i)a writes the wallet's leaf rows again in another order
+  as a refresh of the leaves writes them (same rows, values and data; not a refresh the SDK ran), (i)b puts a
+  reservation of purpose `Payment` on the leaves of the swap shown (not a payment that holds them). A real spend of
+  those leaves between offer and confirmation needs a second device of the same wallet, and wallet-api allows one Spark
+  session per identity; the device, wallet-api, the sync service, the SDK's swap and the payment are real.
 
 Not covered by a green run:
 
