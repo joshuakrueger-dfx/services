@@ -192,6 +192,9 @@ and the size and leaf count of every sign request; see "Leaves".
 
 ## What is integrated
 
+The heads of the newest runs (after the owner decisions of 2026-12-17) are named in `scripts/pins.sh` and in the
+first section of "Measured"; the list below is the chain as it was first integrated.
+
 - wallet-api, base DFXswiss develop `f1fe45e9`, nine heads in this order (`scripts/pins.sh`): `7b5c6cf6`
   (`feat/spark-sync-fiat-rates`), the scan-to-pay stack at its fix `fix/spark-scan-to-pay-host-refusal` `9e79a82f`
   (defects below), on `feat/spark-scan-to-pay-send` `6b66091d` (on
@@ -239,9 +242,11 @@ Two harness-side patches, applied to a copy at image build and in no product bra
 Scan to pay in the Spark run (`compose.spark.yml`): the DFX API runs with payment links and Lightning on (as in every
 run) and, in the Spark run only, with `PayIn` and `PayInRegistration`, the jobs that look up the open invoices and book
 a paid one. wallet-api and its sync service get `LNURL_LOCAL_ORIGINS` (the loc host list is empty):
-`http://localhost:3000=http://api:3000` (the local DFX API writes `http://localhost:3000` into its links) and
-`https://merchant.e2e.test=http://spark-alice:8080` (Alice's merchant: a Lightning address `shop@merchant.e2e.test` and
-a plain LNURL-pay, `images/alice`, because the DFX API has no Lightning-address route). The project `spark-cases`
+`http://localhost:3000=http://spark-alice:8081` (the local DFX API writes `http://localhost:3000` into its links; port
+8081 of Alice's control service passes every request on to `http://api:3000` and lies only for a link the D1 case
+names) and `https://wallet.e2e.test=http://wallet-lnurl:8080`. Alice's merchant (a Lightning address
+`shop@merchant.e2e.test` and a plain LNURL-pay, `images/alice`) is no longer on that list since owner decision D2: the
+device asks it itself, through tls-edge (section "The owner decisions of 2026-12-17"). The project `spark-cases`
 depends on the setup project, which seeds the fresh price rules the DFX API prices a payment link with.
 
 ## Merge conflicts resolved (wallet-api)
@@ -508,7 +513,107 @@ between the offer and the confirmation, and asserts what the device signs (`spar
 In the three runs of these cases on the old chain, in two of six wallets the rows read right after the offer were
 already in an order whose swap is not the one the SDK had selected for the offer: the reorder happens by itself.
 
+### The owner decisions of 2026-12-17
+
+D1 the device fetches the DFX invoice of a payment link itself; D2 Lightning addresses and LNURL-pay of third-party
+servers are paid, the device fetches pay request and invoice itself and exactly that invoice is paid; D3 the DFX API's
+404 `No BTC transfer amount found` is "not supported"; G1 the on-chain fallback of a BIP-21 URI is labelled; the own
+Lightning address of wallet-api is stopped and the official DFX design is integrated in the app and the package, its
+wallet-api side (DFXswiss/wallet-api#174, #175, #198) not. `specs/spark-decisions.spec.ts` (D1, D2) runs after the
+swap cases; D3 is the stage 2 case "a payment link without Lightning", G1 and the Lightning address are in stage 3.
+
+Harness for them: Alice's control service is also a third-party LNURL server (`/third/<host>/...`, a new invoice per
+callback, with CORS unless the host is `nocors.…`) and a proxy of the DFX API on port 8081, through which wallet-api
+and its sync service reach the DFX API (`LNURL_LOCAL_ORIGINS`) and which lies for a payment link a case names
+(`POST /dfx-proxy/lie`: the invoice of the callback replaced by one of Alice with the same amount and description
+hash). Alice's merchant `merchant.e2e.test` is no longer on wallet-api's local list: under D2 only DFX API hosts are
+resolved by wallet-api, every other server by the device. tls-edge answers `merchant.e2e.test`,
+`thirdparty.e2e.test` and `nocors.thirdparty.e2e.test`, and the browser maps them onto it (`scanCameraArgs`,
+`fixtures/third-party.ts`).
+
+| Case                                  | What it does and asserts                                                                                                                                                                                                                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1 dishonest                          | A payment link of 5.00 CHF; the proxy lies for it; scanned, the merchant confirmation of what wallet-api looked up, confirmed: the device asks the DFX API itself, refuses, no sign request of the send answered (the leaf swap included), the substitute unpaid, the payment `Pending` without pay-in |
+| D2 Lightning address, plain LNURL-pay | `shop@thirdparty.e2e.test` and an LNURL of `https://thirdparty.e2e.test/lnurlp/plain`: the browser asks pay request and callback (wallet-api asks nothing), one invoice issued, exactly that one paid with the amount entered, one send                                                                |
+| D2 without CORS                       | `shop@nocors.thirdparty.e2e.test`: the server answers 200 without CORS, the browser fails the request, the screen says "The wallet could not reach the receiver's server. The server may not allow requests from this app, …. Nothing was paid.", no send, no sign request                             |
+| D3                                    | A payment link offered on Ethereum only: "This payment request is not supported" (`noLightning`), no send                                                                                                                                                                                              |
+| G1 (stage 3, case 2)                  | `bitcoin:<address>?amount=0.0001&lightning=<expired invoice>`: the amount step says "On-chain, not Lightning" with the reason, "Check the payment" repeats it with the on-chain fee; not broadcast                                                                                                     |
+| Lightning address (stage 3, 3 and 4)  | Settings and Receive show the official address's state (pending, failed or off), never an address; the restore shows the same state, passkey B none                                                                                                                                                    |
+
+Defect of the decisions, fixed: **the direct check (D1) ran after the leaf swap (packages).** A payment link that
+needs a leaf swap was confirmed, swapped and the swap's sign requests answered before the device asked the DFX API for
+the invoice; the check ran only before the package's signature. With a lying wallet-api the device refused the payment,
+but only after it had swapped the wallet's leaves for it (Full-Stack run on `b9716501`: `prepareTransfer`, `signFrost`,
+`prepareClaim` and the leaf keys of the swap answered). Fixed on `fix/wallet-spark-direct-check-before-swap`
+`40a10dff` (on `b9716501`): the check runs after the yes to the swap, before the swap is confirmed. 3 of 46 tests of
+`spark-dishonest-server-lnurl.test.ts` fail on `b9716501`; mutations: the check removed, the quote not checked again,
+the check moved after the swap's confirmation, all killed (a fourth, `&& !confirmed`, is equivalent: the yes to a swap
+clears it); the lines of the fix covered; the wallet package 3,660 of 3,660.
+
 ## Measured
+
+### The project `spark-cases` after the owner decisions of 2026-12-17, twice from a clean state (`-10`)
+
+2026-12-17, work VMs of 8 CPU, 16 GiB and 16 GiB of swap, arm64. Each run is `scripts/run.sh --project=spark-cases`
+with `E2E_SPARK=1` on removed volumes: setup, stage 1, the swap cases, the decisions (D1, D2), stage 2, stage 3. The
+wallet-api integration of `scripts/pins.sh` at this branch (`c61d93e0` D2 on `d5d802a6` on `6f36b417` D3, and
+`abe0dfc2` G1 on `0ec75934`, both on `36bab14f`; the conflict of `abe0dfc2` resolved by `resolve_decisions.py`; head
+`f89eef5`, tree `57405cb3`; the two lines alone, resolved the same way, are the fork branch
+`integration/spark-decisions` `1405336d`), packages `40a10dff` (the fix below, on `b9716501`, which carries DFXswiss/packages#363),
+the app `8ec652ed`, the loc patch with Spark on. Both runs on this branch at `ed142ab6`; nothing changed between them.
+Run 2 ran on a new work VM (the first was lost during the first try of run 2), with the same integration tree and the
+first build of the app images on that VM.
+
+| Run | Stage 1  | Swap cases | Decisions D1, D2 | Stage 2 (D3 included) | Stage 3 (G1, address) | `run.sh`    |
+| --- | -------- | ---------- | ---------------- | --------------------- | --------------------- | ----------- |
+| 1   | 15 of 15 | 2 of 2     | 4 of 4           | 8 of 8                | 5 of 5                | 43 min 18 s |
+| 2   | 15 of 15 | 2 of 2     | 4 of 4           | 8 of 8                | 5 of 5                | 49 min 18 s |
+
+Every step in seconds, run 1 / run 2 (the screens and rows were the same in both runs unless named):
+
+| Case and step                                                 | On the screen and in the rows                                                                                                                                                                                         | Run 1                            | Run 2                            |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------- |
+| D1 dishonest: scan; confirm                                   | merchant confirmation of CHF 5.00 (what wallet-api looked up); after the yes: "The invoice no longer matches the payment request you saw, or it has run out. Nothing was signed."; 1 invoice substituted by the proxy | 1.9; 0.1                         | 1.9; 0.1                         |
+| D1 dishonest: rows                                            | no sign request of the send (the leaf swap included); the substitute `PENDING` at Alice; the payment `Pending`, 0 pay-ins                                                                                             |                                  |                                  |
+| D2 Lightning address `shop@thirdparty.e2e.test`               | amount asked by the device's own view; confirmation; published; the server: `/.well-known/lnurlp/shop` 200 (CORS), `/lnurlp/cb/shop` 200 (CORS); 1 invoice issued, exactly it paid with 1,700                         | 0.4; 1.9; 3.9                    | 0.4; 1.9; 3.9                    |
+| D2 plain LNURL-pay `https://thirdparty.e2e.test/lnurlp/plain` | the same; `/lnurlp/plain` 200, `/lnurlp/cb/plain` 200; 1 issued, paid with 1,900                                                                                                                                      | 0.4; 1.9; 3.9                    | 0.4; 1.9; 3.9                    |
+| D2 without CORS `shop@nocors.thirdparty.e2e.test`             | "The wallet could not reach the receiver's server. The server may not allow requests from this app, …"; the server answers 200 without CORS, the browser: `net::ERR_FAILED`; no send, no sign request                 | 0.4                              | 0.4                              |
+| D3 a payment link without Lightning                           | "This payment request is not supported" (`noLightning`), no send                                                                                                                                                      | 0.9                              | 0.9                              |
+| G1 BIP-21 with an expired `lightning=`                        | "On-chain, not Lightning — The Lightning invoice of this code has expired."; "Check the payment": 0.0001 BTC, network fee 282 sats, the same label; not broadcast                                                     | 2.2                              | 2.4                              |
+| The official Lightning address: Settings; Receive             | state `off`: no Settings group, no Receive choice, no address (not settled)                                                                                                                                           | 3.1; 3.1                         | 3.1; 3.1                         |
+| Restore with passkey A; passkey B                             | balance 69,388, every history entry, the address state `off` as before; B: 0, no history, `off`                                                                                                                       | 0.9; 16.1                        | 1.0; 16.1                        |
+| E6: A pays 2,000; B's key; B's credential                     | published; 400, "Your passkey could not be verified. Nothing was sent or changed."; not asserted, "The passkey was not confirmed."                                                                                    | 21.5; 20.5; 17.7                 | 21.5; 21.4; 17.7                 |
+| Stage 3: six scanned Lightning payments                       | BOLT11 1,000, Lightning address 1,200 (merchant, device-fetched), payment link 14,424 (Completed), BIP-21 BOLT11 1,000, BIP-21 LNURL 1,300, Spark address 1,500                                                       | 4.2 to 6.2                       | 4.2 to 6.3                       |
+| Stage 2: payment link; expired; amount changed                | paid once, Completed; `nothingToPay`; `amountChanged`, then 12.50 CHF paid                                                                                                                                            | 1.9 + 3.9; 10.9; 0.4 + 1.9 + 3.9 | 1.9 + 3.9; 10.9; 0.4 + 1.9 + 3.9 |
+| Swap cases (i)a; (i)b                                         | the swap shown carried out (run 1: 8,192; run 2: 3,072, after a refresh whose own swap would be 8,192); 8,192 shown, taken, offered anew with 3,072, published at the second yes                                      | 2.1; 3.9 / 2.9; 3.9              | 2.1; 3.9 / 2.9; 3.9              |
+
+Every attempt of a payment (`ATTEMPT` lines, stage 3), both runs alike: the six scanned payments and the E6 payment of
+passkey A published at attempt 1 (no restart, `SWAP-CHANGED` empty); B's key: the send stays `prepared` without a code
+(nothing signed); B's credential: `refused` / `user-declined`. D1: the send ends at the device's check before any sign
+request (no `ATTEMPT` restart, nothing retried).
+
+The sync service's end of every send and every swap (its log): four sends ended, each the end its stage 1 case asserts
+(`prepare` / `swap-cap`, `swap` / `answer-too-large`, `swap` / `expired`, `swap` / `swap-interrupted`), in both runs;
+swaps carried out as kept (`plan: kept`) 25 in run 1, 26 in run 2; one offered again (`reason: leaves`, case (i)b) in
+each; no `swap-changed`.
+
+Refused sign requests (`REFUSED` lines, every device of the run; method / job / reason, count): `prepareTransfer` /
+`send` / `answer-too-large`, 1 in each run (stage 1, the refusal the case expects). Swap cases, decisions (D1
+included: its device refused before it was asked to sign anything), stage 2 and stage 3: 0 in both runs.
+
+`f89eef5` passed the wallet-api suites on a fresh Postgres before the runs: types, `test` (4,055 passed, 73 skipped,
+1 failed: `electrum-connection.spec`, a timing test that passed 5 of 5 alone), `test:spark` (593), `test:sync` (3,223),
+`check:architecture` (165), lint and the formatter's check.
+
+The fork branch `integration/spark-decisions` (`c61d93e0` D2, then `788562a5` the change of `0ec75934` and `1405336d`
+the change of `abe0dfc2`, fresh signed commits; the tree of `1405336d`, `3ae0c3c2`, is exactly the merge of `c61d93e0`
+and `abe0dfc2` resolved by `resolve_decisions.py`; a signed merge commit cannot be made through the platform's commit
+operation, which writes commits of one parent). Its suites, each on a fresh Postgres (`scripts/test-wallet-api.sh`):
+types; `test` 3,885 passed, 73 skipped; `test:spark` 476 (in the first pass, beside the starting stack, 1 failed:
+`spark.db-spec.ts` "creates send requests up to the open limit …", whose wait `notified(5)` counts the notifications of
+every channel and ended before the last one of the send channel arrived; 3 of 3 passes alone on `1405336d`, on
+`788562a5` and on `c61d93e0`); `test:sync` 3,143; `check:architecture` 160; lint; `format:check` (sources and
+Markdown).
 
 ### The project `spark-cases` with stage 3 and the swap cases, twice from a clean state
 
@@ -862,7 +967,13 @@ Not real in scan to pay:
   to itself. In production the user's Spark wallet pays an invoice of DFX's Spark wallet; here it pays an invoice of
   another Lightning node, over the channel of the SSP's node.
 - The Lightning address and the plain LNURL-pay are a merchant of Alice's control service (`images/alice`), because
-  the DFX API has no Lightning-address route; the payment link is the DFX API's own.
+  the DFX API has no Lightning-address route; the payment link is the DFX API's own. Since owner decision D2 the
+  merchant and the third-party servers are asked by the device in the browser: the browser has no DNS for their
+  names, its launch arguments map them onto tls-edge, which answers them over HTTPS with the run's certificate
+  authority and passes each request on to Alice's control service. The browser's own CORS check is real.
+- The dishonest server of D1 is a proxy of the harness in front of the DFX API (Alice's control service, port 8081)
+  that wallet-api and its sync service reach the DFX API through; it changes nothing unless a case tells it to lie for
+  one payment link.
 - The merchant's route comes from the factory's SQL (no free Lightning deposit in the harness's seed); the link and its
   payments are created through the API.
 - The quote expiry (300 s) is waited out in real time in the case "amount changed"; nothing shortens it.
