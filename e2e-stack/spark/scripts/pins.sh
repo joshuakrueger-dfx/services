@@ -20,10 +20,11 @@ WALLET_API_BASE="${WALLET_API_BASE:-f1fe45e9}"
 # hostNotAllowed and its sentence). Stage 3 is the stack on 9e79a82f: feat/spark-lightning-receive 341cc7bd,
 # feat/spark-lightning-history a48bb5a9, feat/spark-sync-fiat-rates-2 730eebf1, feat/spark-portfolio-lightning
 # f4345802, feat/spark-lightning-address-storage db4a3ed8, feat/spark-lightning-address-lnurl fd91e001 and
-# feat/spark-destination-bip21-lnurl ca221be5; its head is merged in the place of 12395dd2. The stack carries ports of
-# feat/spark-receive-paid-balance-fiat 0502198a (its 0026677) and feat/spark-payments-contract c455b8cb (its 8cd59c5),
-# so those two are no longer merged on their own.
-WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 ca221be5 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045}"
+# feat/spark-destination-bip21-lnurl ca221be5, taken at fix/spark-lnurl-lookup-bip21 36bab14f (on ca221be5: the
+# lookup reads a BIP-21 URI by its lightning value, as the destination check answers it); its head is merged in the
+# place of 12395dd2. The stack carries ports of feat/spark-receive-paid-balance-fiat 0502198a (its 0026677) and
+# feat/spark-payments-contract c455b8cb (its 8cd59c5), so those two are no longer merged on their own.
+WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 36bab14f 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045}"
 
 # packages: feat/wallet-lightning-address dfff29bc, on feat/wallet-history-spark-entry 0231f3f3, on
 # feat/wallet-spark-receive-fiat 270564df, on feat/wallet-spark-scan-to-pay-check c89f0bfa (the device's check of LNURL
