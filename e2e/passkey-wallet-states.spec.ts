@@ -15,7 +15,7 @@ import {
   type DeskHistoryRow,
   type DeskRouteOptions,
 } from './helpers/passkey-wallet';
-import { DESK_ACCOUNT_ID } from './helpers/passkey-wallet';
+import { DESK_ACCOUNT_ID, LIGHTNING_ADDRESS_DOMAIN } from './helpers/passkey-wallet';
 import { openCameraFixture } from './helpers/passkey-spec';
 import { installPortfolioRoutes } from './helpers/passkey-portfolio';
 import { installDeskAuthenticator } from './passkey-desk-authenticator';
@@ -3284,5 +3284,94 @@ test.describe('Passkey before every payment states', () => {
       'The passkey was not confirmed. Nothing was sent.',
     );
     await shot(page, 'passkey-lightning-passkey-declined.png');
+  });
+});
+
+// The account's own Lightning address: switch walletLightningAddress (on locally, so the images are made with it),
+// Spark on and wallet-api's feature lightningAddress, which the config fixture switches on here. The address and its
+// claim are fixtures of wallet-api's routes on the example domain LIGHTNING_ADDRESS_DOMAIN; they prove no payment.
+const LIGHTNING_ADDRESS_ON = { ...SPARK_FAMILIES, features: { lightningAddress: true } };
+const OWN_ADDRESS = { username: 'alice', address: `alice@${LIGHTNING_ADDRESS_DOMAIN}`, claimedAt: SPARK_SYNCED_AT };
+
+async function openLightningAddressSetting(
+  page: Page,
+  lightningAddress: NonNullable<DeskRouteOptions['lightningAddress']>,
+): Promise<Locator> {
+  await openSparkWallet(page, SPARK_RUNNING, { config: LIGHTNING_ADDRESS_ON, lightningAddress });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const group = page.getByTestId('passkey-lightning-address');
+  await group.scrollIntoViewIfNeeded();
+  return group;
+}
+
+test.describe('Own Lightning address states', () => {
+  test('offers to claim a name while the account has no address, and shows the claimed address', async ({ page }) => {
+    const group = await openLightningAddressSetting(page, { value: null });
+    await expect(group).toContainText('You have no Lightning address yet.');
+    await group.getByRole('textbox', { name: /Name/ }).fill('alice');
+    await shot(page, 'passkey-settings-lightning-address-claim.png');
+    await group.getByRole('button', { name: 'Claim address', exact: true }).click();
+    await expect(group.getByTestId('passkey-lightning-address-value')).toHaveText(`alice@${LIGHTNING_ADDRESS_DOMAIN}`);
+    await expect(group).toContainText('Payments to this address are not possible yet.');
+    await shot(page, 'passkey-settings-lightning-address-claimed.png');
+  });
+
+  test('says that the name is taken', async ({ page }) => {
+    const group = await openLightningAddressSetting(page, { value: null, claim: 'taken' });
+    await group.getByRole('textbox', { name: /Name/ }).fill('bob');
+    await group.getByRole('button', { name: 'Claim address', exact: true }).click();
+    await expect(group.getByRole('alert')).toHaveText('This name is taken.');
+    await shot(page, 'passkey-settings-lightning-address-taken.png');
+  });
+
+  test('asks before it releases the address, and offers the claim again', async ({ page }) => {
+    const group = await openLightningAddressSetting(page, { value: OWN_ADDRESS });
+    await group.getByRole('button', { name: 'Release address', exact: true }).click();
+    await expect(group.getByTestId('passkey-lightning-address-release-confirm')).toContainText(
+      'Release this Lightning address?',
+    );
+    await shot(page, 'passkey-settings-lightning-address-release.png');
+    await group.getByRole('button', { name: 'Release', exact: true }).click();
+    await expect(group.getByTestId('passkey-lightning-address-claim')).toBeVisible();
+  });
+
+  test('says Loading… until wallet-api answered the address', async ({ page }) => {
+    const loading = await openLightningAddressSetting(page, { value: null, read: 'hold' });
+    await expect(loading.getByRole('status')).toHaveText('Loading your Lightning address…');
+    await shot(page, 'passkey-settings-lightning-address-loading.png');
+  });
+
+  test('says that the address could not be loaded, with Try again', async ({ page }) => {
+    const group = await openLightningAddressSetting(page, { value: null, read: 'fail' });
+    await expect(group.getByTestId('passkey-lightning-address-failed')).toContainText(
+      'Your Lightning address could not be loaded',
+    );
+    await shot(page, 'passkey-settings-lightning-address-failed.png');
+  });
+
+  test('shows the address on Lightning receive as a QR code with Copy, and that it cannot receive yet', async ({
+    page,
+  }) => {
+    const receive = await openSparkReceive(page, SPARK_RUNNING, {
+      config: LIGHTNING_ADDRESS_ON,
+      lightningAddress: { value: OWN_ADDRESS },
+    });
+    await receive.getByRole('button', { name: 'Lightning address', exact: true }).click();
+    const view = page.getByTestId('passkey-lightning-address-receive');
+    await expect(view).toContainText(`alice@${LIGHTNING_ADDRESS_DOMAIN}`);
+    await expect(view.getByRole('note')).toHaveText('Payments to this address are not possible yet.');
+    await shot(page, 'passkey-spark-receive-lightning-address.png');
+  });
+
+  test('sends to Settings on Lightning receive while the account has no address', async ({ page }) => {
+    const receive = await openSparkReceive(page, SPARK_RUNNING, {
+      config: LIGHTNING_ADDRESS_ON,
+      lightningAddress: { value: null },
+    });
+    await receive.getByRole('button', { name: 'Lightning address', exact: true }).click();
+    await expect(page.getByTestId('passkey-lightning-address-none')).toHaveText(
+      'You have no Lightning address yet. Claim one in Settings.',
+    );
+    await shot(page, 'passkey-spark-receive-lightning-address-none.png');
   });
 });

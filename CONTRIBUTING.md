@@ -496,6 +496,15 @@ switch off, never on: `window.__dfxHandbookPortfolioOff` (`passkey-desk.tsx`) sw
   sell flow takes the answer from the approval the package hands to its confirm step (`approval.passkeyRequired`);
   the app reads the setting nowhere itself. With the switch, wallet-api's feature or the setting off, the sell runs
   as before and sends no further request; `src/__tests__/passkey-payment.test.ts` tests both positions.
+- `walletLightningAddress` (the account's own Lightning address in the passkey wallet: the group "Lightning address"
+  of the settings and the method "Lightning address" of Lightning receive, `passkey-lightning-address.tsx`): it takes
+  effect only together with Spark (`walletSpark` and wallet-api's spark family) and while wallet-api reports its own
+  feature (`features.lightningAddress` of `GET /v1/wallet/config`). Off, the settings show no group, receive offers no
+  such method and no request goes to `/v1/wallet/lightning-address`. wallet-api decides the username rule, the
+  reserved names and the address (its domain is a setting of wallet-api's deployment, none in this repository); the
+  app shows wallet-api's answer and decides none of them. The address cannot be paid yet (step L3 of wallet-api's
+  `docs/lightning-address.md`), and both views say so. `src/__tests__/passkey-desk.test.tsx` and
+  `src/__tests__/passkey-lightning-address.test.tsx` test both positions.
 - The destination check of the send page has no switch in these files: it follows wallet-api's own switch
   (`features.destinationCheck` of `GET /v1/wallet/config`). While wallet-api
   reports it on, the scanned, pasted or typed text goes to `POST /v1/wallet/destination` and its answer decides the

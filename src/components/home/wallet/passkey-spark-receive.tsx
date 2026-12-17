@@ -8,6 +8,7 @@ import { parseSats, shortMiddle } from './passkey-bitcoin';
 import { PASSKEY_ERROR_FALLBACK } from './passkey-error-text';
 import { fiatKey, formatWalletAmount, type WalletCurrency } from './passkey-price';
 import { PasskeySparkBalance, sparkStatusText, usePasskeySpark } from './passkey-spark';
+import { PasskeyLightningAddressReceive } from './passkey-lightning-address';
 import { DangerNotice, RECEIVE_TILE, TILE_ICON } from './passkey-transfer';
 
 // Receiving over Lightning and Spark: the user asks for a Lightning invoice (BOLT11) or the wallet's Spark address,
@@ -120,12 +121,22 @@ export const SPARK_RECEIVE_PAID = 'Payment received';
 export const SPARK_RECEIVE_PAID_AT = 'Received {{time}}';
 export const SPARK_RECEIVE_EXPIRED = 'This invoice has expired.';
 
-export default function PasskeySparkReceive({ currency }: { currency: WalletCurrency }): JSX.Element | null {
+// The account's own Lightning address (passkey-lightning-address.tsx), a third method while `lightningAddress` is
+// set (lightningAddressOn of the desk): wallet-api answers it, the device asks for no payment request.
+export const LIGHTNING_ADDRESS_METHOD = 'Lightning address';
+
+export default function PasskeySparkReceive({
+  currency,
+  lightningAddress = false,
+}: {
+  currency: WalletCurrency;
+  lightningAddress?: boolean;
+}): JSX.Element | null {
   const { translate, locale } = useSettingsContext();
   const { copy, isCopying } = useClipboard();
   const spark = usePasskeySpark();
   const { getPrices } = useWalletApi();
-  const [method, setMethod] = useState<SparkReceiveMethod>('bolt11');
+  const [method, setMethod] = useState<SparkReceiveMethod | 'lightningAddress'>('bolt11');
   const [unit, setUnit] = useState<SparkReceiveUnit>('sats');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
@@ -157,7 +168,7 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
     );
   }
   const { wallet } = spark;
-  const texts = SPARK_RECEIVE_TEXTS[method];
+  const texts = SPARK_RECEIVE_TEXTS[method === 'lightningAddress' ? 'bolt11' : method];
   // Only the answer to the method on screen is shown.
   const receiving =
     wallet.receiving.status !== 'idle' && wallet.receiving.request.method === method ? wallet.receiving : undefined;
@@ -165,7 +176,7 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
   const requested = invoiceEntered(usedUnit, amount, currency);
   const share = (navigator as Partial<Pick<Navigator, 'share'>>).share;
 
-  function choose(next: SparkReceiveMethod): void {
+  function choose(next: SparkReceiveMethod | 'lightningAddress'): void {
     if (next === method) return;
     wallet.resetReceive();
     setMethod(next);
@@ -179,7 +190,9 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
   }
 
   let body: JSX.Element;
-  if (receiving === undefined && method === 'bolt11') {
+  if (method === 'lightningAddress') {
+    body = <PasskeyLightningAddressReceive />;
+  } else if (receiving === undefined && method === 'bolt11') {
     body = (
       <div className="grid gap-3" data-testid="passkey-spark-invoice-form">
         {fiatOffered ? (
@@ -375,6 +388,16 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
             {t(SPARK_RECEIVE_TEXTS[item].label)}
           </button>
         ))}
+        {lightningAddress ? (
+          <button
+            type="button"
+            aria-pressed={method === 'lightningAddress'}
+            onClick={() => choose('lightningAddress')}
+            className={method === 'lightningAddress' ? PILL_ON : PILL_OFF}
+          >
+            {t(LIGHTNING_ADDRESS_METHOD)}
+          </button>
+        ) : null}
       </div>
       <PasskeySparkBalance currency={currency} />
       {body}

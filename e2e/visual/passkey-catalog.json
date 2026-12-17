@@ -1959,6 +1959,42 @@
       "description": "Passkey before every payment on, after the passkey confirmed the change"
     },
     {
+      "id": "settings-lightning-address-claim",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-lightning-address-claim",
+      "description": "Settings, group Lightning address: no address yet, the name field and Claim address (switch walletLightningAddress, wallet-api feature lightningAddress)"
+    },
+    {
+      "id": "settings-lightning-address-claimed",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-lightning-address-claimed",
+      "description": "The claimed address of wallet-api's answer with Copy address and Release address, and that payments to it are not possible yet"
+    },
+    {
+      "id": "settings-lightning-address-taken",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-lightning-address-taken",
+      "description": "A claim refused with LightningAddressTaken: This name is taken., the name stays in the field"
+    },
+    {
+      "id": "settings-lightning-address-release",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-lightning-address-release",
+      "description": "The question before the release: the name stays the account's, Release or Keep"
+    },
+    {
+      "id": "settings-lightning-address-loading",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-lightning-address-loading",
+      "description": "Loading your Lightning address… until wallet-api answered"
+    },
+    {
+      "id": "settings-lightning-address-failed",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-lightning-address-failed",
+      "description": "The address could not be loaded: the sentence and Try again"
+    },
+    {
       "id": "settings-payment-passkey-loading",
       "source": "src/components/home/wallet/passkey-payment-confirmation.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-settings-payment-passkey-loading",
@@ -2557,6 +2593,18 @@
       "source": "src/components/home/wallet/passkey-spark-receive.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-address-failed",
       "description": "Spark address not loaded: the sentence and Try again"
+    },
+    {
+      "id": "spark-receive-lightning-address",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-lightning-address",
+      "description": "Lightning receive, method Lightning address: the address as a QR code with Copy, and that payments to it are not possible yet"
+    },
+    {
+      "id": "spark-receive-lightning-address-none",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-lightning-address-none",
+      "description": "Lightning receive, method Lightning address, without an address: claim one in Settings"
     },
     {
       "id": "spark-receive-not-running",

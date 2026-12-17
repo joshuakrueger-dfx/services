@@ -32,6 +32,9 @@ interface PasskeySettingsSheetProps {
   // "Passkey before every payment" (passkey-payment-confirmation.tsx); without it (the feature is off) the group
   // is not shown.
   paymentConfirmation?: ReactNode;
+  // The account's own Lightning address (passkey-lightning-address.tsx); without it (lightningAddressOn is false) the
+  // group is not shown.
+  lightningAddress?: ReactNode;
 }
 
 const icons = {
@@ -238,6 +241,12 @@ export default function PasskeySettingsSheet(props: PasskeySettingsSheetProps): 
           </button>
         )}
       </div>
+      {props.lightningAddress ? (
+        <>
+          <h3 className={group}>{t('Lightning address')}</h3>
+          <div className={card}>{props.lightningAddress}</div>
+        </>
+      ) : null}
       {props.paymentConfirmation ? (
         <>
           <h3 className={group}>{t('Payments')}</h3>

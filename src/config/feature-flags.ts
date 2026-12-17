@@ -46,6 +46,7 @@ export const FEATURE_FLAG_NAMES = [
   'complianceCustomerBankData', // compliance BankData Review: approve or reject a customer-entered bank data row without status
   'walletSpark', // passkey wallet: Spark (Lightning) session, balance and receiving through wallet-api; off means no Spark request and no Spark code path
   'walletPaymentConfirmation', // passkey wallet: the account setting "Passkey before every payment" (wallet-api paymentConfirmation); off means no setting, no request and payments as before
+  'walletLightningAddress', // passkey wallet: the account's own Lightning address in Settings and on Lightning receive (wallet-api lightningAddress, with walletSpark); off means no group, no method and no request
 ] as const;
 
 export type Feature = (typeof FEATURE_FLAG_NAMES)[number];

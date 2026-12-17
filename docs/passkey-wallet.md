@@ -354,6 +354,28 @@ eingegangene Zahlung zeigt sich dort, sobald wallet-api sie im Guthaben führt; 
 zeigt sich dort und in der Liste der Lightning-Zahlungen (unten). Läuft die Sitzung nicht, zeigt die Wahl
 **Lightning** nur diese Zeile mit dem Grund. Das Bezahlen über Lightning steht unter «Zielprüfung und Lightning».
 
+### Eigene Lightning-Adresse
+
+Eine eigene Lightning-Adresse (`name@domain`) gibt es nur mit dem Schalter `walletLightningAddress` der App (sein
+Wert je Umgebung steht in `src/config/features/`; an in Develop und lokal, aus in Staging und Production), mit
+Lightning (oben) und nur, wenn wallet-api ihr eigenes Feature `lightningAddress` meldet (`features.lightningAddress`
+in `GET /v1/wallet/config`). Fehlt eines davon, zeigt die Wallet nichts davon und fragt wallet-api nicht danach.
+
+In den **Settings** steht dann die Gruppe **Lightning address**. Ohne Adresse steht dort **You have no Lightning
+address yet.** mit einem Feld für den Namen (3 bis 32 Kleinbuchstaben und Ziffern) und **Claim address**. Ob ein Name
+erlaubt, reserviert oder vergeben ist, entscheidet wallet-api; die Wallet zeigt ihre Ablehnung als Satz (**This name
+is taken.**, **This name cannot be used. …**, **You already have a Lightning address. Release it first.**, **Open
+Lightning first, so the wallet has a Spark address.**, sonst den Satz von wallet-api). Mit Adresse steht sie dort mit
+**Copy address** und **Release address**; das Freigeben fragt zuerst (**Release** oder **Keep**), der Name bleibt dem
+Konto und lässt sich wieder festlegen. Die Domain der Adresse ist eine Einstellung des Betriebs von wallet-api, keine
+der App; nennt wallet-api keine, steht nur der Name mit **The address is not set up on this server yet.**
+
+Auf **Receive** bietet die Wahl **Lightning** dann als dritte Möglichkeit **Lightning address**: die Adresse als
+QR-Code mit **Copy** und **Share**, ohne Adresse der Hinweis, eine in den Settings festzulegen. Beide Stellen sagen
+**Payments to this address are not possible yet.**: Die Rechnung, die ein Zahler über die Adresse bekommt, baut
+wallet-api noch nicht (Schritt L3 in `docs/lightning-address.md` von wallet-api wartet auf einen Entscheid); bis dahin
+antwortet wallet-api einem Zahler mit einer Fehlermeldung und es kommt kein Geld an.
+
 ### Lightning-Zahlungen im Verlauf
 
 Zeigt **History** den zusammengeführten Verlauf von wallet-api (`GET /v1/wallet/history`, Schalter

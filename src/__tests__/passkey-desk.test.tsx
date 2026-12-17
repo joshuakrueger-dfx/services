@@ -133,7 +133,20 @@ jest.mock('../components/home/wallet/passkey-spark-history', () => ({
 }));
 jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
   __esModule: true,
-  default: (props: { currency: string }) => <div data-testid="spark-receive" data-currency={props.currency} />,
+  default: (props: { currency: string; lightningAddress?: boolean }) => (
+    <div
+      data-testid="spark-receive"
+      data-currency={props.currency}
+      data-lightning-address={String(props.lightningAddress)}
+    />
+  ),
+}));
+// The group reads wallet-api itself (passkey-lightning-address.test.tsx); here it only shows where the desk puts it.
+jest.mock('../components/home/wallet/passkey-lightning-address', () => ({
+  ...jest.requireActual('../components/home/wallet/passkey-lightning-address'),
+  PasskeyLightningAddressSettings: (props: { busy: boolean }) => (
+    <div data-testid="lightning-address-settings" data-busy={String(props.busy)} />
+  ),
 }));
 // The hint reads wallet-api's list through the Spark session (passkey-spark-open.test.tsx); here it only is there.
 jest.mock('../components/home/wallet/passkey-spark-open', () => ({
@@ -630,6 +643,62 @@ describe('PasskeyDesk', () => {
       next = open(ring(), { token: 'other-token' });
     });
     expect(mockSparkScope).toHaveBeenLastCalledWith({ open: next, config: undefined });
+  });
+
+  describe('own Lightning address', () => {
+    const ON = { families: { bitcoin: true, evm: false, spark: true }, features: { lightningAddress: true } };
+    const switchDefault = FeatureFlags.walletLightningAddress;
+    beforeEach(() => {
+      FeatureFlags.walletLightningAddress = true;
+    });
+    afterAll(() => {
+      FeatureFlags.walletLightningAddress = switchDefault;
+    });
+
+    async function receiveSpark(): Promise<HTMLElement> {
+      await browse('/wallet/receive');
+      const props = mockReceivePanel.mock.calls.at(-1)?.[0] as { spark: React.ReactElement };
+      const view = render(props.spark);
+      return view.getByTestId('spark-receive');
+    }
+
+    it('shows the group in the settings and the method on Lightning receive while switch, Spark and feature are on', async () => {
+      mockGetConfig.mockResolvedValue(ON);
+      open();
+      await renderDesk();
+      await click('Settings');
+
+      expect(screen.getByRole('heading', { name: 'Lightning address' })).toBeInTheDocument();
+      expect(screen.getByTestId('lightning-address-settings')).toHaveAttribute('data-busy', 'false');
+      expect(await receiveSpark()).toHaveAttribute('data-lightning-address', 'true');
+    });
+
+    it.each([
+      ['the switch walletLightningAddress is off', false, ON],
+      ['wallet-api has the feature off', true, { ...ON, features: { lightningAddress: false } }],
+      ['wallet-api reports no features', true, { families: ON.families }],
+      ['wallet-api has the spark family off', true, { ...ON, families: { bitcoin: true, evm: false, spark: false } }],
+    ])('shows neither while %s', async (_name, on, config) => {
+      FeatureFlags.walletLightningAddress = on;
+      mockGetConfig.mockResolvedValue(config);
+      open();
+      await renderDesk();
+      await click('Settings');
+
+      expect(screen.queryByRole('heading', { name: 'Lightning address' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('lightning-address-settings')).not.toBeInTheDocument();
+      if (config.families.spark) expect(await receiveSpark()).toHaveAttribute('data-lightning-address', 'false');
+    });
+
+    it('shows neither while the switch walletSpark is off', async () => {
+      FeatureFlags.walletSpark = false;
+      mockGetConfig.mockResolvedValue(ON);
+      open();
+      await renderDesk();
+      await click('Settings');
+      expect(screen.queryByRole('heading', { name: 'Lightning address' })).not.toBeInTheDocument();
+      FeatureFlags.walletSpark = true;
+    });
   });
 
   describe('passkey before every payment', () => {

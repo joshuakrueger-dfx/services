@@ -696,6 +696,26 @@ describe('Passkey wallet dialogs', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole('button', { name: /Export recovery phrase/ })).toBeEnabled();
 
+    // The own Lightning address has its own group too, only when the desk passes it, between Security and Payments.
+    expect(screen.queryByRole('heading', { name: 'Lightning address' })).not.toBeInTheDocument();
+    view.rerender(
+      <PasskeySettingsSheet
+        {...props}
+        lightningAddress={<div data-testid="lightning-address-group" />}
+        paymentConfirmation={<div data-testid="payment-passkey-row" />}
+      />,
+    );
+    const lightning = screen.getByRole('heading', { name: 'Lightning address' });
+    expect(lightning.nextElementSibling).toContainElement(screen.getByTestId('lightning-address-group'));
+    expect(
+      screen.getByRole('heading', { name: 'Security' }).compareDocumentPosition(lightning) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      lightning.compareDocumentPosition(screen.getByRole('heading', { name: 'Payments' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
     view.rerender(<PasskeySettingsSheet {...props} busy />);
     expect(screen.getByRole('button', { name: /Export recovery phrase/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Open your wallet outside DFX/ })).toBeDisabled();

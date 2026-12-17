@@ -42,6 +42,11 @@ jest.mock('../components/home/wallet/passkey-transfer', () => ({
   ),
 }));
 
+// The address view reads wallet-api itself (passkey-lightning-address.test.tsx); here it only is there.
+jest.mock('../components/home/wallet/passkey-lightning-address', () => ({
+  PasskeyLightningAddressReceive: () => <div data-testid="lightning-address-receive" />,
+}));
+
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { PasskeySpark } from '../components/home/wallet/passkey-spark';
 import PasskeySparkReceive, {
@@ -163,6 +168,46 @@ describe('invoiceEntered', () => {
     // Whether it is an amount wallet-api takes is not decided here.
     expect(invoiceEntered('fiat', '10,5', 'USD')).toEqual({ amount: { amount: '10,5', currency: 'usd' }, valid: true });
     expect(invoiceEntered('fiat', '', 'EUR')).toEqual({ valid: true });
+  });
+});
+
+describe('PasskeySparkReceive: the own Lightning address', () => {
+  it('offers no method Lightning address without it', () => {
+    show(spark());
+    expect(screen.queryByRole('button', { name: 'Lightning address' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('lightning-address-receive')).not.toBeInTheDocument();
+  });
+
+  it('shows the address view as a third method, asks wallet-api for no payment request, and goes back', () => {
+    mockUsePasskeySpark.mockReturnValue(spark());
+    render(<PasskeySparkReceive currency="EUR" lightningAddress />);
+    const method = pill('Lightning address');
+    expect(method).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('passkey-spark-invoice-form')).toBeInTheDocument();
+
+    fireEvent.click(method);
+    expect(pill('Lightning address')).toHaveAttribute('aria-pressed', 'true');
+    expect(pill('Lightning invoice')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('lightning-address-receive')).toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-invoice-form')).not.toBeInTheDocument();
+    expect(resetReceive).toHaveBeenCalledTimes(1);
+    expect(receive).not.toHaveBeenCalled();
+
+    // Choosing it again changes nothing.
+    fireEvent.click(pill('Lightning address'));
+    expect(resetReceive).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(pill('Lightning invoice'));
+    expect(screen.queryByTestId('lightning-address-receive')).not.toBeInTheDocument();
+    expect(screen.getByTestId('passkey-spark-invoice-form')).toBeInTheDocument();
+  });
+
+  it('shows the address view and not the answer of another method that the package still holds', () => {
+    mockUsePasskeySpark.mockReturnValue(spark(ready('bolt11')));
+    render(<PasskeySparkReceive currency="EUR" lightningAddress />);
+    fireEvent.click(pill('Lightning address'));
+    expect(screen.getByTestId('lightning-address-receive')).toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-ready')).not.toBeInTheDocument();
   });
 });
 

@@ -424,6 +424,14 @@ export interface DeskRouteOptions {
     settingBegin?: 'hold' | 'other-passkey';
     paymentBegin?: 'hold' | 'other-passkey';
   };
+  // The account's own Lightning address (wallet-api's /v1/wallet/lightning-address): the stored address (null: none),
+  // `read` 'fail' or 'hold' as for paymentConfirmation, `claim` 'taken' refuses every claim with 409
+  // LightningAddressTaken; a claim otherwise answers the name on LIGHTNING_ADDRESS_DOMAIN. Absent, not mocked.
+  lightningAddress?: {
+    value: { username: string; address: string | null; claimedAt: string } | null;
+    read?: 'fail' | 'hold';
+    claim?: 'taken';
+  };
   // Submit answers 403 PaymentConfirmationRequired: the account's setting was switched on after the payment read it.
   submitNeedsPasskey?: boolean;
   // Scan to pay (wallet-api's /v1/wallet/lnurl/lookups): what POST answers (a lookup, a refusal with `statusCode`, or
@@ -459,6 +467,9 @@ export const SEND_PREPARE_FIAT = {
   testValue: true,
 };
 
+// The domain of the Lightning-address fixture: a reserved example domain (RFC 2606), no domain of DFX.
+export const LIGHTNING_ADDRESS_DOMAIN = 'pay.example';
+
 // The wallet account of a session with a slot key (DeskRouteOptions.slotKey).
 export const DESK_ACCOUNT_ID = '0b5c6f3e-2b1d-4c58-9d4c-0f4f8f5f7a11';
 
@@ -478,6 +489,32 @@ export async function installDeskRoutes(page: Page, options: DeskRouteOptions = 
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    const own = options.lightningAddress;
+    if (own && path.endsWith('/wallet/lightning-address') && method === 'GET') {
+      if (own.read === 'hold') return;
+      if (own.read === 'fail') {
+        return fulfillJson(route, { statusCode: 503, code: 'ServiceUnavailable', message: 'ServiceUnavailable' }, 503);
+      }
+      return fulfillJson(route, { lightningAddress: own.value });
+    }
+    if (own && path.endsWith('/wallet/lightning-address') && method === 'PUT') {
+      if (own.claim === 'taken') {
+        return fulfillJson(
+          route,
+          { statusCode: 409, code: 'LightningAddressTaken', message: 'LightningAddressTaken' },
+          409,
+        );
+      }
+      const asked = JSON.parse(request.postData() ?? '{}') as { username?: string };
+      return fulfillJson(route, {
+        username: asked.username,
+        address: `${asked.username}@${LIGHTNING_ADDRESS_DOMAIN}`,
+        claimedAt: '2026-12-01T10:00:00.000Z',
+      });
+    }
+    if (own && path.endsWith('/wallet/lightning-address/release') && method === 'POST') {
+      return route.fulfill({ status: 204, body: '' });
+    }
     const passkeySetting = options.paymentConfirmation;
     if (passkeySetting && path.endsWith('/wallet/payment-confirmation') && method === 'GET') {
       if (passkeySetting.read === 'hold') return;

@@ -54,6 +54,7 @@ import { passkeyExitGuideUrl } from './passkey-help-links';
 import { PASSKEY_NOW_ONLY_ONE, passkeyLastCredential, passkeyMessage, walletEnvForHost } from './passkey-host';
 import { walletAnswerText } from './passkey-submit';
 import { PASSKEY_LOCKED, PASSKEY_PAYMENT_IN_FLIGHT, passkeyResubmit, passkeySend } from './passkey-payment';
+import { lightningAddressOn, PasskeyLightningAddressSettings } from './passkey-lightning-address';
 import PasskeyPaymentConfirmation from './passkey-payment-confirmation';
 import {
   FEATURE_DISABLED,
@@ -1417,7 +1418,7 @@ export default function PasskeyDesk({
             onBuy={() => onBank('buy')}
             buyDisabled={busy || submissionPending}
             dfxUnreachable={noteKind === 'dfx'}
-            spark={<PasskeySparkReceive currency={currentSymbol} />}
+            spark={<PasskeySparkReceive currency={currentSymbol} lightningAddress={lightningAddressOn(walletConfig)} />}
           />
           <div className="shrink-0">{reuseHint('passkey-receive-reuse')}</div>
         </>
@@ -1791,6 +1792,11 @@ export default function PasskeyDesk({
           onRevoke={openRevoke}
           paymentConfirmation={
             open.paymentConfirmation ? <PasskeyPaymentConfirmation control={open.paymentConfirmation} /> : undefined
+          }
+          lightningAddress={
+            lightningAddressOn(walletConfig) ? (
+              <PasskeyLightningAddressSettings busy={busy || submissionPending || importSending} />
+            ) : undefined
           }
           // The bottom Close of the sheet closes the sheet, like its header button; it does not leave the wallet.
           onCancel={requestCloseSheet}
