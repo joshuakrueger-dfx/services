@@ -1136,6 +1136,14 @@ describe('PasskeyDesk', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bought/ }));
     expect(mockNavigate).toHaveBeenCalledWith('/wallet/tx/h7');
     expect(screen.queryByRole('button', { name: /Received Bitcoin/ })).not.toBeInTheDocument();
+    // The merged history lists the Lightning payments itself: no section of their own beside it.
+    expect(screen.queryByTestId('spark-history')).not.toBeInTheDocument();
+  });
+
+  it('shows the Lightning payments as a section of their own while the History view shows no merged history', async () => {
+    open();
+    await renderDesk();
+    expect(screen.getByTestId('spark-history')).toBeInTheDocument();
   });
 
   it('shows the merged business history of a password wallet and opens an entry as for a PRF wallet', async () => {

@@ -11,7 +11,8 @@ import { sparkStatusText, usePasskeySpark } from './passkey-spark';
 // package (`payments` and `loadMorePayments()` of useSparkWallet): each entry is shown exactly as wallet-api answers
 // it. Nothing is derived, merged, sorted or filtered here and nothing is kept in the browser. The Lightning payments
 // are a section of their own under the history: one list in time order together with the Bitcoin entries would be
-// list logic of this app, and that list belongs to wallet-api.
+// list logic of this app, and that list belongs to wallet-api. wallet-api's merged history is that list: while the
+// History view shows it, it lists the Lightning payments itself and the home page shows no section of their own.
 
 export const SPARK_PAYMENTS_TITLE = 'Lightning payments';
 export const SPARK_PAYMENT_TITLE = 'Lightning payment';

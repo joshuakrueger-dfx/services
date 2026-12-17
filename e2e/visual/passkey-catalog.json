@@ -2487,6 +2487,18 @@
       "description": "Invoice asked for in fiat: QR code with wallet-api's converted sats, the amount as entered and the price"
     },
     {
+      "id": "business-history-lightning",
+      "source": "src/components/home/wallet/passkey-desk.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-business-history-lightning",
+      "description": "Merged history of wallet-api with a Lightning payment in the same list; no Lightning section of its own"
+    },
+    {
+      "id": "business-detail-lightning",
+      "source": "src/components/home/wallet/passkey-business-detail.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-business-detail-lightning",
+      "description": "Detail of a Lightning payment of the merged history: Payment, Description and Lightning invoice as wallet-api names them"
+    },
+    {
       "id": "spark-receive-invoice-pending",
       "source": "src/components/home/wallet/passkey-spark-receive.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-pending",

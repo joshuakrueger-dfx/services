@@ -1705,8 +1705,9 @@ export default function PasskeyDesk({
           />
         }
       />
-      {/* The Lightning payments wallet-api lists, a section of their own in the History view (switch walletSpark). */}
-      <PasskeySparkHistory />
+      {/* The Lightning payments wallet-api lists (switch walletSpark), a section of their own only while the History
+          view shows no merged history: wallet-api's merged history lists them itself, in the one list. */}
+      {historyShown?.list === 'merged' ? null : <PasskeySparkHistory />}
       {toastView}
       {sheet === 'settings' && (
         <PasskeySettingsSheet

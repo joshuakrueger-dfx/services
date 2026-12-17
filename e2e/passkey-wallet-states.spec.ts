@@ -888,8 +888,39 @@ async function installBusinessHistory(
         chainTxIds: [{ networkId: 'bitcoin', txId: 'b'.repeat(64) }],
         dfxReference: null,
       },
+      {
+        // A Lightning payment of the Spark wallet: wallet-api lists it in the same history (`s-…`, BTC on Spark).
+        id: 's-bGlnaHRuaW5nLTE',
+        kind: 'receive',
+        state: 'completed',
+        time: '2026-11-24T18:45:00.000Z',
+        legs: [{ assetId: 'Spark:BTC', amount: '0.00021', direction: 'in' }],
+        fiatLegs: [],
+        chainTxIds: [],
+        dfxReference: null,
+      },
     ];
     const details: Record<string, unknown> = {
+      's-bGlnaHRuaW5nLTE': {
+        ...entries[entries.length - 1],
+        fees: [],
+        rates: [],
+        paymentMethod: null,
+        times: {
+          created: '2026-11-24T18:45:00.000Z',
+          updated: '2026-11-24T18:45:00.000Z',
+          completed: '2026-11-24T18:45:00.000Z',
+        },
+        chainTransactions: [],
+        dfx: null,
+        spark: {
+          paymentId: 'lightning-1',
+          method: 'lightning',
+          invoice: `lnbc210u1p${'5qqqsyqcyq5rqwzqfqqqsyqcyq'.repeat(3)}`,
+          address: null,
+          description: 'Coffee',
+        },
+      },
       'h-swap': {
         ...entries[0],
         fees: [
@@ -1085,6 +1116,18 @@ test.describe('Passkey business history', () => {
     await expect(page.getByText('Failed', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Export without the DFX account (CSV)' })).toBeVisible();
     await shot(page, 'passkey-business-history.png');
+  });
+
+  test('lists a Lightning payment in the same history and shows what wallet-api names of it', async ({ page }) => {
+    await openBusinessWallet(page);
+    const row = page.getByRole('button', { name: /Received/ }).filter({ hasText: '0.00021' });
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toBeVisible();
+    await shot(page, 'passkey-business-history-lightning.png');
+    await row.click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText('Lightning invoice', { exact: true })).toBeVisible();
+    await shot(page, 'passkey-business-detail-lightning.png');
   });
 
   test('shows the chain transactions only while the DFX account was never linked, with when it is linked', async ({

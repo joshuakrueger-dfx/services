@@ -356,8 +356,16 @@ zeigt sich dort und in der Liste der Lightning-Zahlungen (unten). Läuft die Sit
 
 ### Lightning-Zahlungen im Verlauf
 
-Empfangene und gesendete Lightning-Zahlungen stehen auf der Startseite im Verlauf, unter der Liste von **History**, im
-eigenen Abschnitt **Lightning payments** (Entscheid vom 14.12.2026). Die Liste kommt allein von wallet-api
+Zeigt **History** den zusammengeführten Verlauf von wallet-api (`GET /v1/wallet/history`, Schalter
+`walletBusinessHistory`), stehen die Lightning- und Spark-Zahlungen darin, in derselben Liste wie Käufe, Verkäufe und
+Bitcoin-Transaktionen, zeitlich geordnet von wallet-api: als **Received** oder **Sent** mit dem Betrag in BTC
+(`Spark:BTC`). Ihre Detailseite zeigt dazu **Payment** (**Lightning** oder **Spark**), **Description**, **Lightning
+invoice** und **Spark address**, soweit wallet-api sie nennt (`spark` der Antwort); eine fehlgeschlagene Zahlung zeigt
+keinen Betrag. Die App führt nichts zusammen. Der eigene Abschnitt **Lightning payments** steht dann nicht da.
+
+Zeigt **History** den Bitcoin-Verlauf (der zusammengeführte Verlauf ist aus oder nicht erreichbar), stehen empfangene
+und gesendete Lightning-Zahlungen unter dieser Liste im eigenen Abschnitt **Lightning payments** (Entscheid vom
+14.12.2026). Die Liste kommt allein von wallet-api
 (`GET /v1/wallet/spark/payments`, gelesen vom Wallet-Paket: `payments` und `loadMorePayments()`), neueste zuerst; die
 App zeigt jeden Eintrag so, wie wallet-api ihn nennt, leitet nichts ab, sortiert und mischt nichts und hält im Browser
 nichts fest. Deshalb ist es ein eigener Abschnitt: Eine gemeinsame, zeitlich geordnete Liste mit den

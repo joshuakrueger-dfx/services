@@ -105,7 +105,22 @@ export interface BusinessDetail extends BusinessEntry {
   // The state the DFX API reports for its business transaction (TransactionState, for example `KycRequired`) and its
   // reason (TransactionFailureReason); null for a chain transaction of the wallet.
   dfx?: { uid?: string; state: string; reason?: string | null } | null;
+  // An entry of a payment of the Spark wallet (wallet-api, "DFX history"): how it was paid and what it names; absent on
+  // every other entry.
+  spark?: {
+    paymentId: string;
+    method: 'lightning' | 'spark';
+    invoice: string | null;
+    address: string | null;
+    description: string | null;
+  };
 }
+
+// The words of the wallet for how a Spark payment was paid (`spark.method` of wallet-api's entry).
+export const SPARK_PAYMENT_METHODS: Record<NonNullable<BusinessDetail['spark']>['method'], string> = {
+  lightning: 'Lightning',
+  spark: 'Spark',
+};
 
 // The app reads the answers more loosely than the client types them (a list may be left out); this fails the type check
 // when a release of @dfx.swiss/core types an answer these screens cannot read.
