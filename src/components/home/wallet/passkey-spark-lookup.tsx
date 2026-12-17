@@ -63,13 +63,17 @@ export const SPARK_LOOKUP_FAILURE_TEXTS: Readonly<Record<string, string>> = {
   unreachable: "The receiver's server could not be reached. Nothing was paid. Please try again.",
   malformedAnswer: "The receiver's server sent an answer the wallet cannot read. Nothing was paid.",
   invoiceMismatch: 'The invoice of the receiver does not match the payment request. Nothing was paid.',
+  // A Lightning address of a DFX wallet (wallet-api's own LNURL-pay routes): its wallet is not open right now, or the
+  // address cannot be paid yet at all.
+  receiverOffline: "The receiver's wallet is offline right now. Nothing was paid. Please try again later.",
+  notAvailableYet: 'Payments to this Lightning address are not available yet. Nothing was paid.',
 };
 export const SPARK_LOOKUP_OTHER = 'This payment request cannot be paid. Nothing was paid.';
 
 // The codes of a payment request the wallet does not support at all: the view says "not supported".
 export const SPARK_LOOKUP_UNSUPPORTED_CODES: readonly string[] = ['noLightning', 'notPayRequest'];
 // The codes after which the same lookup may be tried again as it is.
-export const SPARK_LOOKUP_RETRY_CODES: readonly string[] = ['unreachable'];
+export const SPARK_LOOKUP_RETRY_CODES: readonly string[] = ['unreachable', 'receiverOffline'];
 
 export function sparkLookupFailureText(code: string | null): string {
   return code !== null && Object.prototype.hasOwnProperty.call(SPARK_LOOKUP_FAILURE_TEXTS, code)

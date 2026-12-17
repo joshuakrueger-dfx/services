@@ -129,6 +129,8 @@ describe('the kinds and sentences of scan to pay', () => {
         'amountChanged',
         'amountOutOfRange',
         'invoiceMismatch',
+        'receiverOffline',
+        'notAvailableYet',
       ].sort(),
     );
     for (const [code, text] of Object.entries(SPARK_LOOKUP_FAILURE_TEXTS)) {
@@ -136,12 +138,12 @@ describe('the kinds and sentences of scan to pay', () => {
       expect(text).toMatch(/^[A-Z].*\.$/);
       expect(text).not.toMatch(/[a-z]+[A-Z][a-z]+/);
     }
-    expect(new Set(Object.values(SPARK_LOOKUP_FAILURE_TEXTS)).size).toBe(11);
+    expect(new Set(Object.values(SPARK_LOOKUP_FAILURE_TEXTS)).size).toBe(13);
     expect(sparkLookupFailureText('somethingNew')).toBe(SPARK_LOOKUP_OTHER);
     expect(sparkLookupFailureText('toString')).toBe(SPARK_LOOKUP_OTHER);
     expect(sparkLookupFailureText(null)).toBe(SPARK_LOOKUP_OTHER);
     expect(SPARK_LOOKUP_UNSUPPORTED_CODES).toEqual(['noLightning', 'notPayRequest']);
-    expect(SPARK_LOOKUP_RETRY_CODES).toEqual(['unreachable']);
+    expect(SPARK_LOOKUP_RETRY_CODES).toEqual(['unreachable', 'receiverOffline']);
   });
 });
 
@@ -248,17 +250,42 @@ describe('PasskeySparkLookup', () => {
     expect(onInvoice).not.toHaveBeenCalled();
   });
 
-  it.each(['hostNotAllowed', 'expired', 'nothingToPay', 'refused', 'malformedAnswer', 'invoiceMismatch'])(
-    'refuses %s with its sentence and no way to pay it',
-    async (code) => {
-      show(api({ createLnurlLookup: jest.fn().mockResolvedValue(lookup({ status: 'failed', errorCode: code })) }));
-      await settle();
-      expect(screen.getByRole('alert')).toHaveTextContent(SPARK_LOOKUP_FAILED);
-      expect(screen.getByRole('alert')).not.toHaveTextContent(SPARK_LOOKUP_UNSUPPORTED);
-      expect(screen.getByRole('alert')).toHaveTextContent(SPARK_LOOKUP_FAILURE_TEXTS[code]);
-      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Back']);
-    },
-  );
+  it.each([
+    'hostNotAllowed',
+    'expired',
+    'nothingToPay',
+    'refused',
+    'malformedAnswer',
+    'invoiceMismatch',
+    'notAvailableYet',
+  ])('refuses %s with its sentence and no way to pay it', async (code) => {
+    show(api({ createLnurlLookup: jest.fn().mockResolvedValue(lookup({ status: 'failed', errorCode: code })) }));
+    await settle();
+    expect(screen.getByRole('alert')).toHaveTextContent(SPARK_LOOKUP_FAILED);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(SPARK_LOOKUP_UNSUPPORTED);
+    expect(screen.getByRole('alert')).toHaveTextContent(SPARK_LOOKUP_FAILURE_TEXTS[code]);
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Back']);
+  });
+
+  // The own Lightning address of a DFX wallet (wallet-api's LNURL-pay routes): not "refused", but what is the case.
+  it('says that a Lightning address cannot be paid yet, and that a receiver offline can be tried again', async () => {
+    const offline = lookup({ status: 'failed', errorCode: 'receiverOffline' });
+    const lookups = api({
+      createLnurlLookup: jest.fn().mockResolvedValueOnce(offline).mockResolvedValue(invoiceLookup),
+    });
+    show(lookups);
+    await settle();
+    expect(screen.getByRole('alert')).toHaveTextContent(SPARK_LOOKUP_FAILURE_TEXTS.receiverOffline);
+    expect(screen.getByRole('alert')).toHaveTextContent("The receiver's wallet is offline right now.");
+    expect(screen.getByRole('alert')).not.toHaveTextContent(SPARK_LOOKUP_FAILURE_TEXTS.refused);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(lookups.createLnurlLookup).toHaveBeenCalledTimes(2);
+    expect(onInvoice).toHaveBeenCalledWith(invoiceLookup);
+    expect(SPARK_LOOKUP_FAILURE_TEXTS.notAvailableYet).toBe(
+      'Payments to this Lightning address are not available yet. Nothing was paid.',
+    );
+  });
 
   it('shows the general sentence for a failure without a known code', async () => {
     show(api({ createLnurlLookup: jest.fn().mockResolvedValue(lookup({ status: 'failed' })) }));

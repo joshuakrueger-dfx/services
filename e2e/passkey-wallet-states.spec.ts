@@ -3019,6 +3019,25 @@ test.describe('Passkey scan to pay states', () => {
     });
   }
 
+  // The own Lightning address of a DFX wallet: wallet-api's LNURL-pay routes answer the payer that the receiver's
+  // wallet is offline, or that the address cannot be paid yet (step L3 of wallet-api's docs/lightning-address.md).
+  const ownAddress: [string, string, string][] = [
+    ['receiverOffline', 'passkey-scan-receiver-offline.png', "The receiver's wallet is offline right now."],
+    [
+      'notAvailableYet',
+      'passkey-scan-not-available-yet.png',
+      'Payments to this Lightning address are not available yet.',
+    ],
+  ];
+  for (const [code, name, sentence] of ownAddress) {
+    test(`says what a Lightning address of a DFX wallet answered: ${code}`, async ({ page }) => {
+      const view = await openLightning(page, SPARK_RUNNING, SCAN_ADDRESS, { lnurl: { create: scanFailed(code) } });
+      await expect(view.getByTestId('passkey-spark-lookup-failed')).toHaveAttribute('data-code', code);
+      await expect(view.getByRole('alert')).toContainText(sentence);
+      await shot(page, name);
+    });
+  }
+
   test("shows wallet-api's sentence when the lookup is refused, with Try again", async ({ page }) => {
     const view = await openLightning(page, SPARK_RUNNING, SCAN_PAY_LINK, {
       lnurl: {
