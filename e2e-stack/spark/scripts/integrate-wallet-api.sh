@@ -70,6 +70,8 @@ for commit in $WALLET_API_MERGES; do
         python3 "$R/resolve_scan_to_pay.py" "$W" network
         ;;
       91d45045*) python3 "$R/resolve_union.py" "$W" ;;
+      # G1 after D2 (owner decisions of 2026-12-17, both on 36bab14f).
+      abe0dfc2*) python3 "$R/resolve_decisions.py" "$W" ;;
       0502198a*)
         # Added on both sides. The integration's files hold everything the branch's hold, and the regtest invoice
         # of the fixtures besides.
