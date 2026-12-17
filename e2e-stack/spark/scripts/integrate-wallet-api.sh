@@ -4,7 +4,8 @@
 # (E2E_SPARK_WORK/wallet-api). It exists only until the branches below are merged into wallet-api's develop; it is
 # never pushed. Base (DFXswiss develop f1fe45e9) and heads are in pins.sh, in merge order:
 #   7b5c6cf6 feat/spark-sync-fiat-rates
-#   6b66091d feat/spark-scan-to-pay-send (on feat/spark-scan-to-pay-lookup-table c3dd2abe, on
+#   9e79a82f fix/spark-scan-to-pay-host-refusal, on 6b66091d feat/spark-scan-to-pay-send (on
+#            feat/spark-scan-to-pay-lookup-table c3dd2abe, on
 #            feat/spark-scan-to-pay-lnurl 85694776, on the stack's docs eb18ed05), on
 #            fix/spark-sync-package-refunds-no-renewal 12395dd2, on feat/spark-sync-sign-context c511d0d2 (on
 #            fix/spark-send-leaf-swap-2 56ef3b50; it brings in the proxy signer rules of

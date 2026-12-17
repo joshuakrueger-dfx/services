@@ -15,9 +15,10 @@ WALLET_API_BASE="${WALLET_API_BASE:-f1fe45e9}"
 # The sign-context chain is taken at fix/spark-sync-package-refunds-no-renewal (12395dd2, on c511d0d2): on c511d0d2
 # the proxy signer handed the refunds of a published package to the device as a renewal, and every send ended unknown.
 # Scan to pay is the stack on 12395dd2: its docs eb18ed05, feat/spark-scan-to-pay-lnurl 85694776,
-# feat/spark-scan-to-pay-lookup-table c3dd2abe and feat/spark-scan-to-pay-send 6b66091d; its head is merged in the
-# place of 12395dd2.
-WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 6b66091d 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045 0502198a c455b8cb}"
+# feat/spark-scan-to-pay-lookup-table c3dd2abe and feat/spark-scan-to-pay-send 6b66091d, taken at
+# fix/spark-scan-to-pay-host-refusal 9e79a82f (on 6b66091d: a host that is not listed is refused with the reason
+# hostNotAllowed and its sentence); its head is merged in the place of 12395dd2.
+WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 9e79a82f 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045 0502198a c455b8cb}"
 
 # packages: feat/wallet-spark-scan-to-pay-check c89f0bfa (the device's check of LNURL offers), on 47dc3c43, on
 # fix/wallet-spark-held-leaf-return 1e69e381 (on fix/wallet-spark-renewal-zero 44a8dac4, on
