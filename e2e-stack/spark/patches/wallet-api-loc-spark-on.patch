@@ -1,0 +1,19 @@
+diff --git a/src/config/environments/loc.ts b/src/config/environments/loc.ts
+index 2723128..4aa6b92 100644
+--- a/src/config/environments/loc.ts
++++ b/src/config/environments/loc.ts
+@@ -8,3 +8,3 @@ export const LocEnvironment: EnvironmentConfig = {
+     bitcoin: true, // Bitcoin on-chain: Esplora paths from the database, bitcoin addresses, /v1/wallet/bitcoin/* routes
+-    spark: false, // Spark and Lightning: spark addresses, LNURL and Lightning-address lookup (403 while off)
++    spark: true, // Spark and Lightning: spark addresses, LNURL and Lightning-address lookup (403 while off)
+     evm: false, // EVM: ENS lookup, ethereum addresses (403 while off)
+@@ -26,3 +26,3 @@ export const LocEnvironment: EnvironmentConfig = {
+     customFeeRate: false, // bounds of a custom fee rate in GET .../fees and their check in POST .../prepare
+-    destinationCheck: false, // POST /v1/wallet/destination: what a scanned or pasted destination is
++    destinationCheck: true, // POST /v1/wallet/destination: what a scanned or pasted destination is
+     dfxHistory: false, // DFX account link and merged history (/v1/wallet/dfx-link, /v1/wallet/history) and its sync
+@@ -33,3 +33,3 @@ export const LocEnvironment: EnvironmentConfig = {
+     passwordWallet: false, // wallet seed of a passkey without PRF under a personal password (/v1/wallet/seed)
+-    paymentConfirmation: false, // setting "passkey before every payment" and its check on the payment routes
++    paymentConfirmation: true, // setting "passkey before every payment" and its check on the payment routes
+     portfolioHistory: true, // GET /v1/wallet/portfolio and /portfolio/history, and the portfolio sync job
