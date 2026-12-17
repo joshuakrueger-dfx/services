@@ -1388,7 +1388,7 @@ the risk status`) adds a `CHECK` constraint on `user_data` by SQL that refuses o
 - **`e2e/passkey-wallet.spec.ts`: paused clock.**
   The offline shot holds the account response and pauses Playwright's clock before releasing it; a green run does not prove how long a real browser shows the toast.
 - **`e2e/passkey-login.spec.ts`, `e2e/passkey-wallet.spec.ts` and `e2e/wallet-entry.spec.ts`: viewport expansion.**
-  `shoot` sets overflow to visible, grows the viewport to the document scroll height (capped at 5000) and asserts the named controls sit inside that viewport. Login shots at 1280 px still use it; the login phone shots (the tile shots `passkey-login-tiles-phone` and `passkey-login-tiles-fr-phone` at a fixed 390×844, and the choice, welcome and creating shots) do not. A green run of those shots does not prove the picture at the unmodified 1280×720 crop. Send and receive shots that must stay on one page do not call `shoot`. They keep 1280×720, 390×844, 390×667 or 390×560. Receive shots use `shootReceive` at those sizes. A green run of the fixed-viewport shots does not prove the picture after `shoot` grows the page.
+  `shoot` (`e2e/helpers/passkey-spec.ts`, and its copy in `e2e/wallet-entry.spec.ts`) sets overflow to visible, grows the viewport to the document scroll height (and fails above 5000 px) and asserts the named controls sit inside that viewport. In `e2e/passkey-login.spec.ts` only the tile shots `passkey-login-tiles` and `passkey-login-tiles-fr` use it; its other shots, also those at 1280 px, call `toHaveScreenshot` directly. A green run of the `shoot` shots does not prove the picture at the unmodified 1280×720 crop. Send and receive shots that must stay on one page do not call `shoot`. They keep 1280×720, 390×844, 390×667 or 390×560. Receive shots use `shootReceive` at those sizes. A green run of the fixed-viewport shots does not prove the picture after `shoot` grows the page.
 - **`e2e/passkey-desk-authenticator.ts`: forced user activation and optional PRF.**
   The init script sets `navigator.userActivation` so `isActive` and `hasBeenActive` are true. When the authenticator is started without PRF, `getClientExtensionResults` returns `{}`. A green run does not prove a real user activation or a real authenticator without PRF.
 - **`e2e/passkey-login.spec.ts` and `e2e/passkey-wallet.spec.ts`: fixture coverage.**
@@ -2118,11 +2118,12 @@ expires_at = now() - interval '1 second'` of the challenge the submit carries, b
 - **The full-stack wallet selection case runs on the stack hostname.**
   In `e2e-stack/specs/auth.spec.ts`, `/login/wallet` opens on the stack frontend host (default
   `frontend.e2e.test`), which is not a test network host, so the host does not show the DFX Wallet tile by itself.
-  Without `?feature=Passkey` the case runs with the switch `walletEntryPoints` on (test.json) and expects the tile;
-  with `?feature=Passkey` the case switches `walletEntryPoints` off, so only the flag can show it. A green run proves
-  on that hostname that the switch shows the tile, that the flag shows it with the switch off, that neither the DFX
-  Bitcoin app nor Alby is offered, and that the tile opens `/wallet` with `feature` kept. Its absence without flag
-  and switch is the case "with the switch off a normal visitor sees no entry point" of
+  The case without `?feature=Passkey` ("/login/wallet shows wallet selection tiles") runs with the switch
+  `walletEntryPoints` on (test.json); a green run proves on that hostname that the switch shows the tile and that
+  neither the DFX Bitcoin app nor Alby is offered. The case with `?feature=Passkey` ("/login/wallet?feature=Passkey
+  offers the DFX Wallet tile, which opens /wallet") switches `walletEntryPoints` off, so only the flag can show the
+  tile; a green run proves that the flag shows it and that it opens `/wallet` with `feature` kept. Its absence without
+  flag and switch is the case "with the switch off a normal visitor sees no entry point" of
   `e2e-stack/specs/wallet-entry-points.spec.ts`. It does not prove the DEV/STG hosts, which only the unit test with a
   replaced `isTestNetwork` covers, or a passkey ceremony behind `/wallet`.
 - **`src/__tests__/wallet-entry.test.tsx`: link tile.**
@@ -3007,7 +3008,11 @@ without bank account`) passes a synthetic unsigned JWT as `session` and fulfils 
   comes from the network and renders without a page error, and signs in and out under the worker. The functions of
   those screens are tested by their own suites on `frontend`, without the worker; a green run does not prove each of
   them under the worker.
-- **`e2e-stack/specs/wallet-entry-points.spec.ts` switches `walletEntryPoints` off at runtime, not by a build.** The
+- **`e2e-stack/specs/wallet-entry-points.spec.ts` and four cases of `e2e-stack/specs/auth.spec.ts` switch
+  `walletEntryPoints` off at runtime, not by a build.** The four cases of `auth.spec.ts` are "/login shows login
+  description and crypto/mail tiles, the passkey tile only with the switch", "/login?feature=Passkey shows the passkey
+  tile beside crypto and mail", "/?feature=Passkey: the home Wallet tile and the menu entry Wallet open the unlock
+  form" and "/login/wallet?feature=Passkey offers the DFX Wallet tile, which opens /wallet". The
   harness builds only the test switch set `test.json`, where the switch is on; the cases with the switch off set
   `window.__dfxWalletEntryPointsOff` before the app starts (`src/hooks/feature-flag.hook.ts` reads it only in a
   development build and a build of the test switch set). A green run does not prove a build whose file holds the

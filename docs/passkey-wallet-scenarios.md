@@ -81,7 +81,10 @@ A scenario whose set is `step 1`, `final` or `both` counts as run only in a harn
 today's harness runs with the test switch set `test.json` (every app switch on), so it proves the scenario only for
 the positions it shares with the set; the same case is run again in a harness run with the step 1 set and with the
 final set. A scenario that needs an app switch off can only pass in a run built with a set that has it off. One
-exception: the cases of `wallet-entry-points.spec.ts` and the `/login` case of `auth.spec.ts` switch
+exception: the cases of `wallet-entry-points.spec.ts` and four cases of `auth.spec.ts` ("/login shows login
+description and crypto/mail tiles, the passkey tile only with the switch", "/login?feature=Passkey shows the passkey
+tile beside crypto and mail", "/?feature=Passkey: the home Wallet tile and the menu entry Wallet open the unlock form"
+and "/login/wallet?feature=Passkey offers the DFX Wallet tile, which opens /wallet") switch
 `walletEntryPoints` off themselves with the runtime override `__dfxWalletEntryPointsOff`, which a build of `test.json`
 reads, so they run its position off in today's harness. Likewise the case "with the switch off a reopened tab opens
 the kept wallet without the passkey, as before" of `passkey-open.spec.ts` switches `walletPasskeyOnOpen` off with the
@@ -140,7 +143,7 @@ Harness facts the E2E column depends on:
 
 The tile `login-with-passkey` of the page `login` (`src/config/feature-tree.ts`) shows with `walletEntryPoints` on, and
 with it off only with `?feature=Passkey`. In the sign-in card it reads "Passkey" (French "Clé d’accès") and shows the
-passkey icon of the wallet's sign-in as a blue line icon in the same light field as the icons of "Crypto wallet" and
+passkey icon of the wallet's sign-in as a blue line icon in the same light field as the signs of "Crypto wallet" and
 "Email". It is a link to `/wallet` like the other entry points: a click leaves `/login`
 for the passkey wallet on its own page, never a sign-in in place on `/login`, and `?feature=Passkey` stays in the URL.
 The tile itself does not sign in to DFX: the passkey wallet signs in to DFX (`usePasskeyDfxAccount` in
