@@ -2000,6 +2000,8 @@ interface SparkFixture {
         swap?: 'hold' | 'changed';
         // After the yes, the device's direct check of the scanned link gets no answer (owner decision D1).
         unreachable?: boolean;
+        // The lookup is a Lightning address of a third-party server (owner decision D2): no fiat amount, no name.
+        address?: boolean;
       };
   // A followed send reads as not signed yet ('open'); absent, following it never ends.
   follow?: 'open';
@@ -2152,20 +2154,33 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
           });
         }
         // A send of a lookup: the device decoded the lookup's invoice and shows what it checked (`lnurl`).
+        const thirdParty = typeof mode === 'object' && mode.address === true;
         const lnurl =
           request.lookupId === undefined
             ? null
-            : {
-                lookupId: request.lookupId,
-                kind: 'openCryptoPay',
-                description: 'Café Paradeplatz - CHF 15.00',
-                merchant: { displayName: 'Café Paradeplatz' },
-                fiat: { asset: 'CHF', amount: 15 },
-                host: 'dev.api.dfx.swiss',
-                amountSats: 21000,
-                paymentHash: '8f'.repeat(32),
-                expiresAt: '2026-12-01T10:10:00.000Z',
-              };
+            : thirdParty
+              ? {
+                  lookupId: request.lookupId,
+                  kind: 'lightningAddress',
+                  description: 'Tips for Alice',
+                  merchant: null,
+                  fiat: null,
+                  host: 'pay.example.com',
+                  amountSats: 21000,
+                  paymentHash: '8f'.repeat(32),
+                  expiresAt: '2026-12-01T10:10:00.000Z',
+                }
+              : {
+                  lookupId: request.lookupId,
+                  kind: 'openCryptoPay',
+                  description: 'Café Paradeplatz - CHF 15.00',
+                  merchant: { displayName: 'Café Paradeplatz' },
+                  fiat: { asset: 'CHF', amount: 15 },
+                  host: 'dev.api.dfx.swiss',
+                  amountSats: 21000,
+                  paymentHash: '8f'.repeat(32),
+                  expiresAt: '2026-12-01T10:10:00.000Z',
+                };
         options.onProgress({ stage: 'preparing', clientRequestId, sendId });
         if (mode === undefined || mode === 'hold') return new Promise(() => undefined);
         if (mode === 'swap-cap') {
@@ -3093,6 +3108,61 @@ test.describe('Passkey scan to pay states', () => {
       "The wallet could not check the invoice with the receiver's server itself.",
     );
     await shot(page, 'passkey-scan-unreachable.png');
+  });
+
+  // Owner decision D2: a Lightning address of a third-party server, looked up by wallet-api and checked by the device
+  // at the scanned server itself. The confirmation names the server; there is no fiat amount and no given name.
+  const addressLookup = scanLookup({
+    kind: 'lightningAddress',
+    target: SCAN_ADDRESS.normalized,
+    address: SCAN_ADDRESS.address,
+    status: 'invoice',
+    offer: {
+      ...SCAN_OFFER,
+      kind: 'lightningAddress',
+      link: SCAN_ADDRESS.normalized,
+      host: 'pay.example.com',
+      linkId: undefined,
+      callback: 'https://pay.example.com/lnurlp/cb/alice',
+      metadata: '[["text/plain","Tips for Alice"]]',
+      description: 'Tips for Alice',
+      merchant: undefined,
+      fiat: undefined,
+    },
+    resolvedAt: '2026-12-01T10:00:02.000Z',
+  });
+
+  test('confirms a Lightning address of a third-party server with its server and without a fiat amount', async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-01T10:05:55.000Z'));
+    const view = await openLightning(
+      page,
+      { ...SPARK_RUNNING, send: { prepared: 'sats', address: true } },
+      SCAN_ADDRESS,
+      {
+        lnurl: { create: addressLookup },
+      },
+    );
+    await expect(view.getByTestId('passkey-spark-merchant')).toHaveText('Tips for Alice');
+    await expect(view.getByText('pay.example.com', { exact: true })).toBeVisible();
+    await expect(view.getByTestId('passkey-spark-merchant-name')).toHaveCount(0);
+    await shot(page, 'passkey-scan-confirm-address.png');
+  });
+
+  test('says that the device could not ask a third-party server that blocks the request of the browser', async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-01T10:05:55.000Z'));
+    const view = await openLightning(
+      page,
+      { ...SPARK_RUNNING, send: { prepared: 'sats', address: true, unreachable: true } },
+      SCAN_ADDRESS,
+      { lnurl: { create: addressLookup } },
+    );
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-send-failed')).toHaveAttribute('data-code', 'spark-lnurl-unreachable');
+    await shot(page, 'passkey-scan-address-unreachable.png');
   });
 });
 

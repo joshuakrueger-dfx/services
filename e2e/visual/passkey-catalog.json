@@ -2307,6 +2307,18 @@
       "description": "Scan to pay: the device could not ask the server of the payment request itself (owner decision D1), nothing signed"
     },
     {
+      "id": "scan-confirm-address",
+      "source": "src/components/home/wallet/passkey-spark-merchant.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-confirm-address",
+      "description": "Scan to pay: the confirmation of a Lightning address of a third-party server (owner decision D2), with its server and without a fiat amount"
+    },
+    {
+      "id": "scan-address-unreachable",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-address-unreachable",
+      "description": "Scan to pay: a third-party server that blocks the request of the browser (CORS), nothing signed"
+    },
+    {
       "id": "spark-home-unfinished",
       "source": "src/components/home/wallet/passkey-spark-open.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-unfinished",

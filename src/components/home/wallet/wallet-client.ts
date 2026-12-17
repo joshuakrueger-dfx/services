@@ -415,7 +415,8 @@ export function createWalletClient() {
         // user's yes and before it signs, the device asks the DFX API itself for the invoice of the scanned link and
         // signs only exactly the invoice of the package. The package chooses the URL (its own host list per
         // environment, host and link id from the scanned text); this page sends the one GET (passkey-lnurl-direct.ts,
-        // the named exception of the wallet client rule). Required by the package for an OpenCryptoPay link.
+        // the named exception of the wallet client rule). For a Lightning address or an LNURL-pay of any server (owner
+        // decision D2) the package asks the scanned server itself the same way. Required for every send of a lookup.
         lnurlDirectCheck: { get: (url: string) => lnurlDirectGet(url) },
       });
     },
