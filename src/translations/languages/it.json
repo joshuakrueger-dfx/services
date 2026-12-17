@@ -1482,7 +1482,14 @@
     "This payment request is not known. Please scan it again.": "Questa richiesta di pagamento non è nota. Scansionala di nuovo.",
     "This payment request is still being looked up. Please wait a moment.": "Questa richiesta di pagamento è ancora in fase di ricerca. Attendi un momento.",
     "This payment request cannot be paid. Nothing left your wallet. Please scan it again.": "Questa richiesta di pagamento non può essere pagata. Nulla ha lasciato il tuo wallet. Scansionala di nuovo.",
-    "This payment names a destination and a payment request. Please start the payment again.": "Questo pagamento indica una destinazione e una richiesta di pagamento. Avvia di nuovo il pagamento."
+    "This payment names a destination and a payment request. Please start the payment again.": "Questo pagamento indica una destinazione e una richiesta di pagamento. Avvia di nuovo il pagamento.",
+    "The receiver and the amount are those of the invoice your wallet checked. Nothing is paid before you confirm.": "Destinatario e importo sono quelli della fattura che il tuo wallet ha verificato. Non viene pagato nulla prima della tua conferma.",
+    "Name given by the receiver: {{name}}": "Nome indicato dal destinatario: {{name}}",
+    "Valid for {{time}}": "Valida per {{time}}",
+    "This invoice has run out. Nothing was paid.": "Questa fattura è scaduta. Non è stato pagato nulla.",
+    "Paying {{merchant}}…": "Pagamento a {{merchant}}…",
+    "Paid to {{merchant}}": "Pagato a {{merchant}}",
+    "Server": "Server"
   },
   "screens/buy": {
     "You spend": "Si spende",

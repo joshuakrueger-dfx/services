@@ -1,4 +1,9 @@
-import { sparkSendSizeError, sparkSendSwapError, type WalletDestination } from '@dfx.swiss/core';
+import {
+  sparkSendSizeError,
+  sparkSendSwapError,
+  type SparkWalletLnurlShown,
+  type WalletDestination,
+} from '@dfx.swiss/core';
 import { useWalletApi } from '@dfx.swiss/react';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
 import { useEffect, useRef, useState, type JSX } from 'react';
@@ -7,6 +12,7 @@ import { parseSats, shortMiddle } from './passkey-bitcoin';
 import {
   PASSKEY_ERROR_ANSWER_TOO_LARGE,
   PASSKEY_ERROR_FEE_CHANGED,
+  PASSKEY_ERROR_LNURL_MISMATCH,
   PASSKEY_ERROR_SEND_TOO_LARGE,
   passkeyErrorMessage,
   SPARK_SEND_FAILURE_TEXTS,
@@ -24,7 +30,8 @@ import {
 } from './passkey-payment-prompt';
 import { fiatKey, type WalletCurrency } from './passkey-price';
 import { sparkStatusText, usePasskeySpark } from './passkey-spark';
-import PasskeySparkLookup, { sparkLookupKind, type SparkLookups } from './passkey-spark-lookup';
+import PasskeySparkLookup, { SPARK_LOOKUP_LOOKING, sparkLookupKind, type SparkLookups } from './passkey-spark-lookup';
+import { PasskeySparkMerchantConfirm, SparkMerchantStatus } from './passkey-spark-merchant';
 import { PasskeySparkOpenSends, sparkSendCanBeTakenUp } from './passkey-spark-open';
 import { FIELD, LABEL, PILL_OFF, PILL_ON, PRIMARY, QUIET } from './passkey-spark-receive';
 import { PASSKEY_DECLINED } from './passkey-submit';
@@ -288,6 +295,28 @@ function SparkSendFlow({
     }
   }, [sending.stage, restartPending, retrySend]);
 
+  // Scan to pay: what the device checked of the lookup's invoice and the confirmation showed (`lnurl` of the prepared
+  // send), so that the paying and the paid state name the same receiver. Only for the send of that lookup.
+  const shownRef = useRef<SparkWalletLnurlShown | undefined>(undefined);
+  if (sending.stage === 'confirming' && sending.prepared.lnurl) shownRef.current = sending.prepared.lnurl;
+  const merchant =
+    shownRef.current !== undefined &&
+    sending.stage !== 'idle' &&
+    sending.request?.lookupId === shownRef.current.lookupId
+      ? shownRef.current
+      : undefined;
+
+  // The invoice of the merchant confirmation ran out: the send is declined unsigned, and once the package has closed
+  // it, a new invoice of the same target is looked up (wallet-api compares its amount with the one shown).
+  const [renewing, setRenewing] = useState<string>();
+  const resetSend = wallet.resetSend;
+  useEffect(() => {
+    if (renewing === undefined || (sending.stage !== 'done' && sending.stage !== 'failed')) return;
+    setRenewOf(renewing);
+    setRenewing(undefined);
+    resetSend();
+  }, [renewing, sending.stage, resetSend]);
+
   const leave = (): void => {
     wallet.resetSend();
     onBack();
@@ -302,6 +331,8 @@ function SparkSendFlow({
       {t(text)}
     </p>
   );
+
+  if (renewing !== undefined) return status(SPARK_LOOKUP_LOOKING, 'passkey-spark-send-renewing');
 
   if (sending.stage === 'idle') {
     // No destination to pay: the unfinished payments of the account, as wallet-api lists them.
@@ -410,11 +441,9 @@ function SparkSendFlow({
     // The payment can be confirmed only while its amount, fee and total are on the screen: the user confirms exactly
     // these sats, and the request names no other bound.
     const shown = preparedShown(prepared);
-    // A send of a lookup names no destination: the receiver is the description the device found bound to the invoice.
-    const to =
-      sending.request.destination !== undefined
-        ? shortMiddle(sending.request.destination, 14, 10)
-        : (prepared.lnurl?.description ?? '');
+    // A send of a lookup names no destination; with what the device checked it is shown as the merchant confirmation
+    // below, and without it (a package that names none) no receiver is shown.
+    const to = sending.request.destination !== undefined ? shortMiddle(sending.request.destination, 14, 10) : '';
     const rows: [string, string][] = [[t('To'), to]];
     if (shown) {
       rows.push(
@@ -437,21 +466,14 @@ function SparkSendFlow({
     }
     if (prepared.invoiceExpiresAt !== null) rows.push([t('Expires'), time(prepared.invoiceExpiresAt)]);
     rows.push([t('Offer valid until'), time(prepared.expiresAt)]);
-    return (
-      <div className="grid gap-3" data-testid="passkey-spark-send-confirm">
-        {prepared.renewals > 0 ? (
-          <p role="status" className="rounded-[16px] bg-[#fcf6e1] p-3 text-sm text-dfxBlue-800">
-            {t(SPARK_SEND_RENEWED)}
-          </p>
-        ) : null}
-        {shown ? (
-          <p className="pt-2 text-center text-[32px] font-bold leading-[1.1] tabular-nums text-dfxBlue-800">
-            {prepared.totalSat} {t('sats')}
-          </p>
-        ) : (
-          <DangerNotice title={t(SPARK_SEND_INCOMPLETE)} />
-        )}
-        <Rows rows={rows} />
+    const renewed =
+      prepared.renewals > 0 ? (
+        <p role="status" className="rounded-[16px] bg-[#fcf6e1] p-3 text-sm text-dfxBlue-800">
+          {t(SPARK_SEND_RENEWED)}
+        </p>
+      ) : null;
+    const details = (
+      <>
         {typeof prepared.swapSats === 'number' ? <SparkSwap sats={prepared.swapSats} fiat={fiat} /> : null}
         {shown ? (
           <p className="text-sm leading-[1.43] text-dfxGray-800" data-testid="passkey-spark-send-fee-binding">
@@ -467,22 +489,61 @@ function SparkSendFlow({
             {t(passkeyRestart ? PASSKEY_RESTART : PASSKEY_REQUIRED_HINT)}
           </p>
         ) : null}
+      </>
+    );
+    const decline = (): void => {
+      // Declined before the signature: the package closes the send unsigned.
+      wallet.declineSend();
+      onBack();
+    };
+    const checkedLookup = prepared.lnurl;
+    if (checkedLookup) {
+      // Scan to pay: the merchant confirmation of what the device checked.
+      return (
+        <PasskeySparkMerchantConfirm
+          prepared={prepared}
+          shown={checkedLookup}
+          complete={shown}
+          notices={
+            <>
+              {renewed}
+              {shown ? null : <DangerNotice title={t(SPARK_SEND_INCOMPLETE)} />}
+            </>
+          }
+          details={details}
+          onConfirm={wallet.confirmSend}
+          onRefresh={wallet.renewSend}
+          onDecline={decline}
+          onNewInvoice={() => {
+            setRenewing(checkedLookup.lookupId);
+            wallet.declineSend();
+          }}
+        />
+      );
+    }
+    // A send of a lookup whose package names nothing the device checked is not confirmed.
+    const unchecked = sending.request.lookupId !== undefined;
+    return (
+      <div className="grid gap-3" data-testid="passkey-spark-send-confirm">
+        {renewed}
+        {unchecked ? <DangerNotice title={t(PASSKEY_ERROR_LNURL_MISMATCH)} /> : null}
+        {shown ? (
+          <p className="pt-2 text-center text-[32px] font-bold leading-[1.1] tabular-nums text-dfxBlue-800">
+            {prepared.totalSat} {t('sats')}
+          </p>
+        ) : (
+          <DangerNotice title={t(SPARK_SEND_INCOMPLETE)} />
+        )}
+        <Rows rows={rows} />
+        {details}
         {/* The hook's confirmSend is the click handler itself: it has opened the passkey prompt when it returns. */}
-        <button type="button" className={PRIMARY} disabled={!shown} onClick={wallet.confirmSend}>
+        <button type="button" className={PRIMARY} disabled={!shown || unchecked} onClick={wallet.confirmSend}>
           {t('Confirm and send')}
         </button>
         <button type="button" className={QUIET} onClick={wallet.renewSend}>
           {t('Refresh the offer')}
         </button>
-        <button
-          type="button"
-          className={QUIET}
-          onClick={() => {
-            // Declined before the signature: the package closes the send unsigned.
-            wallet.declineSend();
-            onBack();
-          }}
-        >
+        <button type="button" className={QUIET} onClick={decline}>
           {t('Back')}
         </button>
       </div>
@@ -495,6 +556,24 @@ function SparkSendFlow({
     const notPaid = NOT_PAID[result.outcome];
     // Why the send ended without a payment, in a sentence, by wallet-api's code of the send.
     const endText = sparkSendEndText(result.send);
+    if (paid && merchant) {
+      // Scan to pay: paid to the receiver the user confirmed, with what wallet-api stored with the send.
+      return (
+        <div className="grid gap-3" data-testid="passkey-spark-send-done" data-outcome={result.outcome}>
+          <SparkMerchantStatus shown={merchant} paid amountSat={result.send.amountSat} feeSat={result.send.feeSat} />
+          <button
+            type="button"
+            className={PRIMARY}
+            onClick={() => {
+              wallet.resetSend();
+              onDone();
+            }}
+          >
+            {t('Done')}
+          </button>
+        </div>
+      );
+    }
     if (paid || notPaid !== undefined) {
       // The amounts as wallet-api stored them with the send; a send that was never prepared names none.
       const sent: [string, string][] = [];
@@ -627,5 +706,13 @@ function SparkSendFlow({
   if (sending.stage === 'verifying') return status(PASSKEY_PROMPT, 'passkey-spark-send-verifying');
   // The confirmed leaf swap runs; the package that follows is signed without a second question.
   if (sending.stage === 'swapping') return status(SPARK_SWAPPING, 'passkey-spark-send-swapping');
+  // The send of a lookup on its way: the receiver the user confirmed, until the package follows it to its end.
+  if (merchant) {
+    return (
+      <div className="grid gap-3" data-testid="passkey-spark-send-sending">
+        <SparkMerchantStatus shown={merchant} paid={false} />
+      </div>
+    );
+  }
   return status('Sending…', 'passkey-spark-send-sending');
 }

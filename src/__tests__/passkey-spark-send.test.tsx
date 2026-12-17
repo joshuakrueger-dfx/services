@@ -1395,7 +1395,7 @@ describe('PasskeySparkSend: scan to pay', () => {
     host: 'api.dfx.swiss',
     amountSats: 21000,
     paymentHash: 'ab'.repeat(32),
-    expiresAt: '2026-12-01T10:15:00.000Z',
+    expiresAt: '2099-01-01T00:00:00.000Z',
   };
 
   beforeEach(() => mockLookupView.mockClear());
@@ -1453,25 +1453,144 @@ describe('PasskeySparkSend: scan to pay', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('This destination cannot be paid from this wallet.');
   });
 
-  it('names the receiver of a send of a lookup by the description the device found bound to its invoice', async () => {
-    const view = await show(
+  const lookupConfirming = (patch: Record<string, unknown> = {}): Sending =>
+    ({
+      ...confirming({ lnurl: { ...shown, ...patch } }),
+      request: { lookupId: 'lookup-1', scanned: 'scanned text' },
+    }) as Sending;
+
+  it('confirms a send of a lookup on the merchant confirmation of what the device checked', async () => {
+    await show(withLookups(spark({ ...lookupConfirming(), passkeyRequired: true } as Sending)), payLink);
+
+    expect(screen.queryByTestId('passkey-spark-send-confirm')).not.toBeInTheDocument();
+    expect(screen.getByTestId('passkey-spark-merchant')).toHaveTextContent('Shop AG - CHF 10.00');
+    expect(row('Total')).toHaveTextContent('21012 sats');
+    expect(screen.getByRole('timer')).toBeInTheDocument();
+    // The binding fee and the passkey step of every Lightning payment stand on it unchanged (owner decisions Q5, E6).
+    expect(screen.getByTestId('passkey-spark-send-fee-binding')).toHaveTextContent(SPARK_FEE_BINDING);
+    expect(screen.getByTestId('passkey-spark-send-passkey-asked')).toHaveTextContent(PASSKEY_REQUIRED_HINT);
+
+    const order: string[] = [];
+    actions.confirmSend.mockImplementation(() => order.push('confirmSend'));
+    document.addEventListener('click', () => order.push('handler returned'), { once: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    expect(order).toEqual(['confirmSend', 'handler returned']);
+    actions.confirmSend.mockReset();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh the offer' }));
+    expect(actions.renewSend).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(actions.declineSend).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('says on the merchant confirmation when amount, fee or total is missing, and after a renewal', async () => {
+    await show(
       withLookups(
         spark({
-          ...confirming({ lnurl: shown }),
-          request: { lookupId: 'lookup-1', scanned: 'scanned text' },
-        } as Sending),
+          ...lookupConfirming(),
+          prepared: { ...prepared({ lnurl: shown, renewals: 1 }), feeSat: undefined },
+        } as unknown as Sending),
       ),
       payLink,
     );
-    expect(row('To')).toHaveTextContent('Shop AG - CHF 10.00');
-    expect(row('Total')).toHaveTextContent('21012 sats');
+    expect(screen.getByRole('button', { name: 'Confirm and send' })).toBeDisabled();
+    expect(screen.getByText(SPARK_SEND_INCOMPLETE)).toBeInTheDocument();
+    expect(screen.getByText(SPARK_SEND_RENEWED)).toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-send-fee-binding')).not.toBeInTheDocument();
+  });
 
-    rerender(
-      view,
+  it('does not confirm a send of a lookup whose package names nothing the device checked', async () => {
+    await show(
       withLookups(spark({ ...confirming({ lnurl: null }), request: { lookupId: 'lookup-1' } } as Sending)),
       payLink,
     );
+    expect(screen.getByTestId('passkey-spark-send-confirm')).toBeInTheDocument();
     expect(row('To').querySelector('dd')).toHaveTextContent('');
+    expect(screen.getByRole('alert')).toHaveTextContent(PASSKEY_ERROR_LNURL_MISMATCH);
+    const confirm = screen.getByRole('button', { name: 'Confirm and send' });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(actions.confirmSend).not.toHaveBeenCalled();
+  });
+
+  it.each(['done', 'failed'])(
+    'declines a run-out invoice of the merchant confirmation and, once the send is %s, looks up a new one',
+    async (end) => {
+      const view = await show(withLookups(spark(lookupConfirming({ expiresAt: '2026-12-01T10:00:00.000Z' }))), payLink);
+      expect(screen.queryByRole('button', { name: 'Confirm and send' })).not.toBeInTheDocument();
+      actions.resetSend.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: SPARK_LOOKUP_RENEW }));
+      expect(actions.declineSend).toHaveBeenCalledTimes(1);
+      expect(actions.confirmSend).not.toHaveBeenCalled();
+      expect(screen.getByTestId('passkey-spark-send-renewing')).toHaveTextContent('Looking up the payment request…');
+      expect(actions.resetSend).not.toHaveBeenCalled();
+
+      // The package closed the declined send: the send is reset and the lookup renews the one shown.
+      const closed =
+        end === 'done'
+          ? done('refused', { amountSat: null, feeSat: null })
+          : ({ stage: 'failed', code: 'spark-send-declined' } as Sending);
+      act(() =>
+        rerender(view, withLookups(spark({ ...closed, request: { lookupId: 'lookup-1' } } as Sending)), payLink),
+      );
+      expect(actions.resetSend).toHaveBeenCalledTimes(1);
+      rerender(view, withLookups(spark()), payLink);
+      expect(screen.getByTestId('lookup')).toHaveTextContent('scanned text|lookup-1');
+    },
+  );
+
+  it('waits with the new invoice while the declined send is still being closed', async () => {
+    const view = await show(withLookups(spark(lookupConfirming({ expiresAt: '2026-12-01T10:00:00.000Z' }))), payLink);
+    actions.resetSend.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: SPARK_LOOKUP_RENEW }));
+    rerender(view, withLookups(spark({ stage: 'signing', request: { lookupId: 'lookup-1' } } as Sending)), payLink);
+    expect(screen.getByTestId('passkey-spark-send-renewing')).toBeInTheDocument();
+    expect(actions.resetSend).not.toHaveBeenCalled();
+  });
+
+  it('names the receiver while the send of a lookup is on its way and when it is paid', async () => {
+    const view = await show(withLookups(spark(lookupConfirming({ expiresAt: '2099-01-01T00:00:00.000Z' }))), payLink);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    expect(actions.confirmSend).toHaveBeenCalledTimes(1);
+
+    rerender(view, withLookups(spark({ stage: 'signing', request: { lookupId: 'lookup-1' } } as Sending)), payLink);
+    expect(screen.getByTestId('passkey-spark-send-sending')).toHaveTextContent('Paying Shop AG - CHF 10.00…');
+
+    rerender(
+      view,
+      withLookups(
+        spark({ ...done('published'), request: { lookupId: 'lookup-1', scanned: 'scanned text' } } as Sending),
+      ),
+      payLink,
+    );
+    expect(screen.getByTestId('passkey-spark-merchant-paid')).toHaveTextContent('Paid to Shop AG - CHF 10.00');
+    expect(row('Amount (sats)')).toHaveTextContent('21000 sats');
+    expect(row('Fee')).toHaveTextContent('12 sats');
+    expect(screen.queryByRole('button', { name: 'New payment' })).not.toBeInTheDocument();
+    actions.resetSend.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(actions.resetSend).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('names no receiver for another send than the one of the confirmed lookup', async () => {
+    const view = await show(withLookups(spark(lookupConfirming())), payLink);
+    rerender(view, withLookups(spark({ ...done('published'), request: { lookupId: 'lookup-2' } } as Sending)), payLink);
+    expect(screen.getByRole('status')).toHaveTextContent('Payment sent');
+    expect(screen.queryByTestId('passkey-spark-merchant-paid')).not.toBeInTheDocument();
+    rerender(view, withLookups(spark({ stage: 'signing', request: { destination: INVOICE } } as Sending)), invoice);
+    expect(screen.getByTestId('passkey-spark-send-sending')).toHaveTextContent('Sending…');
+    rerender(view, withLookups(spark(followed('published'))), payLink);
+    expect(screen.getByRole('status')).toHaveTextContent('Payment sent');
+  });
+
+  it('shows a send of a lookup that was not paid as any other', async () => {
+    const view = await show(withLookups(spark(lookupConfirming())), payLink);
+    rerender(view, withLookups(spark({ ...done('failed'), request: { lookupId: 'lookup-1' } } as Sending)), payLink);
+    expect(screen.getByRole('alert')).toHaveTextContent('The payment failed. Nothing was sent.');
+    expect(screen.queryByTestId('passkey-spark-merchant-paid')).not.toBeInTheDocument();
   });
 
   it.each(['SparkInvoiceExpired', 'spark-lnurl-mismatch'])(

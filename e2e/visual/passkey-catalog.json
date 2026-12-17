@@ -2277,6 +2277,30 @@
       "description": "Scan to pay: the new invoice of a renewed lookup whose amount the merchant changed, with Show the new amount"
     },
     {
+      "id": "scan-confirm",
+      "source": "src/components/home/wallet/passkey-spark-merchant.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-confirm",
+      "description": "Scan to pay: the merchant confirmation with the bound description, fiat and sats, fee, total, server and the time left"
+    },
+    {
+      "id": "scan-confirm-expired",
+      "source": "src/components/home/wallet/passkey-spark-merchant.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-confirm-expired",
+      "description": "Scan to pay: the merchant confirmation after its invoice ran out, with Get a new invoice only"
+    },
+    {
+      "id": "scan-paying",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-paying",
+      "description": "Scan to pay: the confirmed payment on its way, with the receiver the user confirmed"
+    },
+    {
+      "id": "scan-paid",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-paid",
+      "description": "Scan to pay: the paid state with the receiver, the fiat amount, the sats and the fee"
+    },
+    {
       "id": "spark-home-unfinished",
       "source": "src/components/home/wallet/passkey-spark-open.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-unfinished",

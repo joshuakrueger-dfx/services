@@ -2955,6 +2955,47 @@ test.describe('Passkey scan to pay states', () => {
     await expect(view.getByRole('button', { name: 'Show the new amount', exact: true })).toBeVisible();
     await shot(page, 'passkey-scan-amount-changed.png');
   });
+
+  // The merchant confirmation of what the device checked (`lnurl` of the prepared send of the handbook's session): the
+  // bound description, the fiat amount and the sats, fee, total, server and the time left. The page's clock stands
+  // still, so the countdown of the picture does not move.
+  const confirmLookup = scanLookup({ status: 'invoice', offer: SCAN_OFFER, resolvedAt: '2026-12-01T10:00:02.000Z' });
+
+  test('shows the merchant confirmation with the time left, and pays in the click', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-01T10:05:55.000Z'));
+    const view = await openLightning(page, { ...SPARK_RUNNING, send: { prepared: 'sats' } }, SCAN_PAY_LINK, {
+      lnurl: { create: confirmLookup },
+    });
+    await expect(view.getByTestId('passkey-spark-merchant')).toHaveText('Café Paradeplatz - CHF 15.00');
+    await expect(view.getByRole('timer')).toHaveText('Valid for 4:05');
+    await shot(page, 'passkey-scan-confirm.png');
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-merchant-paying')).toContainText('Paying Café Paradeplatz');
+    await shot(page, 'passkey-scan-paying.png');
+  });
+
+  test('offers only a new invoice once the invoice of the confirmation has run out', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-01T10:10:30.000Z'));
+    const view = await openLightning(page, { ...SPARK_RUNNING, send: { prepared: 'sats' } }, SCAN_PAY_LINK, {
+      lnurl: { create: confirmLookup },
+    });
+    await expect(view.getByTestId('passkey-spark-merchant-expired')).toContainText('This invoice has run out.');
+    await expect(view.getByRole('button', { name: 'Confirm and send', exact: true })).toHaveCount(0);
+    await shot(page, 'passkey-scan-confirm-expired.png');
+  });
+
+  test('says to whom the payment was paid', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-01T10:05:55.000Z'));
+    const view = await openLightning(
+      page,
+      { ...SPARK_RUNNING, send: { prepared: 'sats', outcome: 'published' } },
+      SCAN_PAY_LINK,
+      { lnurl: { create: confirmLookup } },
+    );
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-merchant-paid')).toContainText('Paid to Café Paradeplatz');
+    await shot(page, 'passkey-scan-paid.png');
+  });
 });
 
 // The unfinished Lightning payments are what wallet-api lists (GET /v1/wallet/spark/sends, here the list of the

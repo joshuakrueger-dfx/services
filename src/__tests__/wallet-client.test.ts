@@ -956,6 +956,14 @@ describe('createWalletClient', () => {
       expect(built).toEqual({ spark: true });
     });
 
+    // D1 (owner decision pending): the device's direct check of a payment link is not wired, so no request of this
+    // device reaches a merchant's server.
+    it("builds the session without the device's direct check of a payment link", () => {
+      createWalletClient().sparkSession(unlocked, { families: { spark: true }, sparkNetwork: 'regtest' });
+
+      expect(mockSparkCreated.mock.calls[0][0]).not.toHaveProperty('lnurlDirectCheck');
+    });
+
     it('keeps the session switched off while wallet-api has the spark family off', () => {
       const client = createWalletClient();
 

@@ -27,6 +27,15 @@ import {
   SPARK_LOOKUP_UNSUPPORTED,
   SPARK_LOOKUP_WAIT_MORE,
 } from '../components/home/wallet/passkey-spark-lookup';
+import {
+  SPARK_MERCHANT_BOUND,
+  SPARK_MERCHANT_EXPIRED,
+  SPARK_MERCHANT_NAMED,
+  SPARK_MERCHANT_PAID,
+  SPARK_MERCHANT_PAYING,
+  SPARK_MERCHANT_SERVER,
+  SPARK_MERCHANT_VALID,
+} from '../components/home/wallet/passkey-spark-merchant';
 import { SPARK_LOOKUP_RENEW } from '../components/home/wallet/passkey-spark-send';
 
 // The texts of scan to pay (a payment link, an LNURL-pay or a Lightning address): the lookup, its refusals, the sentence
@@ -65,6 +74,39 @@ it('translates every text of scan to pay in German, French and Italian', () => {
       expect(home[key]).toBe(home[key].trim());
       expect(home[key]).not.toBe(key);
     }
+  }
+});
+
+// The texts of the merchant confirmation and of the paying and paid state. "Server" is the same word in German and
+// Italian.
+const merchantKeys = [
+  SPARK_MERCHANT_BOUND,
+  SPARK_MERCHANT_NAMED,
+  SPARK_MERCHANT_VALID,
+  SPARK_MERCHANT_EXPIRED,
+  SPARK_MERCHANT_PAYING,
+  SPARK_MERCHANT_PAID,
+  SPARK_MERCHANT_SERVER,
+];
+
+it('translates every text of the merchant confirmation in German, French and Italian, with its placeholders', () => {
+  expect(new Set(merchantKeys).size).toBe(7);
+  for (const [language, messages] of [
+    ['de', de['screens/home']],
+    ['fr', fr['screens/home']],
+    ['it', italian['screens/home']],
+  ] as const) {
+    const home = messages as Record<string, string>;
+    for (const key of merchantKeys) {
+      expect([key, typeof home[key]]).toEqual([key, 'string']);
+      expect(home[key].trim()).not.toBe('');
+      expect(home[key]).toBe(home[key].trim());
+      if (!(key === SPARK_MERCHANT_SERVER && language !== 'fr')) expect(home[key]).not.toBe(key);
+    }
+    expect(home[SPARK_MERCHANT_NAMED]).toContain('{{name}}');
+    expect(home[SPARK_MERCHANT_VALID]).toContain('{{time}}');
+    expect(home[SPARK_MERCHANT_PAYING]).toContain('{{merchant}}');
+    expect(home[SPARK_MERCHANT_PAID]).toContain('{{merchant}}');
   }
 });
 
