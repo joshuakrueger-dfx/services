@@ -156,7 +156,7 @@ test.describe('Owner decisions D1 and D2, full stack: the device fetches the inv
       sendSignRequests: signs.map(
         (row) => `${row.method}/${row.status}${row.refusal_code ? `:${row.refusal_code}` : ''}`,
       ),
-      substitutePaid: substitutePaid?.found ?? false,
+      substitutePaid: substitutePaid?.found ? substitutePaid.status : 'unknown to her node',
       payment: payments.map((p) => ({ status: p.payment, payIns: p.payIns.length })),
     });
     expect(lies.length).toBeGreaterThan(0);
@@ -166,7 +166,8 @@ test.describe('Owner decisions D1 and D2, full stack: the device fetches the inv
     // package signature.
     expect(signs.filter((row) => row.status === 'answered').map((row) => row.method)).toEqual([]);
     expect(sends.every((send) => send.status !== 'published')).toBe(true);
-    expect(substitutePaid?.found ?? false).toBe(false);
+    // Alice's node knows the substitute as her own open invoice: it must not have succeeded.
+    expect(substitutePaid?.found && substitutePaid.status === 'SUCCEEDED').toBe(false);
     // The payment of the link stays open: not completed, no pay-in.
     expect(payments[payments.length - 1].payment).not.toBe('Completed');
     expect(payments.flatMap((p) => p.payIns)).toEqual([]);

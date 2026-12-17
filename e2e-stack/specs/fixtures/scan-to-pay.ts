@@ -109,6 +109,11 @@ export async function showOnCamera(text: string): Promise<{ pngBytes: number }> 
   return { pngBytes: png.length };
 }
 
+/** Shows the camera an empty (white) image, so a scan page that opens again reads nothing. */
+export function clearCamera(): void {
+  writeFileSync(CAMERA, imageVideo(undefined));
+}
+
 /**
  * The launch arguments of a browser whose camera is the file of this process, with an empty (white) camera at first:
  * every case shows its own image before it scans. A spec passes them with `test.use({ launchOptions })`. Since owner

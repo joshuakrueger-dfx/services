@@ -31,6 +31,7 @@ import { installPrfAuthenticator, openWallet, signOutWallet } from './fixtures/p
 import { blockCount, mempoolTxids, mineBlocks, payTo, receiverAddress } from './fixtures/regtest';
 import {
   backToDesk,
+  clearCamera,
   confirmMerchant,
   flat,
   lastMerchantInvoice,
@@ -206,7 +207,9 @@ async function addressOnReceive(page: Page): Promise<AddressState & { choice: bo
 
 /** Back to the desk from the on-chain send pages: Back until Send is shown again. */
 async function sendPagesToDesk(page: Page): Promise<void> {
-  for (let i = 0; i < 5; i++) {
+  // The scan page opens again on the way back: with the code still on the camera it would read it once more.
+  clearCamera();
+  for (let i = 0; i < 6; i++) {
     if (
       await page
         .getByRole('button', { name: 'Send', exact: true })
