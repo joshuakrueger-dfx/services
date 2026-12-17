@@ -426,6 +426,14 @@ export interface DeskRouteOptions {
   };
   // Submit answers 403 PaymentConfirmationRequired: the account's setting was switched on after the payment read it.
   submitNeedsPasskey?: boolean;
+  // Scan to pay (wallet-api's /v1/wallet/lnurl/lookups): what POST answers (a lookup, a refusal with `statusCode`, or
+  // 'hold': no answer, the page stays at the lookup's progress), what GET …/:id answers (the created lookup unless
+  // named) and what POST …/:id/renew answers (the created lookup unless named). Absent, the routes are not mocked.
+  lnurl?: {
+    create: Record<string, unknown> | 'hold';
+    read?: Record<string, unknown>;
+    renew?: Record<string, unknown>;
+  };
 }
 
 // A challenge for a passkey this device does not hold: the browser's prompt finds no passkey and gives no assertion.
@@ -513,6 +521,14 @@ export async function installDeskRoutes(page: Page, options: DeskRouteOptions = 
       if (options.destination === 'hold') return;
       const status = Number(options.destination.statusCode ?? 200);
       return fulfillJson(route, options.destination, status);
+    }
+    const lnurl = options.lnurl;
+    if (lnurl && /\/wallet\/lnurl\/lookups(?:\/[^/]+(?:\/renew)?)?$/.test(path)) {
+      if (lnurl.create === 'hold') return;
+      const created = lnurl.create;
+      if (method === 'POST' && path.endsWith('/renew')) return fulfillJson(route, lnurl.renew ?? created);
+      if (method === 'POST') return fulfillJson(route, created, Number(created.statusCode ?? 201));
+      return fulfillJson(route, lnurl.read ?? created);
     }
     if (method === 'GET' && path.endsWith('/wallet/prices') && options.prices) {
       return fulfillJson(route, {

@@ -1,8 +1,13 @@
 const mockUseSparkWallet = jest.fn();
 const mockSparkSession = jest.fn();
 
+// The lookup routes of scan to pay, as useWalletApi of the wallet's session answers them (stable per token).
+const mockLookups = { createLnurlLookup: jest.fn(), getLnurlLookup: jest.fn(), renewLnurlLookup: jest.fn() };
+const mockUseWalletApi = jest.fn((_token?: string) => mockLookups);
 jest.mock('@dfx.swiss/react', () => ({
   useSparkWallet: (session: unknown, options: unknown) => mockUseSparkWallet(session, options),
+  // A case that resets every mock still gets the stable routes.
+  useWalletApi: (token?: string) => mockUseWalletApi(token) ?? mockLookups,
 }));
 const mockPaymentConfirmationDisabled = { disabled: true };
 jest.mock('../components/home/wallet/wallet-client', () => ({
@@ -183,8 +188,26 @@ describe('PasskeySparkScope', () => {
       blockchain: BLOCKCHAIN,
       paymentConfirmation: mockPaymentConfirmationDisabled,
     });
-    expect(seen).toEqual({ status: 'open', wallet });
+    // The lookup routes of scan to pay go with the wallet, with the session of this wallet.
+    expect(seen).toEqual({ status: 'open', wallet, lookups: mockLookups });
+    expect(mockUseWalletApi).toHaveBeenLastCalledWith('wallet-token');
     expect(session.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('hands on new lookup routes when the session of the wallet answers other ones', async () => {
+    mockSparkSession.mockReturnValue(device());
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect((seen as Extract<PasskeySpark, { status: 'open' }>).lookups?.getLnurlLookup).toBe(
+      mockLookups.getLnurlLookup,
+    );
+    const other = { ...mockLookups, getLnurlLookup: jest.fn() };
+    mockUseWalletApi.mockReturnValue(other);
+    view.rerender(scope(passkey({ token: 'other-token' }), SPARK_ON));
+    await settle();
+    expect(mockUseWalletApi).toHaveBeenLastCalledWith('other-token');
+    expect((seen as Extract<PasskeySpark, { status: 'open' }>).lookups?.getLnurlLookup).toBe(other.getLnurlLookup);
+    mockUseWalletApi.mockReturnValue(mockLookups);
   });
 
   it("gives the hook the session's payment confirmation and builds the Spark session with it", async () => {
@@ -635,7 +658,7 @@ describe('PasskeySparkScope', () => {
     await settle();
     await act(async () => failStart(new Error('late')));
 
-    expect(seen).toEqual({ status: 'open', wallet: expect.anything() });
+    expect(seen).toEqual({ status: 'open', wallet: expect.anything(), lookups: mockLookups });
     expect(screen.getByRole('status')).not.toHaveTextContent(SPARK_UNAVAILABLE);
   });
 

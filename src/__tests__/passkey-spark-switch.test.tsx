@@ -19,7 +19,9 @@ jest.mock('@breeztech/breez-sdk-spark/web', () => {
   };
 });
 // The screen state of the package's hook needs the DFX API context of the app; the session it is given is the real one.
-jest.mock('@dfx.swiss/react', () => ({ useSparkWallet: () => mockWalletState }));
+// The lookup routes of scan to pay are only handed on with the wallet; nothing here calls them.
+const mockLookupRoutes = { createLnurlLookup: jest.fn(), getLnurlLookup: jest.fn(), renewLnurlLookup: jest.fn() };
+jest.mock('@dfx.swiss/react', () => ({ useSparkWallet: () => mockWalletState, useWalletApi: () => mockLookupRoutes }));
 jest.mock('../contexts/settings.context', () => ({
   useSettingsContext: () => ({ locale: 'en-US', translate: (_namespace: string, text: string) => text }),
 }));

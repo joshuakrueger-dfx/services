@@ -1,6 +1,6 @@
 import { sparkStateSignError } from '@dfx.swiss/core';
 import type { SparkWalletSession, SparkWalletStopReason, WalletDestination } from '@dfx.swiss/core';
-import { useSparkWallet } from '@dfx.swiss/react';
+import { useSparkWallet, useWalletApi } from '@dfx.swiss/react';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
 import type { KeyRing } from '@dfx.swiss/wallet';
 import {
@@ -19,6 +19,7 @@ import { bitcoinBlockchain } from './passkey-bitcoin';
 import { PASSKEY_ERROR_CLAIM_PENDING, PASSKEY_ERROR_CLAIM_TOO_LARGE } from './passkey-error-text';
 import { currencySymbol, fiatKey, type WalletCurrency } from './passkey-price';
 import type { OpenPasskey } from './passkey-session';
+import type { SparkLookups } from './passkey-spark-lookup';
 import { createWalletClient, paymentConfirmationOf, type SparkSessionConfig } from './wallet-client';
 
 // Spark (Lightning) in the passkey wallet, behind the switch walletSpark and only while GET /v1/wallet/config has the
@@ -46,8 +47,10 @@ export function sparkOn(config: SparkSessionConfig | undefined): boolean {
 }
 
 // `unavailable`: the session could not be built or started on this device (for example a network wallet-api names
-// that this environment does not allow, or the signer module that did not load).
-export type PasskeySpark = { status: 'unavailable' } | { status: 'open'; wallet: SparkWalletInterface };
+// that this environment does not allow, or the signer module that did not load). `lookups`: wallet-api's LNURL lookup
+// of scan to pay with the session of the open wallet (passkey-spark-lookup.tsx).
+export type PasskeySpark =
+  { status: 'unavailable' } | { status: 'open'; wallet: SparkWalletInterface; lookups?: SparkLookups };
 
 const SparkContext = createContext<PasskeySpark | undefined>(undefined);
 
@@ -208,9 +211,16 @@ function SparkLink({
     else asked.reject(destination);
   }, [destination]);
 
+  // The lookup routes of scan to pay, with the session of this wallet (GET and POST /v1/wallet/lnurl/lookups).
+  const { createLnurlLookup, getLnurlLookup, renewLnurlLookup } = useWalletApi(token);
+
   useEffect(() => {
-    onChange(unavailable ? { status: 'unavailable' } : { status: 'open', wallet });
-  }, [wallet, unavailable]);
+    onChange(
+      unavailable
+        ? { status: 'unavailable' }
+        : { status: 'open', wallet, lookups: { createLnurlLookup, getLnurlLookup, renewLnurlLookup } },
+    );
+  }, [wallet, unavailable, createLnurlLookup, getLnurlLookup, renewLnurlLookup]);
   useEffect(() => () => onChange(undefined), []);
 
   return null;

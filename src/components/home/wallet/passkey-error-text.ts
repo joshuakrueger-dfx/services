@@ -121,6 +121,22 @@ export const PASSKEY_ERROR_RECEIVE_MISMATCH =
 export const PASSKEY_ERROR_CLAIM_PENDING =
   'An incoming payment could not be added to your balance yet. It is added with a later update.';
 
+// Scan to pay: the device's check of the invoice of a lookup (`spark-lnurl-mismatch` of @dfx.swiss/wallet: another
+// invoice, amount, description, payment hash or network than the payment request, or one that ran out), and the codes
+// of wallet-api's lookup routes and of a send of a lookup, with the sentences of wallet-api's catalog.
+export const PASSKEY_ERROR_LNURL_MISMATCH =
+  'The invoice no longer matches the payment request you saw, or it has run out. Nothing was signed. Get a new invoice.';
+export const PASSKEY_ERROR_LOOKUP_TOO_MANY =
+  'Other payment requests are still being looked up. Please wait a moment and try again.';
+export const PASSKEY_ERROR_LOOKUP_RATE_LIMITED =
+  'Too many payment requests were looked up. Please try again in a minute.';
+export const PASSKEY_ERROR_LOOKUP_NOT_FOUND = 'This payment request is not known. Please scan it again.';
+export const PASSKEY_ERROR_LOOKUP_NOT_READY = 'This payment request is still being looked up. Please wait a moment.';
+export const PASSKEY_ERROR_LOOKUP_FAILED =
+  'This payment request cannot be paid. Nothing left your wallet. Please scan it again.';
+export const PASSKEY_ERROR_LOOKUP_CONFLICT =
+  'This payment names a destination and a payment request. Please start the payment again.';
+
 // wallet-api's `errorCode` of a Lightning send that ended without a payment because its leaf swap did not go as the
 // user confirmed it, or because the device was handed nothing it signs. Which codes these are is the package's answer
 // (`sparkSendSwapError` of @dfx.swiss/core); this table only gives each its sentence, and its type makes a code the
@@ -370,6 +386,13 @@ export const WALLET_API_ERROR_TEXTS: Readonly<Record<string, string | null>> = {
   SparkAmountInvalid: PASSKEY_ERROR_AMOUNT,
   SparkInvoiceExpired: PASSKEY_ERROR_REQUEST_EXPIRED,
   SparkRequestIdConflict: null,
+  // Scan to pay (wallet-api `/v1/wallet/lnurl/lookups` and a Spark send with `lookupId`).
+  LnurlLookupTooMany: PASSKEY_ERROR_LOOKUP_TOO_MANY,
+  LnurlLookupRateLimited: PASSKEY_ERROR_LOOKUP_RATE_LIMITED,
+  LnurlLookupNotFound: PASSKEY_ERROR_LOOKUP_NOT_FOUND,
+  LnurlLookupNotReady: PASSKEY_ERROR_LOOKUP_NOT_READY,
+  LnurlLookupFailed: PASSKEY_ERROR_LOOKUP_FAILED,
+  SparkLookupConflict: PASSKEY_ERROR_LOOKUP_CONFLICT,
   // Watch-only descriptors of further wallets (wallet management): the form that adds one shows its own sentence.
   DescriptorChecksumInvalid: null,
   DescriptorKindNotSupported: null,
@@ -577,6 +600,8 @@ export const WALLET_PACKAGE_ERROR_TEXTS: Readonly<Record<string, string | null>>
   'spark-send-unconfirmed': PASSKEY_ERROR_SEND_UNCONFIRMED,
   // A Lightning receive whose payment request is not the wallet's own.
   'spark-receive-mismatch': PASSKEY_ERROR_RECEIVE_MISMATCH,
+  // Scan to pay: the invoice of a lookup that does not pass the device's check before it signs.
+  'spark-lnurl-mismatch': PASSKEY_ERROR_LNURL_MISMATCH,
   // "Passkey before every payment" (owner decision E6): the passkey request of the click.
   'passkey-challenge-expired': PASSKEY_ERROR_PASSKEY_EXPIRED,
   'passkey-challenge-used': PASSKEY_ERROR_PASSKEY_EXPIRED,

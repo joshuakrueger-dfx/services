@@ -46,6 +46,20 @@ jest.mock('../contexts/settings.context', () => ({
       text.replace(/{{(\w+)}}/g, (_match, key: string) => String(values?.[key])),
   }),
 }));
+// The lookup of scan to pay has its own tests (passkey-spark-lookup.test.tsx); here it only names what it was given.
+const mockLookupView = jest.fn();
+jest.mock('../components/home/wallet/passkey-spark-lookup', () => ({
+  ...jest.requireActual('../components/home/wallet/passkey-spark-lookup'),
+  __esModule: true,
+  default: (props: { input: string; renew?: string }) => {
+    mockLookupView(props);
+    return (
+      <div data-testid="lookup">
+        {props.input}|{props.renew ?? 'scan'}
+      </div>
+    );
+  },
+}));
 
 import type { WalletDestination } from '@dfx.swiss/core';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -64,8 +78,11 @@ import PasskeySparkSend, {
   SPARK_SWAPPING,
   sparkSendEndText,
   sparkSendEntered,
+  SPARK_LOOKUP_RENEW,
+  SPARK_LOOKUP_RENEW_CODES,
 } from '../components/home/wallet/passkey-spark-send';
 import {
+  PASSKEY_ERROR_LNURL_MISMATCH,
   PASSKEY_ERROR_SEND_UNCONFIRMED,
   PASSKEY_ERROR_SIGN_CHECK,
   PASSKEY_ERROR_ANSWER_TOO_LARGE,
@@ -1349,5 +1366,170 @@ describe('PasskeySparkSend without a destination: the unfinished payments wallet
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Scan to pay: wallet-api answered a payment link, an LNURL-pay or a Lightning address (`lnurlPay`,
+// `lightningAddress`); the text goes to wallet-api's lookup, and the send pays the invoice of the lookup.
+describe('PasskeySparkSend: scan to pay', () => {
+  const LINK = 'https://api.dfx.swiss/v1/lnurlp/pl_1';
+  const payLink: WalletDestination = { kind: 'lnurlPay', family: 'spark', normalized: LINK };
+  const lightningAddress: WalletDestination = {
+    kind: 'lightningAddress',
+    family: 'spark',
+    normalized: 'https://pay.example/.well-known/lnurlp/alice',
+    address: 'alice@pay.example',
+  } as WalletDestination;
+  const lookups = { createLnurlLookup: jest.fn(), getLnurlLookup: jest.fn(), renewLnurlLookup: jest.fn() };
+
+  function withLookups(state: PasskeySpark): PasskeySpark {
+    return { ...(state as Extract<PasskeySpark, { status: 'open' }>), lookups };
+  }
+
+  const shown = {
+    lookupId: 'lookup-1',
+    kind: 'openCryptoPay',
+    description: 'Shop AG - CHF 10.00',
+    merchant: { displayName: 'Shop AG' },
+    fiat: { asset: 'CHF', amount: 10 },
+    host: 'api.dfx.swiss',
+    amountSats: 21000,
+    paymentHash: 'ab'.repeat(32),
+    expiresAt: '2026-12-01T10:15:00.000Z',
+  };
+
+  beforeEach(() => mockLookupView.mockClear());
+
+  it.each([
+    ['a payment link', payLink],
+    ['a Lightning address', lightningAddress],
+  ])('hands the checked text of %s to the lookup and pays its invoice with the lookup', async (_name, target) => {
+    await show(withLookups(spark()), target);
+
+    expect(screen.getByTestId('lookup')).toHaveTextContent('scanned text|scan');
+    expect(mockLookupView).toHaveBeenLastCalledWith(
+      expect.objectContaining({ input: 'scanned text', renew: undefined, lookups }),
+    );
+    // Its amount is asked by the lookup, in sats only: no price is read and nothing is entered here.
+    expect(mockGetPrices).not.toHaveBeenCalled();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    const { onInvoice } = mockLookupView.mock.calls[mockLookupView.mock.calls.length - 1][0];
+    act(() => onInvoice({ id: 'lookup-1', status: 'invoice' }));
+    // The send names the lookup and the scanned text, never a destination or an amount.
+    expect(actions.send).toHaveBeenCalledTimes(1);
+    expect(actions.send).toHaveBeenCalledWith({ lookupId: 'lookup-1', scanned: 'scanned text' });
+    expect(actions.sendDestination).not.toHaveBeenCalled();
+  });
+
+  it('leaves the lookup with Back and leaves no send behind', async () => {
+    await show(withLookups(spark()), payLink);
+    actions.resetSend.mockClear();
+    const { onBack: leave } = mockLookupView.mock.calls[mockLookupView.mock.calls.length - 1][0];
+    act(() => leave());
+    expect(actions.resetSend).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the Spark wallet holds another answer', { status: 'ready', input: 'other', destination: { ...payLink } }],
+    ['the Spark wallet holds none', { status: 'idle' }],
+  ])('looks nothing up while %s', async (_name, held) => {
+    const state = withLookups(spark());
+    (state as unknown as { wallet: { destination: unknown } }).wallet.destination = held;
+    await show(state, payLink);
+
+    expect(screen.queryByTestId('lookup')).not.toBeInTheDocument();
+    expect(screen.getByTestId('passkey-spark-send-off')).toHaveTextContent(
+      'This destination cannot be paid from this wallet.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks nothing up without the lookup routes of the wallet', async () => {
+    await show(spark(), payLink);
+    expect(screen.queryByTestId('lookup')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('This destination cannot be paid from this wallet.');
+  });
+
+  it('names the receiver of a send of a lookup by the description the device found bound to its invoice', async () => {
+    const view = await show(
+      withLookups(
+        spark({
+          ...confirming({ lnurl: shown }),
+          request: { lookupId: 'lookup-1', scanned: 'scanned text' },
+        } as Sending),
+      ),
+      payLink,
+    );
+    expect(row('To')).toHaveTextContent('Shop AG - CHF 10.00');
+    expect(row('Total')).toHaveTextContent('21012 sats');
+
+    rerender(
+      view,
+      withLookups(spark({ ...confirming({ lnurl: null }), request: { lookupId: 'lookup-1' } } as Sending)),
+      payLink,
+    );
+    expect(row('To').querySelector('dd')).toHaveTextContent('');
+  });
+
+  it.each(['SparkInvoiceExpired', 'spark-lnurl-mismatch'])(
+    'gets a new invoice of the same target after a send of a lookup ended with %s',
+    async (code) => {
+      const failedLookup = {
+        stage: 'failed',
+        request: { lookupId: 'lookup-1', scanned: 'scanned text' },
+        code,
+      } as unknown as Sending;
+      const view = await show(withLookups(spark(failedLookup)), payLink);
+      expect(screen.getByTestId('passkey-spark-send-failed')).toHaveAttribute('data-code', code);
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+      actions.resetSend.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: SPARK_LOOKUP_RENEW }));
+      expect(actions.resetSend).toHaveBeenCalledTimes(1);
+      expect(actions.send).not.toHaveBeenCalled();
+
+      // The send is idle again: the lookup renews the earlier one, and wallet-api compares the amounts.
+      rerender(view, withLookups(spark()), payLink);
+      expect(screen.getByTestId('lookup')).toHaveTextContent('scanned text|lookup-1');
+      expect(mockLookupView).toHaveBeenLastCalledWith(expect.objectContaining({ renew: 'lookup-1' }));
+    },
+  );
+
+  it('offers no new invoice for another failure of a send of a lookup, nor for a send of an invoice', async () => {
+    const view = await show(
+      withLookups(
+        spark({ stage: 'failed', request: { lookupId: 'lookup-1' }, code: 'LnurlLookupFailed' } as unknown as Sending),
+      ),
+      payLink,
+    );
+    expect(screen.queryByRole('button', { name: SPARK_LOOKUP_RENEW })).not.toBeInTheDocument();
+
+    rerender(
+      view,
+      withLookups(
+        spark({ stage: 'failed', request: { destination: INVOICE }, code: 'SparkInvoiceExpired' } as Sending),
+      ),
+      invoice,
+    );
+    expect(screen.queryByRole('button', { name: SPARK_LOOKUP_RENEW })).not.toBeInTheDocument();
+    expect(SPARK_LOOKUP_RENEW_CODES).toEqual(['SparkInvoiceExpired', 'spark-lnurl-mismatch']);
+  });
+
+  it("says in the wallet's sentence why the device refused the invoice of a lookup", async () => {
+    await show(
+      withLookups(
+        spark({
+          stage: 'failed',
+          request: { lookupId: 'lookup-1' },
+          code: 'spark-lnurl-mismatch',
+        } as unknown as Sending),
+      ),
+      payLink,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(PASSKEY_ERROR_LNURL_MISMATCH);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('spark-lnurl-mismatch');
   });
 });

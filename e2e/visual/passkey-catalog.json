@@ -2217,6 +2217,66 @@
       "description": "A Lightning destination while the Spark session does not run: unsupported, with the reason"
     },
     {
+      "id": "scan-looking",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-looking",
+      "description": "Scan to pay: a payment link while wallet-api's lookup asks the merchant's server for the invoice"
+    },
+    {
+      "id": "scan-slow",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-slow",
+      "description": "Scan to pay: the merchant's server has not answered after the lookup's reads, with Keep waiting"
+    },
+    {
+      "id": "scan-amount",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-amount",
+      "description": "Scan to pay: a Lightning address that leaves the amount open, with description, receiver and the amount in sats"
+    },
+    {
+      "id": "scan-no-lightning",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-no-lightning",
+      "description": "Scan to pay: a payment link that offers no Lightning payment, not supported"
+    },
+    {
+      "id": "scan-withdraw",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-withdraw",
+      "description": "Scan to pay: a code that is no payment request (LNURL-withdraw), not supported"
+    },
+    {
+      "id": "scan-host-not-allowed",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-host-not-allowed",
+      "description": "Scan to pay: a payment request that leads to a host that is not on wallet-api's list, refused"
+    },
+    {
+      "id": "scan-expired",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-expired",
+      "description": "Scan to pay: a payment link that has expired, refused"
+    },
+    {
+      "id": "scan-refused",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-refused",
+      "description": "Scan to pay: wallet-api refuses the lookup (too many lookups), with its sentence and Try again"
+    },
+    {
+      "id": "scan-invoice-expired",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-invoice-expired",
+      "description": "Scan to pay: the send of a lookup whose invoice ran out before the signature, with Get a new invoice"
+    },
+    {
+      "id": "scan-amount-changed",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-amount-changed",
+      "description": "Scan to pay: the new invoice of a renewed lookup whose amount the merchant changed, with Show the new amount"
+    },
+    {
       "id": "spark-home-unfinished",
       "source": "src/components/home/wallet/passkey-spark-open.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-unfinished",

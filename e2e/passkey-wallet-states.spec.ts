@@ -1938,12 +1938,14 @@ interface SparkFixture {
   // `passkey`: "passkey before every payment" is on, so after the confirmation the passkey is asked; the prompt
   // stays open ('hold') or gives nothing ('declined').
   // 'swap-cap': the payment needs a leaf swap above the cap, which the device refuses before the user is asked.
+  // 'lookup-expired': a send of a scan-to-pay lookup that wallet-api refuses with 410 SparkInvoiceExpired.
   send?:
     | 'hold'
     | 'retryable'
     | 'final'
     | 'open'
     | 'swap-cap'
+    | 'lookup-expired'
     | {
         // 'incomplete': the prepared send names no fee and no total. 'swap': it needs a leaf swap first.
         prepared: 'sats' | 'fiat' | 'renewed' | 'incomplete' | 'swap';
@@ -2079,7 +2081,12 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
             })
           : new Promise(() => undefined),
       send: async (
-        request: { destination: string; amountSats?: number; amountFiat?: { amount: string; currency: string } },
+        request: {
+          destination?: string;
+          lookupId?: string;
+          amountSats?: number;
+          amountFiat?: { amount: string; currency: string };
+        },
         // The package hands every confirmation its approval (`WalletPaymentApproval`): whether the click asks the
         // passkey, and `approve()`, which the hook calls in the confirming click. No ceremony runs here.
         confirm: (prepared: unknown, approval: { passkeyRequired: boolean; approve: () => void }) => Promise<unknown>,
@@ -2092,6 +2099,28 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
         if (mode === 'open') {
           throw Object.assign(new Error('open'), { code: 'spark-send-open', sendId });
         }
+        if (mode === 'lookup-expired') {
+          throw Object.assign(new Error('SparkInvoiceExpired'), {
+            statusCode: 410,
+            code: 'SparkInvoiceExpired',
+            retryable: false,
+          });
+        }
+        // A send of a lookup: the device decoded the lookup's invoice and shows what it checked (`lnurl`).
+        const lnurl =
+          request.lookupId === undefined
+            ? null
+            : {
+                lookupId: request.lookupId,
+                kind: 'openCryptoPay',
+                description: 'Café Paradeplatz - CHF 15.00',
+                merchant: { displayName: 'Café Paradeplatz' },
+                fiat: { asset: 'CHF', amount: 15 },
+                host: 'dev.api.dfx.swiss',
+                amountSats: 21000,
+                paymentHash: '8f'.repeat(32),
+                expiresAt: '2026-12-01T10:10:00.000Z',
+              };
         options.onProgress({ stage: 'preparing', clientRequestId, sendId });
         if (mode === undefined || mode === 'hold') return new Promise(() => undefined);
         if (mode === 'swap-cap') {
@@ -2109,7 +2138,7 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
           {
             id: sendId,
             clientRequestId,
-            destination: { kind: 'bolt11', invoice: request.destination },
+            destination: { kind: 'bolt11', invoice: request.destination ?? invoice },
             amountSat,
             ...(mode.prepared === 'incomplete' ? {} : { feeSat, totalSat: amountSat + feeSat }),
             swapSats: mode.prepared === 'swap' ? 32768 : null,
@@ -2118,6 +2147,7 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
             invoiceExpiresAt: '2026-12-01T11:00:00.000Z',
             expiresAt: '2026-12-01T10:05:00.000Z',
             renewals: mode.prepared === 'renewed' ? 1 : 0,
+            lnurl,
           },
           { passkeyRequired: mode.passkey !== undefined, approve: () => undefined },
         );
@@ -2772,6 +2802,158 @@ test.describe('Passkey Lightning payment states', () => {
       'This destination cannot be paid from this wallet.',
     );
     await shot(page, 'passkey-lightning-off.png');
+  });
+});
+
+// Scan to pay: wallet-api answers a payment link, an LNURL-pay or a Lightning address of a listed host as `lnurlPay` or
+// `lightningAddress` (here the destination fixture), and its lookup (/v1/wallet/lnurl/lookups, here the lookup
+// fixture) answers what the merchant's server offers. The payment is the handbook's fixed Spark session.
+const SCAN_LINK =
+  'https://dev.app.dfx.swiss/pl?lightning=LNURL1DP68GURN8GHJ7ARGD9EJUER0D4SKJM3WV3HK2UEWDEHHGTN90P5HXAPWV4UXZMTSD3JJUCM0D5HHQ0F4XSMRWV3HXQCRQVPNXS6RS0Q8D3';
+const SCAN_PAY_LINK = { kind: 'lnurlPay', family: 'spark', normalized: SCAN_LINK };
+const SCAN_ADDRESS = {
+  kind: 'lightningAddress',
+  family: 'spark',
+  normalized: 'https://pay.example.com/.well-known/lnurlp/alice',
+  address: 'alice@pay.example.com',
+};
+const SCAN_OFFER = {
+  kind: 'openCryptoPay',
+  link: 'https://dev.api.dfx.swiss/v1/lnurlp/pl_7b1d9c',
+  host: 'dev.api.dfx.swiss',
+  linkId: 'pl_7b1d9c',
+  callback: 'https://dev.api.dfx.swiss/v1/lnurlp/cb/pl_7b1d9c',
+  metadata: '[["text/plain","Café Paradeplatz - CHF 15.00"]]',
+  description: 'Café Paradeplatz - CHF 15.00',
+  merchant: { displayName: 'Café Paradeplatz' },
+  minSendableMsat: 21000000,
+  maxSendableMsat: 21000000,
+  fiat: { asset: 'CHF', amount: 15 },
+};
+
+function scanLookup(patch: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: '6c1f2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b',
+    kind: 'lnurlPay',
+    target: SCAN_OFFER.link,
+    address: null,
+    amountSats: null,
+    seenAmountSats: null,
+    status: 'pending',
+    errorCode: null,
+    offer: null,
+    requestedAt: '2026-12-01T10:00:00.000Z',
+    resolvedAt: null,
+    ...patch,
+  };
+}
+
+function scanFailed(errorCode: string, offer: Record<string, unknown> | null = SCAN_OFFER): Record<string, unknown> {
+  return scanLookup({ status: 'failed', errorCode, offer, resolvedAt: '2026-12-01T10:00:02.000Z' });
+}
+
+test.describe('Passkey scan to pay states', () => {
+  test('shows the progress while the merchant is asked for the invoice', async ({ page }) => {
+    const view = await openLightning(page, SPARK_RUNNING, SCAN_PAY_LINK, { lnurl: { create: 'hold' } });
+    await expect(view.getByTestId('passkey-spark-lookup-looking').getByRole('status')).toHaveText(
+      'Looking up the payment request…',
+    );
+    await shot(page, 'passkey-scan-looking.png');
+  });
+
+  test('says when the merchant has not answered yet, with Keep waiting', async ({ page }) => {
+    const view = await openLightning(page, SPARK_RUNNING, SCAN_PAY_LINK, { lnurl: { create: scanLookup() } });
+    await expect(view.getByTestId('passkey-spark-lookup-slow')).toContainText(
+      "The merchant's server has not answered yet.",
+    );
+    await expect(view.getByRole('button', { name: 'Keep waiting', exact: true })).toBeVisible();
+    await shot(page, 'passkey-scan-slow.png');
+  });
+
+  test('asks the amount only for a Lightning address that leaves it open', async ({ page }) => {
+    const open = scanLookup({
+      kind: 'lightningAddress',
+      address: SCAN_ADDRESS.address,
+      status: 'amountRequired',
+      offer: {
+        ...SCAN_OFFER,
+        kind: 'lightningAddress',
+        host: 'pay.example.com',
+        description: 'Tips for Alice',
+        minSendableMsat: 1000,
+        maxSendableMsat: 100000000,
+        fiat: undefined,
+      },
+    });
+    const view = await openLightning(page, SPARK_RUNNING, SCAN_ADDRESS, { lnurl: { create: open } });
+    const amount = view.getByTestId('passkey-spark-lookup-amount');
+    await expect(amount).toContainText('Tips for Alice');
+    await expect(amount).toContainText('pay.example.com');
+    await amount.getByLabel('Amount (sats)').fill('1000');
+    await expect(amount.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
+    await shot(page, 'passkey-scan-amount.png');
+  });
+
+  test('says that a payment link without Lightning is not supported', async ({ page }) => {
+    const view = await openLightning(page, SPARK_RUNNING, SCAN_PAY_LINK, {
+      lnurl: { create: scanFailed('noLightning') },
+    });
+    await expect(view.getByRole('alert')).toContainText('This payment request is not supported');
+    await expect(view.getByRole('alert')).toContainText('This payment link offers no Lightning payment.');
+    await shot(page, 'passkey-scan-no-lightning.png');
+  });
+
+  test('says that a voucher to withdraw is not supported', async ({ page }) => {
+    const view = await openLightning(page, SPARK_RUNNING, SCAN_PAY_LINK, {
+      lnurl: { create: scanFailed('notPayRequest', null) },
+    });
+    await expect(view.getByRole('alert')).toContainText('This code is not a payment request');
+    await shot(page, 'passkey-scan-withdraw.png');
+  });
+
+  const refusals: [string, string, string][] = [
+    ['hostNotAllowed', 'passkey-scan-host-not-allowed.png', 'leads to a server the wallet does not pay'],
+    ['expired', 'passkey-scan-expired.png', 'This payment link has expired.'],
+  ];
+  for (const [code, name, sentence] of refusals) {
+    test(`refuses a lookup that ended with ${code}`, async ({ page }) => {
+      const view = await openLightning(page, SPARK_RUNNING, SCAN_PAY_LINK, { lnurl: { create: scanFailed(code) } });
+      await expect(view.getByTestId('passkey-spark-lookup-failed')).toHaveAttribute('data-code', code);
+      await expect(view.getByRole('alert')).toContainText(sentence);
+      await shot(page, name);
+    });
+  }
+
+  test("shows wallet-api's sentence when the lookup is refused, with Try again", async ({ page }) => {
+    const view = await openLightning(page, SPARK_RUNNING, SCAN_PAY_LINK, {
+      lnurl: {
+        create: {
+          statusCode: 429,
+          code: 'LnurlLookupTooMany',
+          message: 'LnurlLookupTooMany',
+          userMessage: 'Other payment requests are still being looked up. Please wait a moment and try again.',
+          retryable: true,
+        },
+      },
+    });
+    await expect(view.getByTestId('passkey-spark-lookup-error')).toContainText('Other payment requests');
+    await shot(page, 'passkey-scan-refused.png');
+  });
+
+  test('gets a new invoice after the invoice ran out, and shows when the merchant changed the amount', async ({
+    page,
+  }) => {
+    const invoiceLookup = scanLookup({ status: 'invoice', offer: SCAN_OFFER, resolvedAt: '2026-12-01T10:00:02.000Z' });
+    const view = await openLightning(page, { ...SPARK_RUNNING, send: 'lookup-expired' }, SCAN_PAY_LINK, {
+      lnurl: { create: invoiceLookup, renew: scanFailed('amountChanged') },
+    });
+    await expect(page.getByTestId('passkey-spark-send-failed')).toHaveAttribute('data-code', 'SparkInvoiceExpired');
+    await expect(view.getByRole('button', { name: 'Get a new invoice', exact: true })).toBeVisible();
+    await shot(page, 'passkey-scan-invoice-expired.png');
+    await view.getByRole('button', { name: 'Get a new invoice', exact: true }).click();
+    await expect(view.getByRole('alert')).toContainText('The receiver changed the amount since you saw it.');
+    await expect(view.getByRole('button', { name: 'Show the new amount', exact: true })).toBeVisible();
+    await shot(page, 'passkey-scan-amount-changed.png');
   });
 });
 
