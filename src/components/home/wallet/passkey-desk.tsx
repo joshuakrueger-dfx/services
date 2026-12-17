@@ -1418,7 +1418,13 @@ export default function PasskeyDesk({
             onBuy={() => onBank('buy')}
             buyDisabled={busy || submissionPending}
             dfxUnreachable={noteKind === 'dfx'}
-            spark={<PasskeySparkReceive currency={currentSymbol} lightningAddress={lightningAddressOn(walletConfig)} />}
+            spark={
+              <PasskeySparkReceive
+                currency={currentSymbol}
+                lightningAddress={lightningAddressOn(walletConfig)}
+                sessionToken={open?.token}
+              />
+            }
           />
           <div className="shrink-0">{reuseHint('passkey-receive-reuse')}</div>
         </>
@@ -1795,7 +1801,10 @@ export default function PasskeyDesk({
           }
           lightningAddress={
             lightningAddressOn(walletConfig) ? (
-              <PasskeyLightningAddressSettings busy={busy || submissionPending || importSending} />
+              <PasskeyLightningAddressSettings
+                busy={busy || submissionPending || importSending}
+                sessionToken={open?.token}
+              />
             ) : undefined
           }
           // The bottom Close of the sheet closes the sheet, like its header button; it does not leave the wallet.

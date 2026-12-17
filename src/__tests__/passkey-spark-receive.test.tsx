@@ -44,7 +44,9 @@ jest.mock('../components/home/wallet/passkey-transfer', () => ({
 
 // The address view reads wallet-api itself (passkey-lightning-address.test.tsx); here it only is there.
 jest.mock('../components/home/wallet/passkey-lightning-address', () => ({
-  PasskeyLightningAddressReceive: () => <div data-testid="lightning-address-receive" />,
+  PasskeyLightningAddressReceive: ({ sessionToken }: { sessionToken?: string }) => (
+    <div data-testid="lightning-address-receive" data-session={sessionToken} />
+  ),
 }));
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -200,6 +202,13 @@ describe('PasskeySparkReceive: the own Lightning address', () => {
     fireEvent.click(pill('Lightning invoice'));
     expect(screen.queryByTestId('lightning-address-receive')).not.toBeInTheDocument();
     expect(screen.getByTestId('passkey-spark-invoice-form')).toBeInTheDocument();
+  });
+
+  it('hands the address view the session of the open wallet', () => {
+    mockUsePasskeySpark.mockReturnValue(spark());
+    render(<PasskeySparkReceive currency="EUR" lightningAddress sessionToken="session-1" />);
+    fireEvent.click(pill('Lightning address'));
+    expect(screen.getByTestId('lightning-address-receive')).toHaveAttribute('data-session', 'session-1');
   });
 
   it('shows the address view and not the answer of another method that the package still holds', () => {

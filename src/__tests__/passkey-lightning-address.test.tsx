@@ -3,13 +3,18 @@ const mockClaim = jest.fn();
 const mockRelease = jest.fn();
 const mockCopy = jest.fn();
 let mockIsCopying = false;
+// The session token each useWalletApi call was given: every route of the address is one of the account.
+const mockSessions: (string | undefined)[] = [];
 
 jest.mock('@dfx.swiss/react', () => ({
-  useWalletApi: () => ({
-    getLightningAddress: mockGet,
-    claimLightningAddress: mockClaim,
-    releaseLightningAddress: mockRelease,
-  }),
+  useWalletApi: (sessionToken?: string) => {
+    mockSessions.push(sessionToken);
+    return {
+      getLightningAddress: mockGet,
+      claimLightningAddress: mockClaim,
+      releaseLightningAddress: mockRelease,
+    };
+  },
 }));
 jest.mock('../components/home/wallet/passkey-spark', () => ({
   // As the module decides it: the app's switch and the spark family of wallet-api's config.
@@ -72,6 +77,7 @@ const switches = { address: FeatureFlags.walletLightningAddress, spark: FeatureF
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSessions.length = 0;
   mockIsCopying = false;
   mockGet.mockResolvedValue({ lightningAddress: null });
   shareDescriptor = Object.getOwnPropertyDescriptor(navigator, 'share');
@@ -119,6 +125,38 @@ describe('lightningAddressError', () => {
     expect(lightningAddressError(null)).toBe(PASSKEY_ERROR_FALLBACK);
     // A code that is a property of every object is no code of wallet-api.
     expect(lightningAddressError({ code: 'toString' })).toBe(PASSKEY_ERROR_FALLBACK);
+  });
+});
+
+describe('the session of the open wallet', () => {
+  // wallet-api answers every route of the own address with 401 SessionRequired without it: in the Full-Stack test the
+  // group said "Your Lightning address could not be loaded" while every other route of the wallet answered.
+  it('reads, claims and releases in Settings with the session it is given', async () => {
+    mockClaim.mockResolvedValue(CLAIMED);
+    mockRelease.mockResolvedValue(undefined);
+    render(<PasskeyLightningAddressSettings busy={false} sessionToken="session-1" />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Claim address' })).toBeInTheDocument());
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'alice' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Claim address' })));
+    expect(mockClaim).toHaveBeenCalledWith('alice');
+    expect(mockSessions.length).toBeGreaterThan(0);
+    expect(new Set(mockSessions)).toEqual(new Set(['session-1']));
+  });
+
+  it('reads the address on Receive with the session it is given', async () => {
+    mockGet.mockResolvedValue({ lightningAddress: CLAIMED });
+    render(<PasskeyLightningAddressReceive sessionToken="session-2" />);
+    await waitFor(() => expect(screen.getByTestId('qr')).toHaveAttribute('data-value', CLAIMED.address));
+    expect(mockSessions.length).toBeGreaterThan(0);
+    expect(new Set(mockSessions)).toEqual(new Set(['session-2']));
+  });
+
+  it('reads again when the session changes', async () => {
+    const view = render(<PasskeyLightningAddressReceive sessionToken="session-1" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+    view.rerender(<PasskeyLightningAddressReceive sessionToken="session-3" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    expect(mockSessions.at(-1)).toBe('session-3');
   });
 });
 

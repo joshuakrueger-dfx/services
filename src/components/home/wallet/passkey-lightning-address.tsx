@@ -54,13 +54,14 @@ export function lightningAddressError(error: unknown): string {
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: WalletLightningAddress | null };
 
-// Reads the account's address from wallet-api once per mount and again on `reload`.
-function useOwnLightningAddress(): {
+// Reads the account's address from wallet-api once per mount and again on `reload`, with the session of the open
+// wallet (the routes of the address answer 401 SessionRequired without it).
+function useOwnLightningAddress(sessionToken: string | undefined): {
   loaded: Loaded;
   reload: () => void;
   set: (value: WalletLightningAddress | null) => void;
 } {
-  const { getLightningAddress } = useWalletApi();
+  const { getLightningAddress } = useWalletApi(sessionToken);
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -77,7 +78,7 @@ function useOwnLightningAddress(): {
     return () => {
       current = false;
     };
-  }, [round]);
+  }, [round, sessionToken]);
   return {
     loaded,
     reload: () => setRound((value) => value + 1),
@@ -133,12 +134,19 @@ function LoadFailed({ onRetry }: { onRetry: () => void }): JSX.Element {
 }
 
 // The group "Lightning address" of the settings: claim a username, see and copy the address, release it.
-export function PasskeyLightningAddressSettings({ busy }: { busy: boolean }): JSX.Element {
+export function PasskeyLightningAddressSettings({
+  busy,
+  sessionToken,
+}: {
+  busy: boolean;
+  // The session of the open wallet: every route of the address is one of the account.
+  sessionToken?: string;
+}): JSX.Element {
   const { translate } = useSettingsContext();
   const t = (key: string) => translate('screens/home', key);
-  const { claimLightningAddress, releaseLightningAddress } = useWalletApi();
+  const { claimLightningAddress, releaseLightningAddress } = useWalletApi(sessionToken);
   const { copy, isCopying } = useClipboard();
-  const { loaded, reload, set } = useOwnLightningAddress();
+  const { loaded, reload, set } = useOwnLightningAddress(sessionToken);
   const [username, setUsername] = useState('');
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string>();
@@ -256,11 +264,11 @@ export function PasskeyLightningAddressSettings({ busy }: { busy: boolean }): JS
 }
 
 // The method "Lightning address" of Receive: the address as a QR code, to copy and to share.
-export function PasskeyLightningAddressReceive(): JSX.Element {
+export function PasskeyLightningAddressReceive({ sessionToken }: { sessionToken?: string }): JSX.Element {
   const { translate } = useSettingsContext();
   const t = (key: string) => translate('screens/home', key);
   const { copy, isCopying } = useClipboard();
-  const { loaded, reload } = useOwnLightningAddress();
+  const { loaded, reload } = useOwnLightningAddress(sessionToken);
   const share = (navigator as Partial<Pick<Navigator, 'share'>>).share;
 
   if (loaded.status === 'loading') {

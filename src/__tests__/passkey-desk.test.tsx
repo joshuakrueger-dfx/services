@@ -133,19 +133,20 @@ jest.mock('../components/home/wallet/passkey-spark-history', () => ({
 }));
 jest.mock('../components/home/wallet/passkey-spark-receive', () => ({
   __esModule: true,
-  default: (props: { currency: string; lightningAddress?: boolean }) => (
+  default: (props: { currency: string; lightningAddress?: boolean; sessionToken?: string }) => (
     <div
       data-testid="spark-receive"
       data-currency={props.currency}
       data-lightning-address={String(props.lightningAddress)}
+      data-session={props.sessionToken}
     />
   ),
 }));
 // The group reads wallet-api itself (passkey-lightning-address.test.tsx); here it only shows where the desk puts it.
 jest.mock('../components/home/wallet/passkey-lightning-address', () => ({
   ...jest.requireActual('../components/home/wallet/passkey-lightning-address'),
-  PasskeyLightningAddressSettings: (props: { busy: boolean }) => (
-    <div data-testid="lightning-address-settings" data-busy={String(props.busy)} />
+  PasskeyLightningAddressSettings: (props: { busy: boolean; sessionToken?: string }) => (
+    <div data-testid="lightning-address-settings" data-busy={String(props.busy)} data-session={props.sessionToken} />
   ),
 }));
 // The hint reads wallet-api's list through the Spark session (passkey-spark-open.test.tsx); here it only is there.
@@ -671,6 +672,17 @@ describe('PasskeyDesk', () => {
       expect(screen.getByRole('heading', { name: 'Lightning address' })).toBeInTheDocument();
       expect(screen.getByTestId('lightning-address-settings')).toHaveAttribute('data-busy', 'false');
       expect(await receiveSpark()).toHaveAttribute('data-lightning-address', 'true');
+    });
+
+    it('hands the group and the receive method the session of the open wallet', async () => {
+      mockGetConfig.mockResolvedValue(ON);
+      open();
+      await renderDesk();
+      await click('Settings');
+
+      // Without it wallet-api answers every route of the own address with 401 SessionRequired.
+      expect(screen.getByTestId('lightning-address-settings')).toHaveAttribute('data-session', 'wallet-token');
+      expect(await receiveSpark()).toHaveAttribute('data-session', 'wallet-token');
     });
 
     it.each([

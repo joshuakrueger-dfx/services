@@ -128,9 +128,12 @@ export const LIGHTNING_ADDRESS_METHOD = 'Lightning address';
 export default function PasskeySparkReceive({
   currency,
   lightningAddress = false,
+  sessionToken,
 }: {
   currency: WalletCurrency;
   lightningAddress?: boolean;
+  // The session of the open wallet, for the routes of the own Lightning address.
+  sessionToken?: string;
 }): JSX.Element | null {
   const { translate, locale } = useSettingsContext();
   const { copy, isCopying } = useClipboard();
@@ -191,7 +194,7 @@ export default function PasskeySparkReceive({
 
   let body: JSX.Element;
   if (method === 'lightningAddress') {
-    body = <PasskeyLightningAddressReceive />;
+    body = <PasskeyLightningAddressReceive sessionToken={sessionToken} />;
   } else if (receiving === undefined && method === 'bolt11') {
     body = (
       <div className="grid gap-3" data-testid="passkey-spark-invoice-form">
