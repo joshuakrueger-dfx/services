@@ -15,6 +15,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { shortMiddle } from '../components/home/wallet/passkey-bitcoin';
 import {
+  SEND_ON_CHAIN,
+  SEND_ON_CHAIN_HINT,
   AMOUNT_FROM_CODE,
   DESTINATION_CHECKING,
   DESTINATION_REFUSED,
@@ -347,6 +349,79 @@ describe('send page with the destination check', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to scan' }));
     expect(screen.queryByTestId('lightning-view')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enter' })).toBeEnabled();
+  });
+
+  // The six inputs of the one send field (BOLT11, Lightning address, LNURL-pay, OpenCryptoPay link, BIP-21 with
+  // lightning=, Spark address) are classified by wallet-api alone (its destination check, test/destination of
+  // wallet-api); the page follows the family of the answer. Every Spark answer goes to the Lightning view unchanged.
+  it.each<[string, string, WalletDestination]>([
+    ['a BOLT11 invoice', INVOICE, invoice],
+    [
+      'a Lightning address',
+      'bob@api.dfx.swiss',
+      {
+        kind: 'lightningAddress',
+        family: 'spark',
+        normalized: 'https://api.dfx.swiss/.well-known/lnurlp/bob',
+        address: 'bob@api.dfx.swiss',
+      },
+    ],
+    [
+      'an LNURL-pay',
+      'LNURL1DP68GURN8GHJ7',
+      { kind: 'lnurlPay', family: 'spark', normalized: 'https://api.dfx.swiss/v1/lnurlp/pl_1' },
+    ],
+    [
+      'an OpenCryptoPay link',
+      'https://app.dfx.swiss/pl?lightning=LNURL1DP68GURN8GHJ7',
+      { kind: 'lnurlPay', family: 'spark', normalized: 'https://api.dfx.swiss/v1/lnurlp/pl_1' },
+    ],
+    [
+      'a BIP-21 URI with lightning=',
+      `bitcoin:${ADDR}?amount=0.0001&lightning=LNURL1DP68GURN8GHJ7`,
+      {
+        kind: 'lnurlPay',
+        family: 'spark',
+        normalized: 'https://api.dfx.swiss/v1/lnurlp/pl_1',
+        amountSats: 10000,
+        amountSource: 'uri',
+      },
+    ],
+    ['a Spark address', 'sparkrt1pexample', { kind: 'sparkAddress', family: 'spark', normalized: 'sparkrt1pexample' }],
+  ])('hands %s to the Lightning view as wallet-api answered it', async (_name, input, answer) => {
+    const checkDestination: Check = jest.fn().mockResolvedValue(answer);
+    const lightning = jest.fn(lightningView);
+    const { send } = await renderPanel({ checkDestination, lightning });
+
+    typeDestination(input, 'Address or invoice');
+    await screen.findByTestId('lightning-view');
+
+    expect(checkDestination).toHaveBeenCalledWith(input);
+    expect(lightning).toHaveBeenLastCalledWith(answer, expect.any(Function));
+    expect(screen.queryByTestId('passkey-send-on-chain')).not.toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('labels a plain Bitcoin address as on-chain while the wallet also pays Lightning', async () => {
+    const checkDestination: Check = jest.fn().mockResolvedValue(bitcoin());
+    const lightning = jest.fn(lightningView);
+    await renderPanel({ checkDestination, lightning });
+
+    typeDestination(ADDR, 'Address or invoice');
+    await screen.findByLabelText('Amount (sats)');
+
+    expect(screen.getByTestId('passkey-send-on-chain')).toHaveTextContent(`${SEND_ON_CHAIN} ${SEND_ON_CHAIN_HINT}`);
+    expect(lightning).not.toHaveBeenCalled();
+  });
+
+  it('needs no on-chain label in a wallet without Lightning, where every payment is on-chain', async () => {
+    const checkDestination: Check = jest.fn().mockResolvedValue(bitcoin());
+    await renderPanel({ checkDestination });
+
+    typeDestination(ADDR);
+    await screen.findByLabelText('Amount (sats)');
+
+    expect(screen.queryByTestId('passkey-send-on-chain')).not.toBeInTheDocument();
   });
 
   it('shows a Spark answer as unsupported while the wallet has no Lightning, and tries nothing', async () => {

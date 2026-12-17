@@ -2690,6 +2690,24 @@ test.describe('Passkey send destination states', () => {
     await expect(page.getByRole('dialog', { name: 'Enter address' }).getByLabel('Address or invoice')).toBeVisible();
     await shot(page, 'passkey-send-manual-any.png');
   });
+
+  test('labels a plain Bitcoin address as on-chain while Lightning can be paid as well', async ({ page }) => {
+    await openSparkWallet(page, SPARK_RUNNING, {
+      config: SPARK_CHECK_ON,
+      destination: {
+        kind: 'bitcoinAddress',
+        family: 'bitcoin',
+        normalized: SEND_DESTINATION,
+        blockchain: 'BitcoinRegtest',
+      },
+    });
+    await enterDestination(page, SEND_DESTINATION, 'Address or invoice');
+    await expect(page.getByTestId('passkey-send-amount').getByLabel('Amount (sats)')).toBeVisible();
+    await expect(page.getByTestId('passkey-send-on-chain')).toHaveText(
+      'Bitcoin (on-chain) This payment goes to the Bitcoin network, not over Lightning.',
+    );
+    await shot(page, 'passkey-send-on-chain.png');
+  });
 });
 
 test.describe('Passkey Lightning payment states', () => {

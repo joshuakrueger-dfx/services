@@ -2079,6 +2079,12 @@
       "description": "Send amount prefilled with the amount wallet-api read from the code, with the note where it comes from"
     },
     {
+      "id": "send-on-chain",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-on-chain",
+      "description": "Send amount of a plain Bitcoin address in a wallet that pays Lightning as well: labelled Bitcoin (on-chain), not over Lightning"
+    },
+    {
       "id": "send-camera-any",
       "source": "src/components/home/wallet/passkey-transfer.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-send-camera-any",

@@ -1380,6 +1380,8 @@
     "This destination cannot be used": "Dieses Ziel kann nicht verwendet werden",
     "This destination cannot be paid from this wallet.": "Dieses Ziel kann aus dieser Wallet nicht bezahlt werden.",
     "The amount comes from the scanned or pasted code.": "Der Betrag stammt aus dem gescannten oder eingefügten Code.",
+    "Bitcoin (on-chain)": "Bitcoin (on-chain)",
+    "This payment goes to the Bitcoin network, not over Lightning.": "Diese Zahlung geht ins Bitcoin-Netzwerk, nicht über Lightning.",
     "Point the camera at a QR code": "Richte die Kamera auf einen QR-Code",
     "Address or invoice": "Adresse oder Rechnung",
     "Nothing to paste": "Nichts zum Einfügen",
