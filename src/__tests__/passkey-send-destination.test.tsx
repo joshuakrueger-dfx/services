@@ -15,6 +15,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { shortMiddle } from '../components/home/wallet/passkey-bitcoin';
 import {
+  SEND_FALLBACK_HINT,
+  SEND_FALLBACK_REASONS,
+  SEND_FALLBACK_TITLE,
+  type SendFallbackReason,
   SEND_ON_CHAIN,
   SEND_ON_CHAIN_HINT,
   AMOUNT_FROM_CODE,
@@ -412,6 +416,75 @@ describe('send page with the destination check', () => {
 
     expect(screen.getByTestId('passkey-send-on-chain')).toHaveTextContent(`${SEND_ON_CHAIN} ${SEND_ON_CHAIN_HINT}`);
     expect(lightning).not.toHaveBeenCalled();
+  });
+
+  // Owner decision of 2026-12-17: the Bitcoin address of a code whose Lightning part cannot be paid is never paid
+  // silently. wallet-api answers it as the on-chain `fallback` with the reason; the amount step and "Check the payment"
+  // say that it goes on-chain, not over Lightning, and the review shows the on-chain fee the user confirms.
+  it.each<[SendFallbackReason | string, string]>([
+    ['expired', SEND_FALLBACK_REASONS.expired],
+    ['otherNetwork', SEND_FALLBACK_REASONS.otherNetwork],
+    ['hostNotAllowed', SEND_FALLBACK_REASONS.hostNotAllowed],
+    ['unsupported', SEND_FALLBACK_REASONS.unsupported],
+    ['unrecognized', SEND_FALLBACK_REASONS.unrecognized],
+    ['somethingNew', SEND_FALLBACK_REASONS.unsupported],
+  ])(
+    'labels the on-chain fallback of a code whose Lightning part is not paid (%s), up to the confirmation',
+    async (reason, sentence) => {
+      const checkDestination: Check = jest
+        .fn()
+        .mockResolvedValue(bitcoin({ amountSats: 10000, fallback: { from: 'lightning', reason } } as never));
+      const lightning = jest.fn(lightningView);
+      const review = { destination: ADDR, amount: 10000, fee: 141, feeRate: 4, change: 1 };
+      const send = jest.fn(async (_input: unknown, confirm: (r: unknown) => Promise<boolean>) => {
+        await confirm(review);
+        return { txid: 'a'.repeat(64) };
+      });
+      await renderPanel({ checkDestination, lightning, send } as never);
+
+      typeDestination(`bitcoin:${ADDR}?amount=0.0001&lightning=lnurl1x`, 'Address or invoice');
+      const notice = await screen.findByTestId('passkey-send-fallback');
+      expect(notice).toHaveAttribute(
+        'data-reason',
+        SEND_FALLBACK_REASONS[reason as SendFallbackReason] ? reason : 'unsupported',
+      );
+      expect(notice).toHaveTextContent(SEND_FALLBACK_TITLE);
+      expect(notice).toHaveTextContent(sentence);
+      expect(notice).toHaveTextContent(SEND_FALLBACK_HINT);
+      // The fallback replaces the plain on-chain label: one clear sentence, not two.
+      expect(screen.queryByTestId('passkey-send-on-chain')).not.toBeInTheDocument();
+      expect(lightning).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      const reviewed = await screen.findByTestId('passkey-send-review');
+      expect(within(reviewed).getByTestId('passkey-send-review-fallback')).toHaveTextContent(
+        `${SEND_FALLBACK_TITLE} ${sentence}`,
+      );
+      // The on-chain fee is on the confirmation the user gives.
+      expect(reviewed).toHaveTextContent('141 sats');
+    },
+  );
+
+  it('shows no fallback for an address without one, and drops it with the next code', async () => {
+    const checkDestination = jest
+      .fn<ReturnType<Check>, Parameters<Check>>()
+      .mockResolvedValueOnce(bitcoin({ fallback: { from: 'lightning', reason: 'expired' } } as never))
+      .mockResolvedValueOnce(bitcoin())
+      .mockResolvedValueOnce(bitcoin({ fallback: { from: 'other', reason: 'expired' } } as never));
+    await renderPanel({ checkDestination, lightning: lightningView });
+
+    typeDestination(ADDR, 'Address or invoice');
+    expect(await screen.findByTestId('passkey-send-fallback')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    typeDestination('second', 'Address or invoice');
+    await screen.findByLabelText('Amount (sats)');
+    expect(screen.queryByTestId('passkey-send-fallback')).not.toBeInTheDocument();
+    expect(screen.getByTestId('passkey-send-on-chain')).toBeInTheDocument();
+    // A fallback of anything but the Lightning part is no fallback this app knows.
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    typeDestination('third', 'Address or invoice');
+    await screen.findByLabelText('Amount (sats)');
+    expect(screen.queryByTestId('passkey-send-fallback')).not.toBeInTheDocument();
   });
 
   it('needs no on-chain label in a wallet without Lightning, where every payment is on-chain', async () => {

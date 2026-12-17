@@ -29,5 +29,6 @@
   "complianceOrganizationEdit": false,
   "complianceCustomerBankData": false,
   "walletSpark": false,
-  "walletPaymentConfirmation": false
+  "walletPaymentConfirmation": false,
+  "walletLightningAddress": false
 }

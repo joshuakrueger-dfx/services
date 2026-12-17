@@ -126,6 +126,13 @@ jest.mock('../components/home/wallet/passkey-spark', () => ({
   sparkOn: (config?: { families: { spark?: boolean } }) =>
     jest.requireActual('../config/feature-flags').FeatureFlags.walletSpark && config?.families.spark === true,
 }));
+// The wallet's own Lightning address reads the Spark scope (passkey-lightning-address.test.tsx); here it only shows
+// where the settings draw it, with the sheet's classes.
+jest.mock('../components/home/wallet/passkey-lightning-address', () => ({
+  PasskeyLightningAddressGroup: (props: { group: string; card: string }) => (
+    <div data-testid="lightning-address-group" data-group={props.group} data-card={props.card} />
+  ),
+}));
 // The list reads the Spark wallet of the scope (passkey-spark-history.test.tsx); here it only is there.
 jest.mock('../components/home/wallet/passkey-spark-history', () => ({
   __esModule: true,
@@ -630,6 +637,28 @@ describe('PasskeyDesk', () => {
       next = open(ring(), { token: 'other-token' });
     });
     expect(mockSparkScope).toHaveBeenLastCalledWith({ open: next, config: undefined });
+  });
+
+  it("draws the wallet's Lightning address in the settings only with the switch walletLightningAddress", async () => {
+    const switchDefault = FeatureFlags.walletLightningAddress;
+    try {
+      FeatureFlags.walletLightningAddress = false;
+      open();
+      const view = await renderDesk();
+      await click('Settings');
+      expect(screen.queryByTestId('lightning-address-group')).not.toBeInTheDocument();
+      view.unmount();
+
+      FeatureFlags.walletLightningAddress = true;
+      open();
+      await renderDesk();
+      await click('Settings');
+      const group = screen.getByTestId('lightning-address-group');
+      expect(group.dataset.group).not.toBe('');
+      expect(group.dataset.card).not.toBe('');
+    } finally {
+      FeatureFlags.walletLightningAddress = switchDefault;
+    }
   });
 
   describe('passkey before every payment', () => {

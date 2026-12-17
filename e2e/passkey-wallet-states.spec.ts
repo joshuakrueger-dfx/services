@@ -2019,6 +2019,9 @@ interface SparkFixture {
   // that older ones may follow, whose next page never answers ('more'), a read that never answers ('hold') or fails
   // ('fails'); absent, wallet-api lists none.
   payments?: 'list' | 'more' | 'hold' | 'fails';
+  // The wallet's own Lightning address as the device session answers it (`lightningAddress()` of the package with
+  // DFXswiss/packages#363; the registered one only when it equals the device's own derivation).
+  address?: { status: 'pending' } | { status: 'registered'; address: string } | { status: 'failed'; errorCode: string };
 }
 
 const SPARK_FAMILIES = { families: { bitcoin: true, evm: false, spark: true }, sparkNetwork: 'regtest' };
@@ -2045,6 +2048,9 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
     const session = {
       sessionState: { status: spark.status, attempt: 0, ...(spark.stopReason ? { error: spark.stopReason } : {}) },
       on: () => () => undefined,
+      // The wallet's own Lightning address (official DFX design, DFXswiss/packages#363): the state the device session
+      // answers; absent, the session has none (a package without it).
+      ...(spark.address ? { lightningAddress: () => Promise.resolve(spark.address) } : {}),
       state: () =>
         spark.stateFails
           ? Promise.reject(Object.assign(new Error('unavailable'), { statusCode: 503, code: 'ServiceUnavailable' }))
@@ -2526,6 +2532,55 @@ test.describe('Passkey Spark states', () => {
     await shot(page, 'passkey-spark-receive-amount-invalid.png');
   });
 
+  // The wallet's own Lightning address of the official DFX design (wallet-api docs/lightning-address.md of
+  // DFXswiss/wallet-api#199, DFXswiss/packages#363): what the device session answers, as a third method of Receive.
+  const OWN_ADDRESS = '0123456789abcdef@dfx.swiss';
+
+  test('shows the registered Lightning address on Receive with QR code, Copy and the hint that it works while closed', async ({
+    page,
+  }) => {
+    const receive = await openSparkReceive(page, {
+      ...SPARK_RUNNING,
+      address: { status: 'registered', address: OWN_ADDRESS },
+    });
+    await receive.getByRole('button', { name: 'Lightning address', exact: true }).click();
+    await expect(page.getByTestId('passkey-lightning-address-value')).toHaveText(OWN_ADDRESS);
+    await expect(receive.getByRole('button', { name: 'Copy address' })).toBeVisible();
+    await expect(receive).toContainText('Anyone can pay this address, also while your wallet is closed.');
+    await shot(page, 'passkey-spark-receive-lightning-address.png');
+  });
+
+  test('says on Receive that the Lightning address is being set up, without a name', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, address: { status: 'pending' } });
+    await receive.getByRole('button', { name: 'Lightning address', exact: true }).click();
+    await expect(page.getByTestId('passkey-lightning-address-pending')).toContainText(
+      'Your Lightning address is being set up.',
+    );
+    await shot(page, 'passkey-spark-receive-lightning-address-pending.png');
+  });
+
+  test('says on Receive that the Lightning address is not available, without the code', async ({ page }) => {
+    const receive = await openSparkReceive(page, {
+      ...SPARK_RUNNING,
+      address: { status: 'failed', errorCode: 'sign-timeout' },
+    });
+    await receive.getByRole('button', { name: 'Lightning address', exact: true }).click();
+    const failed = page.getByTestId('passkey-lightning-address-failed');
+    await expect(failed).toHaveAttribute('data-code', 'sign-timeout');
+    await expect(failed).toContainText('Your Lightning address is not available right now.');
+    await shot(page, 'passkey-spark-receive-lightning-address-failed.png');
+  });
+
+  test('shows the registered Lightning address in the settings with Copy', async ({ page }) => {
+    await openSparkWallet(page, { ...SPARK_RUNNING, address: { status: 'registered', address: OWN_ADDRESS } });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const row = page.getByTestId('passkey-lightning-address-settings');
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toContainText(OWN_ADDRESS);
+    await expect(page.getByRole('heading', { name: 'Lightning address' })).toBeVisible();
+    await shot(page, 'passkey-settings-lightning-address.png');
+  });
+
   test('says that the invoice is being created', async ({ page }) => {
     const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'hold' });
     await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
@@ -2769,11 +2824,54 @@ test.describe('Passkey send destination states', () => {
       },
     });
     await enterDestination(page, SEND_DESTINATION, 'Address or invoice');
-    await expect(page.getByTestId('passkey-send-amount').getByLabel('Amount (sats)')).toBeVisible();
+    // The amount opens in BTC (walletBtcAmount, on in test.json).
+    await expect(page.getByTestId('passkey-send-amount').getByLabel('Amount (BTC)')).toBeVisible();
     await expect(page.getByTestId('passkey-send-on-chain')).toHaveText(
       'Bitcoin (on-chain) This payment goes to the Bitcoin network, not over Lightning.',
     );
     await shot(page, 'passkey-send-on-chain.png');
+  });
+
+  // G1 (owner decision of 2026-12-17): a BIP-21 code whose Lightning part the wallet does not pay is paid to its
+  // Bitcoin address only with this labelled on-chain confirmation, never silently; wallet-api names the reason.
+  test('labels the fallback to the Bitcoin address of a code with its reason, on the amount and on the review', async ({
+    page,
+  }) => {
+    const code = `bitcoin:${SEND_DESTINATION}?lightning=lnbc1expired`;
+    await openSparkWallet(page, SPARK_RUNNING, {
+      config: SPARK_CHECK_ON,
+      prepare: true,
+      destination: {
+        kind: 'bitcoinAddress',
+        family: 'bitcoin',
+        normalized: SEND_DESTINATION,
+        blockchain: 'BitcoinRegtest',
+        fallback: { from: 'lightning', reason: 'expired' },
+      },
+    });
+    await enterDestination(page, code, 'Address or invoice');
+    const amount = page.getByTestId('passkey-send-amount');
+    await expect(amount.getByLabel(/Amount/)).toBeVisible();
+    const note = page.getByTestId('passkey-send-fallback');
+    await expect(note).toHaveAttribute('data-reason', 'expired');
+    await expect(note).toHaveText(
+      'On-chain, not Lightning' +
+        'The Lightning invoice of this code has expired.' +
+        'This payment goes to the Bitcoin address of the code, on-chain. Check the on-chain network fee before you confirm.',
+    );
+    await expect(page.getByTestId('passkey-send-on-chain')).toHaveCount(0);
+    await shot(page, 'passkey-send-fallback-amount.png');
+
+    await amount.getByRole('button', { name: 'BTC, switch to sats' }).click();
+    await amount.getByLabel('Amount (sats)').fill(String(SEND_AMOUNT));
+    await amount.getByRole('button', { name: 'Continue', exact: true }).click();
+    const review = page.getByTestId('passkey-send-review');
+    await expect(review).toBeVisible();
+    await expect(page.getByTestId('passkey-send-review-fallback')).toHaveText(
+      'On-chain, not Lightning The Lightning invoice of this code has expired.',
+    );
+    await expect(review.getByRole('button', { name: 'Confirm and send' })).toBeEnabled();
+    await shot(page, 'passkey-send-fallback-review.png');
   });
 });
 

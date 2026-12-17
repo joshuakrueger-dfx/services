@@ -348,6 +348,27 @@ Auf **Receive** steht neben Bitcoin die Wahl **Lightning**. Sie bietet **Lightni
 - **Spark address**: Die Wahl fragt wallet-api nach der Spark-Adresse (**Loading the Spark address…**) und zeigt sie
   als QR-Code mit **Copy** und **Share**. Das Gerät leitet keine Spark-Adresse mehr selbst ab; unter **Addresses**
   der aufgeklappten Wallet steht deshalb keine Lightning-Zeile.
+- **Lightning address** (Schalter `walletLightningAddress`, an in dev und loc, aus in stg und prd): die eigene
+  Lightning-Adresse der Wallet nach dem offiziellen Entwurf von DFX (wallet-api `docs/lightning-address.md`,
+  DFXswiss/wallet-api#199; das Paket mit DFXswiss/packages#363; beides noch nicht gemergt). Der Name sind 16
+  Hex-Zeichen, die das Gerät aus dem Identitätsschlüssel ableitet, die Domain ist in Production `dfx.swiss`; man wählt
+  und ändert ihn nicht, und eine Wiederherstellung mit demselben Passkey bringt dieselbe Adresse zurück. Die App zeigt
+  nur, was die Spark-Sitzung des Geräts antwortet (`lightningAddress()`), und fragt sie, sobald die Sitzung läuft:
+  registriert als QR-Code mit **Copy address** und **Share** und dem Hinweis **Anyone can pay this address, also while
+  your wallet is closed. The payment arrives when you next open it.**; solange wallet-api sie einrichtet **Your
+  Lightning address is being set up.** ohne Namen; sonst **Your Lightning address is not available right now.** (der
+  Code nur im Attribut für die Diagnose, auch `address-mismatch`, wenn die registrierte Adresse nicht der eigenen
+  Ableitung entspricht, und `read-failed`, wenn die Sitzung nicht antwortete). Antwortet die Sitzung `off` (keine
+  Domain in dieser Umgebung, heute alles ausser Production, oder das Feature `lightningAddress` von wallet-api aus),
+  fehlt die Wahl; war sie gewählt, steht wieder die Rechnung da. Die Registrierung selbst signiert das Gerät für
+  wallet-api ohne Zutun des Benutzers (eine Nachricht `breez-lnurl:v2`, keine Zahlung); die App ist daran nicht
+  beteiligt.
+
+![Receive mit der eigenen Lightning-Adresse als QR-Code](../screenshots/baseline/passkey-wallet-states.spec.ts-passkey-spark-receive-lightning-address-chromium-darwin.png)
+
+![Die Lightning-Adresse wird eingerichtet](../screenshots/baseline/passkey-wallet-states.spec.ts-passkey-spark-receive-lightning-address-pending-chromium-darwin.png)
+
+![Die Lightning-Adresse ist nicht verfügbar](../screenshots/baseline/passkey-wallet-states.spec.ts-passkey-spark-receive-lightning-address-failed-chromium-darwin.png)
 
 Über beiden steht die Zeile **Lightning (Spark)** mit dem Guthaben. Die Wallet liest es alle 15 Sekunden neu: eine
 eingegangene Zahlung zeigt sich dort, sobald wallet-api sie im Guthaben führt; eine Zahlung an die Spark-Adresse
@@ -491,6 +512,19 @@ Anfrage an diese Route.
   comes from the scanned or pasted code.**, bis du den Betrag änderst. Kann die Wallet auch Lightning bezahlen, steht
   unter der Adresse **Bitcoin (on-chain)** mit **This payment goes to the Bitcoin network, not over Lightning.**, damit
   niemand eine Bitcoin-Zahlung für eine Lightning-Zahlung hält; eine Wallet ohne Lightning zahlt ohnehin nur so.
+- Hat ein BIP-21-Link einen `lightning=`-Teil, den die Wallet nicht bezahlt (abgelaufene Rechnung, anderes Netz, ein
+  Server, der nicht auf der Liste steht, ein nicht unterstützter oder nicht lesbarer Teil), nennt wallet-api die
+  Bitcoin-Adresse des Links als Ersatz (`fallback` mit dem Grund, Entscheid G1 vom 17.12.2026). Die Wallet zahlt dann
+  nie stillschweigend on-chain: Statt **Bitcoin (on-chain)** steht beim Betrag **On-chain, not Lightning** mit dem
+  Grund (etwa **The Lightning invoice of this code has expired.**) und **This payment goes to the Bitcoin address of the
+  code, on-chain. Check the on-chain network fee before you confirm.**; die Prüfung zeigt die On-Chain-Netzwerkgebühr
+  und noch einmal **On-chain, not Lightning** mit dem Grund. Einen Grund, den die App nicht kennt, zeigt sie als
+  **The wallet cannot pay the Lightning part of this code.**
+
+![Betrag einer Ersatzzahlung an die Bitcoin-Adresse eines Codes, mit «On-chain, not Lightning» und dem Grund](../screenshots/baseline/passkey-wallet-states.spec.ts-passkey-send-fallback-amount-chromium-darwin.png)
+
+![Prüfung derselben Zahlung mit Netzwerkgebühr und dem Hinweis «On-chain, not Lightning»](../screenshots/baseline/passkey-wallet-states.spec.ts-passkey-send-fallback-review-chromium-darwin.png)
+
 - Nennt wallet-api eine Lightning-Rechnung oder eine Spark-Adresse, öffnet sich die Lightning-Zahlung. Dasselbe gilt
   für ein LNURL-pay, eine Lightning-Adresse, einen OpenCryptoPay-Zahlungslink und einen BIP-21-Link mit
   `lightning=` (Rechnung, LNURL oder Lightning-Adresse; wallet-api nennt dann zuerst Lightning, sonst die Bitcoin-Adresse
@@ -881,6 +915,12 @@ solange das sichtbare Fenster den Layout-Viewport nicht beschneidet.
 angezeigte Guthaben und die Sprache der App. Die dunkel hinterlegte Schaltfläche zeigt die aktuelle Auswahl.
 
 ![Einstellungen mit Anzeige in CHF und ausgewählter Sprache Englisch](../screenshots/baseline/passkey-wallet.spec.ts-passkey-wallet-settings-display-chromium-darwin.png)
+
+Mit dem Schalter `walletLightningAddress` und einer Lightning-Adresse der Spark-Sitzung (siehe «Lightning (Spark)
+empfangen») steht vor **Payments** die Gruppe **Lightning address** mit der Adresse und **Copy address**, sobald die
+Sitzung sie nennt: registriert, wird eingerichtet oder nicht verfügbar, wie auf Receive.
+
+![Einstellungen mit der Gruppe «Lightning address»](../screenshots/baseline/passkey-wallet-states.spec.ts-passkey-settings-lightning-address-chromium-darwin.png)
 
 ### Passkey vor jeder Zahlung
 
