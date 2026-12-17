@@ -1462,7 +1462,11 @@ names another invoice, Spark or Bitcoin address, pay request or amount is refuse
 The path of a payment and the receiver the page shows (in full) come from the device's read; the send carries the
 scanned text, and the package checks it again before anything is created (`scanned` of the Spark send). The
 on-chain address and amount of a BIP-21 code are the device's own. The device's GET (`passkey-lnurl-direct.ts`) reads
-the answer as a stream and stops at its limit of 64 KiB.
+the answer as a stream and stops at its limit of 64 KiB. A payment taken up again (the unfinished payments, or a payment that
+ended open) is bound to the record the package stored on this device when the user started it (`sendRecords` of the
+Spark session, `createDefaultKeyValueStore()` in `wallet-client.ts`, per wallet identity), never to wallet-api's row;
+a payment this device holds no record of is listed decline-only, with `SPARK_OPEN_UNBOUND` and "Scan the code
+again".
 
 **Release note: the package versions.** This code needs the `@dfx.swiss/core`, `@dfx.swiss/react` and
 `@dfx.swiss/wallet` of the reviewed scan-to-pay heads. `package.json` still pins published versions without them

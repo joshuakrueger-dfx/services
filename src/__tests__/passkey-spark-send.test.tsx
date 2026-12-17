@@ -99,6 +99,7 @@ jest.mock('../components/home/wallet/passkey-scanned-destination', () => ({
 }));
 
 import type { WalletDestination } from '@dfx.swiss/core';
+import { SPARK_OPEN_UNBOUND } from '../components/home/wallet/passkey-spark-open';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { PasskeySpark } from '../components/home/wallet/passkey-spark';
 import PasskeySparkSend, {
@@ -1322,12 +1323,19 @@ describe('PasskeySparkSend without a destination: the unfinished payments wallet
     for (const entry of [first, second]) {
       expect(entry).toHaveAttribute('data-resume', 'declineOnly');
       expect(entry).toHaveTextContent(
-        'This payment cannot be continued here. It can only be declined or left to expire.',
+        'This payment cannot be continued here: this device does not hold the code it was started with. Decline it, or scan the code again to pay.',
       );
       expect(within(entry).queryByRole('button', { name: 'Continue this payment' })).not.toBeInTheDocument();
       expect(within(entry).queryByRole('button', { name: 'Check this payment' })).not.toBeInTheDocument();
     }
-    expect(within(second).queryByRole('button')).not.toBeInTheDocument();
+    // Without a code of it on this device: a new scan pays it (back to the camera).
+    expect(
+      within(second)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Scan the code again']);
+    fireEvent.click(within(second).getByRole('button', { name: 'Scan the code again' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
     await act(async () => {
       fireEvent.click(within(first).getByRole('button', { name: 'Decline this payment' }));
     });
@@ -1408,19 +1416,38 @@ describe('PasskeySparkSend without a destination: the unfinished payments wallet
     expect(actions.send).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['the list does not name', sendsView([listed({ id: 'send-9' })])],
-    ['has no request id', sendsView([listed({ clientRequestId: null })])],
-  ])('shows an open send that %s as not known yet and only reads it again', async (_name, sends) => {
-    await show(spark(followed('open'), 'running', sends));
-
-    expect(screen.getByRole('status')).toHaveTextContent(SPARK_SEND_UNKNOWN);
+  // R1 of the security review: an open send this device holds no code of is listed without its request id; it is
+  // declined or paid by a new scan, never continued.
+  it('offers only a new scan or the decline for an open send this device holds no code of', async () => {
+    await show(spark(followed('open'), 'running', sendsView([listed({ clientRequestId: null })])));
+    const done = screen.getByTestId('passkey-spark-send-done');
+    expect(done).toHaveAttribute('data-outcome', 'unbound');
+    expect(screen.getByRole('status')).toHaveTextContent(SPARK_OPEN_UNBOUND);
     expect(screen.queryByRole('button', { name: 'Continue this payment' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    expect(actions.followSend).toHaveBeenCalledWith('send-1');
-    expect(actions.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Decline this payment' }));
+    expect(actions.declineOpenSend).toHaveBeenCalledWith('send-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    actions.resetSend.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Scan the code again' }));
+    expect(actions.resetSend).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
     expect(actions.resumeSend).not.toHaveBeenCalled();
   });
+
+  it.each([['the list does not name', sendsView([listed({ id: 'send-9' })])]])(
+    'shows an open send that %s as not known yet and only reads it again',
+    async (_name, sends) => {
+      await show(spark(followed('open'), 'running', sends));
+
+      expect(screen.getByRole('status')).toHaveTextContent(SPARK_SEND_UNKNOWN);
+      expect(screen.queryByRole('button', { name: 'Continue this payment' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      expect(actions.followSend).toHaveBeenCalledWith('send-1');
+      expect(actions.send).not.toHaveBeenCalled();
+      expect(actions.resumeSend).not.toHaveBeenCalled();
+    },
+  );
 
   it('shows a resume the package refused as a failed payment with Back', async () => {
     await show(spark({ stage: 'failed', sendId: 'send-1', code: 'spark-send-not-resumable' } as Sending));

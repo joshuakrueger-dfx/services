@@ -136,6 +136,9 @@ export const PASSKEY_ERROR_LNURL_MISMATCH =
 // (`spark-destination-mismatch` of @dfx.swiss/wallet, passkey-scanned-destination.ts).
 export const PASSKEY_ERROR_DESTINATION_NOT_SCANNED =
   'The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.';
+// A send this device cannot bind to a code scanned here (`spark-send-unbound` of @dfx.swiss/wallet).
+export const PASSKEY_ERROR_SEND_UNBOUND =
+  'This payment is not bound to a code scanned on this device. Nothing was paid. Please scan the code again.';
 export const PASSKEY_ERROR_LNURL_UNREACHABLE =
   "The wallet could not check the invoice with the receiver's server itself. The server may not allow it, or the connection is down. Nothing was signed.";
 export const PASSKEY_ERROR_LOOKUP_TOO_MANY =
@@ -620,6 +623,7 @@ export const WALLET_PACKAGE_ERROR_TEXTS: Readonly<Record<string, string | null>>
   // The device could not ask the server of the payment request itself (owner decision D1); nothing was signed.
   'spark-lnurl-unreachable': PASSKEY_ERROR_LNURL_UNREACHABLE,
   'spark-destination-mismatch': PASSKEY_ERROR_DESTINATION_NOT_SCANNED,
+  'spark-send-unbound': PASSKEY_ERROR_SEND_UNBOUND,
   // "Passkey before every payment" (owner decision E6): the passkey request of the click.
   'passkey-challenge-expired': PASSKEY_ERROR_PASSKEY_EXPIRED,
   'passkey-challenge-used': PASSKEY_ERROR_PASSKEY_EXPIRED,

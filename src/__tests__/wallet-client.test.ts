@@ -957,6 +957,7 @@ describe('createWalletClient', () => {
         env: 'stg',
         paymentConfirmation: paymentConfirmationOff,
         lnurlDirectCheck: { get: expect.any(Function) },
+        sendRecords: mockDeviceStore,
       });
       expect(built).toEqual({ spark: true });
     });
@@ -1089,6 +1090,7 @@ describe('createWalletClient', () => {
           env: 'stg',
           paymentConfirmation: paymentConfirmationOff,
           lnurlDirectCheck: { get: expect.any(Function) },
+          sendRecords: mockDeviceStore,
         });
         expect(mockSparkCreated.mock.calls[0][0]).not.toHaveProperty('localSspIdentityPublicKey');
       });
@@ -1118,6 +1120,7 @@ describe('createWalletClient', () => {
           localSspIdentityPublicKey: SSP,
           paymentConfirmation: paymentConfirmationOff,
           lnurlDirectCheck: { get: expect.any(Function) },
+          sendRecords: mockDeviceStore,
         });
       });
 
@@ -1197,6 +1200,7 @@ describe('createWalletClient', () => {
           localOperators: ACCEPTED,
           paymentConfirmation: paymentConfirmationOff,
           lnurlDirectCheck: { get: expect.any(Function) },
+          sendRecords: mockDeviceStore,
         });
         // The session gets the package's checked set, not the field of the config.
         expect(mockSparkCreated.mock.calls[0][0].localOperators).toBe(ACCEPTED);

@@ -437,7 +437,7 @@ const sendDestinationKeys = [
   'Loading the unfinished payments…',
   'The unfinished payments could not be updated.',
   'This payment is on its way. It is only checked, never paid again.',
-  'This payment cannot be continued here. It can only be declined or left to expire.',
+  'This payment cannot be continued here: this device does not hold the code it was started with. Decline it, or scan the code again to pay.',
   'Check this payment',
   'Decline this payment',
   'The code names another amount ({{amount}} sats). The amount of the invoice is paid.',
