@@ -364,6 +364,10 @@ services:
       LIGHTNING_READY_FILE: /local/lightning-ready
       # The origin her merchant's Lightning address and LNURL-pay name (wallet-api's LNURL_LOCAL_ORIGINS maps it here).
       MERCHANT_ORIGIN: https://merchant.e2e.test
+      # The proxy of the local DFX API on port 8081 that wallet-api and its sync service reach it through
+      # (LNURL_LOCAL_ORIGINS): unchanged, except for a payment link a test tells to lie (owner decision D1).
+      DFX_API_URL: http://api:3000
+      DFX_PROXY_PORT: "8081"
     volumes:
       - e2e-spark-local:/local:ro
       - e2e-spark-ldk-alice:/data:ro
@@ -416,9 +420,10 @@ services:
       SPARK_LOCAL_OPERATORS: ${E2E_SPARK_LOCAL_OPERATORS:-}
       # Scan to pay (docs/spark-scan-to-pay.md of wallet-api, section 4): the loc host list is empty, plus these pairs
       # <origin in the link>=<origin to connect to>. The local DFX API writes http://localhost:3000 into its payment
-      # links and is reached as api:3000; the merchant of Alice (Lightning address and plain LNURL-pay) is named
-      # https://merchant.e2e.test and is reached as spark-alice:8080. Every other host is not on the list.
-      LNURL_LOCAL_ORIGINS: ${E2E_LNURL_LOCAL_ORIGINS:-http://localhost:3000=http://api:3000,https://merchant.e2e.test=http://spark-alice:8080,https://wallet.e2e.test=http://wallet-lnurl:8080}
+      # links and is reached through the proxy of spark-alice:8081 (to api:3000, unchanged unless a test makes it lie).
+      # Every other public https host, Alice's merchant https://merchant.e2e.test too, is a third-party server that the
+      # device asks itself (owner decision D2); the tests' browser reaches it through tls-edge.
+      LNURL_LOCAL_ORIGINS: ${E2E_LNURL_LOCAL_ORIGINS:-http://localhost:3000=http://spark-alice:8081,https://wallet.e2e.test=http://wallet-lnurl:8080}
       # The domain of the own Lightning addresses (docs/lightning-address.md, L-a): `<name>@wallet.e2e.test`, whose
       # LNURL-pay routes wallet-lnurl maps to wallet-api's, as a deployment does. A payment to it cannot settle yet
       # (L3 is blocked): the callback answers an LNURL error.
@@ -453,7 +458,7 @@ services:
       SPARK_REQUEST_INTERVAL_SECONDS: "1"
       SPARK_SESSION_INTERVAL_SECONDS: "2"
       # The sync service resolves the LNURL lookups (lnurl-module.ts): the same pairs as wallet-api's.
-      LNURL_LOCAL_ORIGINS: ${E2E_LNURL_LOCAL_ORIGINS:-http://localhost:3000=http://api:3000,https://merchant.e2e.test=http://spark-alice:8080,https://wallet.e2e.test=http://wallet-lnurl:8080}
+      LNURL_LOCAL_ORIGINS: ${E2E_LNURL_LOCAL_ORIGINS:-http://localhost:3000=http://spark-alice:8081,https://wallet.e2e.test=http://wallet-lnurl:8080}
       WALLET_LIGHTNING_ADDRESS_DOMAIN: wallet.e2e.test
     volumes:
       - e2e-spark-out:/spark:ro

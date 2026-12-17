@@ -350,11 +350,12 @@ test.describe('Scan to pay, full stack: a payment link of the local DFX API, Lig
     expect(await newSends(w.accountId, sendsBefore)).toEqual([]);
   });
 
-  test('a host not on the list: refused before anything is looked up, nothing paid', async () => {
+  test('an LNURL-pay over plain http: refused before anything is looked up, nothing paid', async () => {
     test.setTimeout(240_000);
     const name = 'host-not-listed';
     const sendsBefore = (await sparkSendFacts(w.accountId)).length;
-    const code = lnurlEncode('https://shop.not-listed.e2e.test/lnurlp/plain');
+    // Since owner decision D2 a third-party server over https is paid; one over http stays refused (hostNotAllowed).
+    const code = lnurlEncode('http://shop.not-listed.e2e.test/lnurlp/plain');
     await showOnCamera(code);
     const end = await step(
       name,
@@ -372,10 +373,12 @@ test.describe('Scan to pay, full stack: a payment link of the local DFX API, Lig
     expect(await newSends(w.accountId, sendsBefore)).toEqual([]);
   });
 
-  test('a Lightning address of a host not on the list: refused the same way, nothing paid', async () => {
+  test('a Lightning address of a third-party server that does not answer the wallet: not reached, nothing paid', async () => {
     test.setTimeout(240_000);
     const name = 'address-not-listed';
     const sendsBefore = (await sparkSendFacts(w.accountId)).length;
+    // Owner decision D2: the device asks the server itself. This host gives the browser no usable answer (the harness
+    // answers every host outside the stack with an empty page without CORS).
     await showOnCamera('shop@not-listed.e2e.test');
     const end = await step(
       name,
@@ -386,11 +389,13 @@ test.describe('Scan to pay, full stack: a payment link of the local DFX API, Lig
       },
       (e) => ({ view: e.view, code: e.code, text: e.text.slice(0, 220) }),
     );
-    expect(end.text).toContain('This payment request leads to a server the wallet does not pay.');
+    expect(end.view).toBe('passkey-spark-device-error');
+    expect(end.text).toContain("The wallet could not reach the receiver's server.");
+    expect(end.text).toContain('Nothing was paid.');
     expect(await newSends(w.accountId, sendsBefore)).toEqual([]);
   });
 
-  test('a Lightning address (merchant stub of Alice on the list): amount asked, merchant shown, paid once', async () => {
+  test('a Lightning address (merchant of Alice, a third-party server the device asks itself): amount asked, merchant shown, paid once', async () => {
     test.setTimeout(300_000);
     const name = 'lightning-address';
     const sendsBefore = (await sparkSendFacts(w.accountId)).length;
@@ -404,7 +409,7 @@ test.describe('Scan to pay, full stack: a payment link of the local DFX API, Lig
       },
       (e) => ({ view: e.view, text: e.text.slice(0, 160) }),
     );
-    const form = w.page.getByTestId('passkey-spark-lookup-amount');
+    const form = w.page.getByTestId(/^passkey-spark-(lookup|device)-amount$/);
     await expect(form).toBeVisible();
     await form.getByRole('textbox').fill('1500');
     await form.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -442,7 +447,7 @@ test.describe('Scan to pay, full stack: a payment link of the local DFX API, Lig
     ]);
   });
 
-  test('a plain LNURL-pay (merchant stub of Alice on the list): amount asked, paid once', async () => {
+  test('a plain LNURL-pay (merchant of Alice, a third-party server the device asks itself): amount asked, paid once', async () => {
     test.setTimeout(300_000);
     const name = 'lnurl-pay';
     const sendsBefore = (await sparkSendFacts(w.accountId)).length;
@@ -456,7 +461,7 @@ test.describe('Scan to pay, full stack: a payment link of the local DFX API, Lig
       },
       (e) => ({ view: e.view, text: e.text.slice(0, 160) }),
     );
-    const form = w.page.getByTestId('passkey-spark-lookup-amount');
+    const form = w.page.getByTestId(/^passkey-spark-(lookup|device)-amount$/);
     await expect(form).toBeVisible();
     await form.getByRole('textbox').fill('2100');
     await form.getByRole('button', { name: 'Continue', exact: true }).click();

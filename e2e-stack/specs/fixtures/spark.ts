@@ -23,6 +23,7 @@ import {
   registerWallet,
   type VirtualPasskeyDevice,
 } from './passkey-wallet';
+import { allowLnurlServers } from './third-party';
 import { walletAccountOfCredential, walletDb } from './wallet-api';
 
 const ALICE_URL = process.env.E2E_SPARK_ALICE_URL ?? 'http://spark-alice:8080';
@@ -166,6 +167,8 @@ export async function newSparkWallet(
   const context = await browser.newContext();
   const page = await context.newPage();
   await isolateFromExternalHosts(page);
+  // The LNURL servers the device asks itself (owner decision D2), reached through tls-edge (fixtures/third-party.ts).
+  await allowLnurlServers(page);
   if (options.refusals) watchDeviceRefusals(page, name, options.refusals);
   const delay = options.delayMs === undefined ? undefined : await delayDeviceAnswers(page, options.delayMs);
   const requests: SparkWalletPage['requests'] = [];

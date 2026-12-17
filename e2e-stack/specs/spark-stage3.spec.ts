@@ -11,14 +11,13 @@
  *    merged history list;
  * 2. send by a QR code rendered as an image and played as the camera: a BOLT11 invoice, a Lightning address (Alice's
  *    merchant), an OpenCryptoPay payment link of the local DFX API (completed there), BIP-21 with `lightning=` a BOLT11
- *    and an LNURL, a Spark address; a plain Bitcoin address goes on-chain, labelled "Bitcoin (on-chain)", and is
- *    broadcast on the harness's regtest chain;
- * 3. the own Lightning address: claimed in Settings (domain `wallet.e2e.test` of the loc configuration), shown on
- *    Receive; a payment to it from another wallet ends without an invoice (L3 is blocked), and the payer is told
- *    "not available yet" (`notAvailableYet`): not settled;
- * 4. sign out and restore with the same passkey in a fresh browser profile: balance, history and address come back;
- *    while A is signed out a payer of its address is told the receiver is offline (`receiverOffline`); passkey B in
- *    another fresh profile sees nothing of A;
+ *    and an LNURL, a Spark address; a BIP-21 URI whose lightning= invoice has expired is the labelled on-chain
+ *    fallback ("On-chain, not Lightning", owner decision G1) up to "Check the payment" with its fee, not broadcast; a
+ *    plain Bitcoin address goes on-chain, labelled "Bitcoin (on-chain)", and is broadcast on the harness's regtest chain;
+ * 3. the official Lightning address (the own address of wallet-api is stopped, the official wallet-api side is not
+ *    integrated): Settings and Receive show its pending, failed or off state, never an address: not settled;
+ * 4. sign out and restore with the same passkey in a fresh browser profile: balance, history and the address state
+ *    come back; passkey B in another fresh profile sees nothing of A;
  * 5. "passkey before every payment" on: a payment asks the passkey in the click; a wrong passkey (credential B in A's
  *    session) is rejected and nothing is signed; B's key under A's credential id gets its own sentence ("Your passkey
  *    could not be verified").
@@ -151,13 +150,77 @@ async function reloadData(page: Page): Promise<void> {
   await page.waitForTimeout(5_000);
 }
 
-/** Opens Settings and answers the Lightning-address group's text once it has loaded. */
-async function lightningAddressGroup(page: Page): Promise<string> {
+/**
+ * The official Lightning address as one place shows it (passkey-lightning-address.tsx): `registered` with its value,
+ * `pending` or `failed` with its sentence, or `off` (the place shows nothing of it), after any `loading`.
+ */
+type AddressState = { state: 'registered' | 'pending' | 'failed' | 'off'; text: string; code?: string };
+async function addressState(scope: ReturnType<Page['locator']>): Promise<AddressState> {
+  await expect(scope.getByTestId('passkey-lightning-address-loading')).toHaveCount(0, { timeout: 30_000 });
+  for (const state of ['registered', 'pending', 'failed'] as const) {
+    const id = state === 'registered' ? 'passkey-lightning-address-value' : `passkey-lightning-address-${state}`;
+    const element = scope.getByTestId(id).first();
+    if (await element.isVisible().catch(() => false)) {
+      return {
+        state,
+        text: flat(await element.innerText()),
+        code: (await element.getAttribute('data-code')) ?? undefined,
+      };
+    }
+  }
+  return { state: 'off', text: '' };
+}
+
+/** The Lightning address in Settings: the group, when the settings show one. */
+async function addressInSettings(page: Page): Promise<AddressState & { group: boolean }> {
   await page.getByRole('button', { name: 'Settings' }).click();
-  const group = page.getByTestId('passkey-lightning-address');
-  await expect(group).toBeVisible({ timeout: 30_000 });
-  await expect(group.getByTestId('passkey-lightning-address-loading')).toHaveCount(0, { timeout: 30_000 });
-  return flat(await group.innerText());
+  await expect(page.getByRole('button', { name: 'Reload data' })).toBeVisible({ timeout: 30_000 });
+  // The session is asked again when the group appears; give it the time of one answer.
+  await page.waitForTimeout(3_000);
+  const group = await page
+    .getByRole('heading', { name: 'Lightning address', exact: true })
+    .isVisible()
+    .catch(() => false);
+  const shown = await addressState(page.locator('body'));
+  await closeSettings(page);
+  return { ...shown, group };
+}
+
+/** The Lightning address on Receive › Lightning: the choice, when Receive offers one. */
+async function addressOnReceive(page: Page): Promise<AddressState & { choice: boolean }> {
+  await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  await page.getByRole('button', { name: 'Lightning', exact: true }).click();
+  await expect(page.getByTestId('passkey-spark-receive')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(3_000);
+  const pill = page
+    .getByTestId('passkey-spark-receive')
+    .getByRole('button', { name: 'Lightning address', exact: true });
+  const choice = await pill.isVisible().catch(() => false);
+  if (choice) await pill.click();
+  const shown = choice
+    ? await addressState(page.getByTestId('passkey-spark-receive'))
+    : { state: 'off' as const, text: '' };
+  await leaveReceive(page);
+  return { ...shown, choice };
+}
+
+/** Back to the desk from the on-chain send pages: Back until Send is shown again. */
+async function sendPagesToDesk(page: Page): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    if (
+      await page
+        .getByRole('button', { name: 'Send', exact: true })
+        .isVisible()
+        .catch(() => false)
+    )
+      return;
+    // The amount step is the region "Send", "Check the payment" a region of its own: the first Back of the page.
+    const back = page.getByRole('button', { name: 'Back', exact: true }).first();
+    if (await back.isVisible().catch(() => false)) await back.click();
+    else await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 30_000 });
 }
 
 async function closeSettings(page: Page): Promise<void> {
@@ -180,19 +243,6 @@ async function payScannedLightning(
   const offer = await readSparkOffer(page);
   await page.getByRole('button', { name: 'Confirm and send', exact: true }).click();
   return { offer, end: await sparkSendEnd(page) };
-}
-
-/** The payer's side of a payment to an own Lightning address: scanned, 1,000 sats where an amount is asked, the end. */
-async function payLightningAddress(page: Page, address: string): Promise<Awaited<ReturnType<typeof lookupEnd>>> {
-  await showOnCamera(address);
-  await scan(page);
-  const first = await lookupEnd(page);
-  if (first.view !== 'passkey-spark-lookup-amount') return first;
-  const form = page.getByTestId('passkey-spark-lookup-amount');
-  await form.getByRole('textbox').fill('1000');
-  await form.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByTestId('passkey-spark-lookup-looking')).toHaveCount(0, { timeout: 150_000 });
-  return lookupEnd(page);
 }
 
 /** Removes every trace of the site from this browser profile but the passkey device: cookies and every storage. */
@@ -224,7 +274,8 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
   let a: SparkWalletPage;
   let r: SparkWalletPage;
   let merchant: Merchant;
-  let claimed = '';
+  /** The state of the official Lightning address case 3 saw, which the restore must show again. */
+  let addressSeen: { settings: string; receive: string } = { settings: 'off', receive: 'off' };
   let aBalance = 0;
   const refusals: DeviceRefusal[] = [];
   const awake: (() => void)[] = [];
@@ -407,7 +458,7 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
         payWithRestart(page, a.accountId, 'Lightning address', async () => {
           await scan(page);
           await lookupEnd(page);
-          const form = page.getByTestId('passkey-spark-lookup-amount');
+          const form = page.getByTestId(/^passkey-spark-(lookup|device)-amount$/);
           await form.getByRole('textbox').fill('1200');
           await form.getByRole('button', { name: 'Continue', exact: true }).click();
           const shown = await merchantShown(page);
@@ -452,7 +503,8 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
         waitFor(
           'the payment to be completed',
           () => linkPayments(uid(link)),
-          (rows) => rows.at(-1)?.payment === 'Completed',
+          // Completed and its pay-in booked (the two rows are written one after the other).
+          (rows) => rows.at(-1)?.payment === 'Completed' && (rows.at(-1)?.payIns.length ?? 0) > 0,
           180_000,
         ),
       async () => pl(uid(link)),
@@ -489,7 +541,7 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
         payWithRestart(page, a.accountId, 'BIP-21 with LNURL', async () => {
           await scan(page);
           await lookupEnd(page);
-          const form = page.getByTestId('passkey-spark-lookup-amount');
+          const form = page.getByTestId(/^passkey-spark-(lookup|device)-amount$/);
           await form.getByRole('textbox').fill('1300');
           await form.getByRole('button', { name: 'Continue', exact: true }).click();
           const shown = await merchantShown(page);
@@ -546,6 +598,59 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
       // The desk reads the on-chain balance once; the send needs it, as in passkey-send-scan.spec.ts.
       await reloadUntil(page, 'the on-chain balance', (text) => text.includes('Bitcoin Regtest 0.001 BTC'));
     });
+    // G1: a BIP-21 URI whose lightning= cannot be paid (its invoice has expired): the labelled on-chain fallback, its
+    // reason, and "Check the payment" with the on-chain fee and the same label. Not broadcast.
+    const g1Address = await receiverAddress();
+    const g1Invoice = await aliceInvoice(10_000, 'stage3 g1 expired', 1);
+    await page.waitForTimeout(3_000);
+    await showOnCamera(`bitcoin:${g1Address}?amount=0.0001&lightning=${g1Invoice}`);
+    const g1 = await step(
+      name,
+      'G1: BIP-21 with an expired lightning=: on-chain fallback, labelled, with its on-chain fee',
+      async () => {
+        await scan(page);
+        const fallback = page.getByTestId('passkey-send-fallback');
+        await expect(fallback).toBeVisible({ timeout: 60_000 });
+        const label = flat(await fallback.innerText());
+        const reason = await fallback.getAttribute('data-reason');
+        const amount = page.getByTestId('passkey-send-amount');
+        const field = amount.getByLabel('Amount (BTC)');
+        const prefilled = await field.inputValue().catch(() => '');
+        if (!prefilled) await field.fill('0.0001');
+        await amount.getByRole('button', { name: 'Continue', exact: true }).click();
+        const review = page.getByTestId('passkey-send-review');
+        const confirm = review.getByRole('button', { name: 'Confirm and send' });
+        const syncing = page.getByText('Your wallet is still being synchronised.', { exact: false });
+        let syncRetries = 0;
+        for (const started = Date.now(); ; syncRetries++) {
+          await expect(confirm.or(syncing).first()).toBeVisible({ timeout: 60_000 });
+          if (await confirm.isVisible()) break;
+          if (Date.now() - started > 120_000) throw new Error('the wallet stayed in its sync for two minutes');
+          await page.waitForTimeout(5_000);
+          await page.getByRole('button', { name: 'Try again', exact: true }).click();
+        }
+        const reviewNote = flat(await page.getByTestId('passkey-send-review-fallback').innerText());
+        const reviewText = flat(await review.innerText());
+        await sendPagesToDesk(page);
+        return { label, reason, prefilled, reviewNote, reviewText, syncRetries };
+      },
+      (v) => ({
+        reason: v.reason,
+        label: v.label,
+        amount: v.prefilled,
+        review: v.reviewNote,
+        fee: (v.reviewText.match(/Network fee ([0-9][0-9,’']*) sats/) ?? ['', ''])[1],
+        syncRetries: v.syncRetries,
+      }),
+    );
+    expect(g1.reason).toBe('expired');
+    expect(g1.label).toContain('On-chain, not Lightning');
+    expect(g1.label).toContain('The Lightning invoice of this code has expired.');
+    expect(g1.reviewNote).toContain('On-chain, not Lightning');
+    // "Check the payment" names the on-chain network fee in sats.
+    expect(g1.reviewText).toMatch(/Network fee [0-9][0-9,’']* sats/);
+    expect((await outgoingTransactions(a.accountId)).filter((row) => row.status === 'broadcast')).toEqual([]);
+
     const target = await receiverAddress();
     await showOnCamera(target);
     const onchain = await step(
@@ -606,62 +711,34 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
   // 3. The own Lightning address
   // ------------------------------------------------------------------------------------------------------------------
 
-  test('3. claim the own Lightning address, see it on Receive; a payment to it is not available yet (not settled)', async () => {
-    test.setTimeout(400_000);
+  test('3. the official Lightning address: Settings and Receive show its state, no address (not settled)', async () => {
+    test.setTimeout(300_000);
     const name = 's3-address';
     const page = a.page;
-    const username = `sa${Date.now().toString(36)}`.slice(0, 20);
-    const before = await step(
+    // The own address of wallet-api is stopped; the official DFX design is integrated in the app and the package, but
+    // its wallet-api side (DFXswiss/wallet-api#174, #175, #198) is not: no address is ever registered here.
+    const settings = await step(
       name,
-      'Settings: the group before the claim',
-      () => lightningAddressGroup(page),
-      (t) => ({ text: t }),
+      'Settings: the Lightning address group',
+      () => addressInSettings(page),
+      (v) => v,
     );
-    expect(before).toContain('You have no Lightning address yet.');
-    const after = await step(
+    const receive = await step(
       name,
-      `claim ${username}`,
-      async () => {
-        const group = page.getByTestId('passkey-lightning-address');
-        await group.getByRole('textbox').fill(username);
-        await group.getByRole('button', { name: 'Claim address', exact: true }).click();
-        await expect(group.getByTestId('passkey-lightning-address-claimed')).toBeVisible({ timeout: 30_000 });
-        return flat(await group.innerText());
-      },
-      (t) => ({ text: t }),
+      'Receive › Lightning: the Lightning address choice',
+      () => addressOnReceive(page),
+      (v) => v,
     );
-    claimed = `${username}@wallet.e2e.test`;
-    expect(after).toContain(claimed);
-    expect(after).toContain('Payments to this address are not possible yet.');
-    await closeSettings(page);
-    const shown = await step(
-      name,
-      'Receive › Lightning › Lightning address',
-      async () => {
-        await page.getByRole('button', { name: 'Receive', exact: true }).click();
-        await page.getByRole('button', { name: 'Lightning', exact: true }).click();
-        await page.getByRole('button', { name: 'Lightning address', exact: true }).click();
-        const view = page.getByTestId('passkey-lightning-address-receive');
-        await expect(view).toBeVisible({ timeout: 30_000 });
-        return flat(await view.innerText());
-      },
-      (t) => ({ text: t }),
-    );
-    expect(shown).toContain(claimed);
-    await leaveReceive(page);
-    const rSendsBefore = (await sparkSendFacts(r.accountId)).length;
-    const end = await step(
-      name,
-      'R pays the address: what R sees',
-      () => payLightningAddress(r.page, claimed),
-      (e) => ({ view: e.view, code: e.code, text: e.text.slice(0, 220), settled: false }),
-    );
-    // A's session is live: wallet-api's callback answers "not available yet" (L3 is blocked), and R's lookup names it.
-    expect(end.view).toBe('passkey-spark-lookup-failed');
-    expect(end.code).toBe('notAvailableYet');
-    expect(end.text).toContain('Payments to this Lightning address are not available yet. Nothing was paid.');
-    expect(await newSends(r.accountId, rSendsBefore)).toEqual([]);
-    await backToDesk(r.page);
+    addressSeen = { settings: settings.state, receive: receive.state };
+    for (const place of [settings, receive]) {
+      expect(['pending', 'failed', 'off']).toContain(place.state);
+      if (place.state === 'pending') expect(place.text).toContain('Your Lightning address is being set up.');
+      if (place.state === 'failed') expect(place.text).toContain('Your Lightning address is not available right now.');
+    }
+    // Both places show the same state, and neither shows an address.
+    expect(receive.state).toBe(settings.state);
+    expect(await page.getByTestId('passkey-lightning-address-value').count()).toBe(0);
+    record(name, 'not settled', { settled: false, state: settings.state });
   });
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -688,29 +765,6 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
     );
     expect(before.balance).toBeGreaterThan(0);
     await step(name, 'A: sign out (Use another passkey)', () => signOutWallet(page));
-
-    // A is signed out, so its Spark session is not live: a payer of A's address is told the receiver is offline.
-    // wallet-api calls a session live for a while after its last request, so R tries again until it says so.
-    const rSendsBefore = (await sparkSendFacts(r.accountId)).length;
-    const offline = await step(
-      name,
-      'R pays the address while A is signed out: what R sees',
-      async () => {
-        const ends: string[] = [];
-        for (const started = Date.now(); ;) {
-          const end = await payLightningAddress(r.page, claimed);
-          ends.push(String(end.code));
-          await backToDesk(r.page);
-          if (end.code !== 'notAvailableYet' || Date.now() - started > 180_000) return { ...end, ends };
-          await r.page.waitForTimeout(15_000);
-        }
-      },
-      (e) => ({ view: e.view, code: e.code, text: e.text.slice(0, 220), attempts: e.ends, settled: false }),
-    );
-    expect(offline.view).toBe('passkey-spark-lookup-failed');
-    expect(offline.code).toBe('receiverOffline');
-    expect(offline.text).toContain("The receiver's wallet is offline right now. Nothing was paid.");
-    expect(await newSends(r.accountId, rSendsBefore)).toEqual([]);
 
     // A browser profile of its own with passkey A imported: the virtual authenticator exports the key but not the PRF
     // secret of the credential, so the wallet's seed cannot be derived there.
@@ -772,12 +826,12 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
     for (const entry of before.entries) expect(historyText2(desk)).toContain(entry);
     const address = await step(
       name,
-      'fresh profile: the Lightning address back',
-      () => lightningAddressGroup(page),
-      (t) => ({ text: t }),
+      'fresh profile: the Lightning address state as before',
+      () => addressInSettings(page),
+      (v) => v,
     );
-    expect(address).toContain(claimed);
-    await closeSettings(page);
+    expect(address.state).toBe(addressSeen.settings);
+    expect(await page.getByTestId('passkey-lightning-address-value').count()).toBe(0);
 
     // Passkey B in another fresh profile
     const b = await step(name, 'B: new wallet with passkey B in its own profile', () =>
@@ -792,12 +846,11 @@ test.describe('Stage 3, full stack: the Lightning wallet of passkey A from recei
     const bAddress = await step(
       name,
       'B: no Lightning address',
-      () => lightningAddressGroup(b.page),
-      (t) => ({ text: t }),
+      () => addressInSettings(b.page),
+      (v) => v,
     );
-    expect(bAddress).toContain('You have no Lightning address yet.');
-    expect(bAddress).not.toContain(claimed);
-    await closeSettings(b.page);
+    expect(bAddress.state).not.toBe('registered');
+    expect(await b.page.getByTestId('passkey-lightning-address-value').count()).toBe(0);
   });
 
   // ------------------------------------------------------------------------------------------------------------------

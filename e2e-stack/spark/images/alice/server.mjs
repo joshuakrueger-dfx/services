@@ -14,6 +14,15 @@
 //                                        a merchant of Alice for scan to pay (Lightning address, plain LNURL-pay)
 //   GET  /merchant/invoices              -> the invoices the merchant issued
 //   POST /payment {invoice | paymentHash} -> {found, direction, status, sats}: the payment of that invoice
+//   GET  /third/<host>/.well-known/lnurlp/<name>, /third/<host>/lnurlp/plain, /third/<host>/lnurlp/cb/<name|plain>
+//                                        a third-party LNURL server under https://<host> (owner decision D2): a new
+//                                        invoice of Alice per callback; with CORS (any origin) unless <host> starts with
+//                                        `nocors.`. The tests' browser reaches https://<host> here (fixtures/third-party.ts)
+//   GET  /third/invoices                 -> the invoices the third-party servers issued, newest last
+// On DFX_PROXY_PORT (8081) a proxy of the local DFX API (DFX_API_URL) for wallet-api and its sync service
+// (LNURL_LOCAL_ORIGINS): every request passes unchanged, except the callback of a payment link that a test told to lie
+// (POST /dfx-proxy/lie {id}, on PORT): its invoice is replaced by an invoice of Alice of the same amount and the same
+// description hash, as a dishonest sync service or server would (owner decision D1). GET /dfx-proxy/lies lists them.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -75,6 +84,53 @@ const pick = (object, ...keys) => keys.map((key) => object?.[key]).find((value) 
 // The origin the merchant's links name (https, as a Lightning address requires), not this service's own address.
 const MERCHANT_ORIGIN = (process.env.MERCHANT_ORIGIN ?? 'https://merchant.e2e.test').replace(/\/$/, '');
 const merchantInvoices = [];
+
+/**
+ * The pay request of a third-party LNURL server under `https://<host>` (owner decision D2): the same routes as the
+ * merchant, but with the host the test names, and an amount range of 1 to 100,000 sats.
+ */
+function thirdPayRequest(host, pathname) {
+  const origin = `https://${host}`;
+  const address = pathname.match(/^\/\.well-known\/lnurlp\/([a-z0-9-]{1,32})$/);
+  if (address) {
+    const identifier = `${address[1]}@${host}`;
+    return {
+      tag: 'payRequest',
+      callback: `${origin}/lnurlp/cb/${address[1]}`,
+      minSendable: 1_000,
+      maxSendable: 100_000_000,
+      metadata: JSON.stringify([
+        ['text/plain', `Payment to ${identifier}`],
+        ['text/identifier', identifier],
+      ]),
+    };
+  }
+  if (pathname === '/lnurlp/plain') {
+    return {
+      tag: 'payRequest',
+      callback: `${origin}/lnurlp/cb/plain`,
+      minSendable: 1_000,
+      maxSendable: 100_000_000,
+      metadata: JSON.stringify([['text/plain', `Tea at ${host}`]]),
+    };
+  }
+  return undefined;
+}
+const thirdInvoices = [];
+
+/** A JSON answer of a third-party server: with CORS for any origin unless the host is a `nocors.` one. */
+function thirdJson(res, host, status, body) {
+  const text = JSON.stringify(body);
+  const headers = { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) };
+  if (!host.startsWith('nocors.')) headers['access-control-allow-origin'] = '*';
+  res.writeHead(status, headers);
+  res.end(text);
+}
+
+const DFX_API_URL = (process.env.DFX_API_URL ?? 'http://api:3000').replace(/\/$/, '');
+const DFX_PROXY_PORT = Number(process.env.DFX_PROXY_PORT ?? 8081);
+/** Payment link ids whose callback the proxy answers with a substituted invoice, and what it substituted. */
+const lies = new Map();
 
 /** The pay request of a merchant route: `/.well-known/lnurlp/<name>` (Lightning address) or `/lnurlp/plain`. */
 function merchantPayRequest(pathname) {
@@ -206,13 +262,50 @@ http
         }
         return json(res, 200, await cli('decode-invoice', invoice));
       }
+      // Third-party LNURL servers (owner decision D2): every callback issues a new invoice of Alice.
+      const third = url.pathname.match(/^\/third\/([a-z0-9.-]{1,253})(\/.*)$/);
+      if (req.method === 'GET' && third) {
+        const [, host, rest] = third;
+        const payRequest = thirdPayRequest(host, rest);
+        if (payRequest) return thirdJson(res, host, 200, payRequest);
+        const cb = rest.match(/^\/lnurlp\/cb\/([a-z0-9-]{1,32})$/);
+        const request =
+          cb && thirdPayRequest(host, cb[1] === 'plain' ? '/lnurlp/plain' : `/.well-known/lnurlp/${cb[1]}`);
+        if (!request) return thirdJson(res, host, 404, { status: 'ERROR', reason: 'not found' });
+        const msat = Number(url.searchParams.get('amount'));
+        if (
+          !Number.isSafeInteger(msat) ||
+          msat < request.minSendable ||
+          msat > request.maxSendable ||
+          msat % 1000 !== 0
+        ) {
+          return thirdJson(res, host, 200, { status: 'ERROR', reason: 'amount out of range' });
+        }
+        const descriptionHash = createHash('sha256').update(request.metadata, 'utf8').digest('hex');
+        const answer = await cli('bolt11-receive', `${msat}msat`, '--description-hash', descriptionHash, '-e', '600');
+        thirdInvoices.push({ host, name: cb[1], invoice: answer.invoice, msat });
+        return thirdJson(res, host, 200, { pr: answer.invoice, routes: [] });
+      }
+      if (req.method === 'GET' && url.pathname === '/third/invoices') {
+        return json(res, 200, thirdInvoices);
+      }
+      if (req.method === 'POST' && url.pathname === '/dfx-proxy/lie') {
+        const { id } = await readBody(req);
+        if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return json(res, 400, { error: 'id' });
+        lies.set(id, []);
+        return json(res, 200, { lying: [...lies.keys()] });
+      }
+      if (req.method === 'GET' && url.pathname === '/dfx-proxy/lies') {
+        return json(res, 200, Object.fromEntries(lies));
+      }
       // A merchant of Alice for scan to pay, under MERCHANT_ORIGIN (wallet-api's LNURL_LOCAL_ORIGINS maps that origin to
       // this service): a Lightning address (LUD-16) and a plain LNURL-pay (LUD-06) with an amount range, whose callback
       // answers an invoice of Alice's node that commits to the SHA-256 of the metadata. The DFX API has no
       // Lightning-address route, so the Lightning address of the cases is this stub.
       const merchant = merchantPayRequest(url.pathname);
+      // The merchant is asked by the device in the browser (owner decision D2): its answers allow any origin.
       if (req.method === 'GET' && merchant) {
-        return json(res, 200, merchant);
+        return thirdJson(res, 'merchant', 200, merchant);
       }
       const callback = url.pathname.match(/^\/lnurlp\/cb\/([a-z0-9-]{1,32})$/);
       if (req.method === 'GET' && callback) {
@@ -227,12 +320,12 @@ http
           msat > request.maxSendable ||
           msat % 1000 !== 0
         ) {
-          return json(res, 200, { status: 'ERROR', reason: 'amount out of range' });
+          return thirdJson(res, 'merchant', 200, { status: 'ERROR', reason: 'amount out of range' });
         }
         const descriptionHash = createHash('sha256').update(request.metadata, 'utf8').digest('hex');
         const answer = await cli('bolt11-receive', `${msat}msat`, '--description-hash', descriptionHash, '-e', '600');
         merchantInvoices.push({ name: callback[1], invoice: answer.invoice, msat });
-        return json(res, 200, { pr: answer.invoice, routes: [] });
+        return thirdJson(res, 'merchant', 200, { pr: answer.invoice, routes: [] });
       }
       // The invoices the merchant issued, newest last: the cases find the one they paid.
       if (req.method === 'GET' && url.pathname === '/merchant/invoices') {
@@ -244,3 +337,54 @@ http
     }
   })
   .listen(PORT, '0.0.0.0');
+
+// The proxy of the local DFX API (see the head of this file). It forwards method, path, query, the request body and
+// the headers but the host; the answer goes back as it came, except the JSON of a lying callback.
+http
+  .createServer(async (req, res) => {
+    try {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const headers = { ...req.headers };
+      delete headers.host;
+      delete headers['content-length'];
+      const upstream = await fetch(`${DFX_API_URL}${req.url}`, {
+        method: req.method,
+        headers,
+        body: chunks.length && req.method !== 'GET' && req.method !== 'HEAD' ? Buffer.concat(chunks) : undefined,
+        redirect: 'manual',
+      });
+      let body = Buffer.from(await upstream.arrayBuffer());
+      const path = new URL(req.url ?? '/', 'http://proxy').pathname;
+      const lie = [...lies.keys()].find((id) => path.includes('/lnurlp/cb/') && path.includes(id));
+      if (lie && upstream.status === 200) {
+        const answer = JSON.parse(body.toString('utf8'));
+        if (typeof answer.pr === 'string') {
+          // The same amount and the same description hash as the DFX API's invoice, so only the invoice differs.
+          const decoded = await cli('decode-invoice', answer.pr);
+          const msat = Number(pick(decoded, 'amount_msat', 'amountMsat'));
+          const hash = pick(decoded, 'description_hash', 'descriptionHash');
+          const substitute = await cli(
+            'bolt11-receive',
+            `${msat}msat`,
+            '--description-hash',
+            String(hash),
+            '-e',
+            '600',
+          );
+          lies.get(lie).push({ original: answer.pr, substitute: substitute.invoice, msat });
+          body = Buffer.from(JSON.stringify({ ...answer, pr: substitute.invoice }), 'utf8');
+        }
+      }
+      const out = {};
+      upstream.headers.forEach((value, key) => {
+        if (!['content-length', 'content-encoding', 'transfer-encoding', 'connection'].includes(key)) out[key] = value;
+      });
+      out['content-length'] = body.length;
+      res.writeHead(upstream.status, out);
+      res.end(body);
+    } catch (error) {
+      json(res, 502, { error: String(error instanceof Error ? error.message : error) });
+    }
+  })
+  .listen(DFX_PROXY_PORT, '0.0.0.0');

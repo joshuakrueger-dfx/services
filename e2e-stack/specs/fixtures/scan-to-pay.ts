@@ -17,6 +17,7 @@ import { queryOne, queryRows } from './db';
 import { createPaymentLink, createUser } from './factories';
 import { fakeCameraArgs } from './qr-camera';
 import { leaveSparkSend, sparkSendFacts } from './spark';
+import { LNURL_SERVER_RESOLVER_ARGS } from './third-party';
 
 // The camera: a QR code rendered as a PNG image, shown to Chromium's fake capture device as the frames of a Y4M video.
 // Chromium opens the file each time the page starts the camera, so each case writes its image before it opens Send.
@@ -110,11 +111,13 @@ export async function showOnCamera(text: string): Promise<{ pngBytes: number }> 
 
 /**
  * The launch arguments of a browser whose camera is the file of this process, with an empty (white) camera at first:
- * every case shows its own image before it scans. A spec passes them with `test.use({ launchOptions })`.
+ * every case shows its own image before it scans. A spec passes them with `test.use({ launchOptions })`. Since owner
+ * decision D2 the device asks an LNURL server that is no DFX API itself: the browser also maps the names of the
+ * local LNURL servers onto tls-edge (fixtures/third-party.ts).
  */
 export function scanCameraArgs(): string[] {
   writeFileSync(CAMERA, imageVideo(undefined));
-  return fakeCameraArgs(CAMERA);
+  return [...fakeCameraArgs(CAMERA), ...LNURL_SERVER_RESOLVER_ARGS];
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -332,6 +335,9 @@ const LOOKUP_END = [
   'passkey-spark-lookup-slow',
   'passkey-spark-send-off',
   'passkey-spark-send-failed',
+  // A third-party server (owner decision D2): the device asks it itself.
+  'passkey-spark-device-amount',
+  'passkey-spark-device-error',
 ];
 
 /** What the screen shows once the scanned code was checked and looked up: its test id and text. */
@@ -356,7 +362,14 @@ export async function lookupEnd(page: Page, timeout = 150_000): Promise<{ view: 
   return { view: 'alert', text: flat(await refused.first().innerText()) };
 }
 
-export type MerchantShown = { text: string; merchant: string; amountSats: number; fee: number; total: number; fiat?: string };
+export type MerchantShown = {
+  text: string;
+  merchant: string;
+  amountSats: number;
+  fee: number;
+  total: number;
+  fiat?: string;
+};
 
 /** The merchant confirmation as the screen shows it. */
 export async function merchantShown(page: Page): Promise<MerchantShown> {
@@ -398,7 +411,9 @@ export async function backToDesk(page: Page): Promise<void> {
   await page.keyboard.press('Escape').catch(() => undefined);
   for (const name of ['Done', 'Back']) {
     const button = page
-      .getByTestId(/passkey-spark-(send-(done|failed|off)|lookup-(failed|error|amount|slow)|merchant-confirm)/)
+      .getByTestId(
+        /passkey-spark-(send-(done|failed|off)|lookup-(failed|error|amount|slow)|device-(amount|error|fetching)|merchant-confirm)/,
+      )
       .getByRole('button', { name, exact: true })
       .first();
     if (await button.isVisible().catch(() => false)) {
