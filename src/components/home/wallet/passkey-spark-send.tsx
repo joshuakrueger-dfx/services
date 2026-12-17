@@ -5,10 +5,11 @@ import {
   type WalletDestination,
 } from '@dfx.swiss/core';
 import { useWalletApi } from '@dfx.swiss/react';
+import type { SparkBoundDestination } from '@dfx.swiss/wallet';
 import type { SparkWalletInterface } from '@dfx.swiss/react';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
-import { parseSats, shortMiddle } from './passkey-bitcoin';
+import { parseSats } from './passkey-bitcoin';
 import {
   PASSKEY_ERROR_ANSWER_TOO_LARGE,
   PASSKEY_ERROR_FEE_CHANGED,
@@ -30,6 +31,7 @@ import {
 } from './passkey-payment-prompt';
 import { fiatKey, type WalletCurrency } from './passkey-price';
 import { sparkStatusText, usePasskeySpark } from './passkey-spark';
+import { bindScannedDestination, DESTINATION_NOT_SCANNED, scannedReceiver } from './passkey-scanned-destination';
 import PasskeySparkDeviceLnurl, { type SparkLnurlDevice } from './passkey-spark-device-lnurl';
 import PasskeySparkLookup, { SPARK_LOOKUP_LOOKING, sparkLookupKind, type SparkLookups } from './passkey-spark-lookup';
 import { PasskeySparkMerchantConfirm, SparkMerchantStatus } from './passkey-spark-merchant';
@@ -370,13 +372,30 @@ function SparkSendFlow({
     // `sendDestination` pays the destination the Spark wallet checked last: the payment is offered only while that
     // is the answer this page shows.
     const checked = wallet.destination.status === 'ready' && wallet.destination.destination === destination;
+    const scanned = checked ? (wallet.destination as { input: string }).input : undefined;
+    // The device reads the scanned text itself and pays only what it read (passkey-scanned-destination.ts): an answer
+    // of wallet-api that names another destination or amount is not offered, and the path and the receiver shown are
+    // the device's.
+    let bound: SparkBoundDestination | undefined;
+    if (scanned !== undefined) {
+      try {
+        bound = bindScannedDestination(scanned, destination);
+      } catch {
+        return (
+          <div className="grid gap-3" data-testid="passkey-spark-send-not-scanned">
+            <DangerNotice title={t(SPARK_SEND_FAILED)} hint={t(DESTINATION_NOT_SCANNED)} />
+            {back}
+          </div>
+        );
+      }
+    }
+    const paid = bound?.paid;
     if (sparkLookupKind(destination.kind)) {
       // A payment link, an LNURL-pay or a Lightning address: the text the wallet checked goes to wallet-api's lookup,
       // and the send pays the invoice of the lookup (`lookupId`), which the device checks before it signs. A
-      // third-party server (`resolver` `device`, owner decision D2): the device fetches the invoice itself and the send
-      // pays exactly that invoice (`lnurlInvoice`).
-      const scanned = checked ? (wallet.destination as { input: string }).input : undefined;
-      const byDevice = destination.resolver === 'device';
+      // third-party server (`resolver` `device` of the device's own read, owner decision D2): the device fetches the
+      // invoice itself and the send pays exactly that invoice (`lnurlInvoice`).
+      const byDevice = paid !== undefined && 'resolver' in paid && paid.resolver === 'device';
       if (scanned === undefined || (byDevice ? !deviceLnurl : !lookups)) {
         return (
           <div className="grid gap-3" data-testid="passkey-spark-send-off">
@@ -409,7 +428,8 @@ function SparkSendFlow({
     }
     const usedUnit: Unit = fiatOffered ? unit : 'sats';
     const entered = sparkSendEntered({ fixed, unit: usedUnit, amount, currency });
-    const facts: [string, string][] = [[t('To'), shortMiddle(destination.normalized, 14, 10)]];
+    // The receiver as the device read it from the scanned text, in full.
+    const facts: [string, string][] = [[t('To'), paid ? scannedReceiver(paid) : '']];
     if (KIND_LABELS[destination.kind]) facts.unshift([t('Payment'), t(KIND_LABELS[destination.kind])]);
     if (fixed) facts.push([t('Amount'), `${destination.amountSats} ${t('sats')}`]);
     if (destination.expiresAt !== undefined) facts.push([t('Expires'), time(destination.expiresAt)]);
@@ -487,7 +507,8 @@ function SparkSendFlow({
     const shown = preparedShown(prepared);
     // A send of a lookup names no destination; with what the device checked it is shown as the merchant confirmation
     // below, and without it (a package that names none) no receiver is shown.
-    const to = sending.request.destination !== undefined ? shortMiddle(sending.request.destination, 14, 10) : '';
+    // In full: the device signs it only when it is what it read in the scanned text (`scanned` of the request).
+    const to = sending.request.destination ?? '';
     const rows: [string, string][] = [[t('To'), to]];
     if (shown) {
       rows.push(

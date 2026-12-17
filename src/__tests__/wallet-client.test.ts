@@ -974,7 +974,7 @@ describe('createWalletClient', () => {
         writable: true,
         value: async (url: string) => {
           asked.push(url);
-          return { status: 200, text: async () => '{"pr":"lnbc1"}' };
+          return { status: 200, body: streamOf('{"pr":"lnbc1"}') };
         },
       });
       try {
@@ -1018,7 +1018,7 @@ describe('createWalletClient', () => {
         writable: true,
         value: async (url: string) => {
           urls.push(url);
-          return { status: 200, text: async () => '{"tag":"payRequest"}' };
+          return { status: 200, body: streamOf('{"tag":"payRequest"}') };
         },
       });
       try {
@@ -1385,3 +1385,18 @@ describe('createWalletClient', () => {
     });
   });
 });
+
+/** The body of an answer as the page's fetch gives it: a stream read chunk by chunk (passkey-lnurl-direct.ts). */
+function streamOf(text: string) {
+  let sent = false;
+  return {
+    getReader: () => ({
+      read: async () => {
+        if (sent) return { done: true, value: undefined };
+        sent = true;
+        return { done: false, value: new TextEncoder().encode(text) };
+      },
+      cancel: async () => undefined,
+    }),
+  };
+}

@@ -2693,7 +2693,12 @@ test.describe('Passkey Spark states', () => {
 // Spark session above. These shots prove neither an answer of wallet-api nor a payment.
 const CHECK_ON = { families: { bitcoin: true, evm: false, spark: false }, features: { destinationCheck: true } };
 const SPARK_CHECK_ON = { ...SPARK_FAMILIES, features: { destinationCheck: true } };
-const LN_INVOICE = `lnbcrt210u1p${'5qqqsyqcyq5rqwzqfqqqsyqcyq'.repeat(9)}`;
+// Checksum-valid invoices and a Spark address of regtest: the device reads the scanned text itself and pays only
+// what it read (passkey-scanned-destination.ts), so the text and the fixture answer must name the same destination.
+const LN_INVOICE =
+  'lnbcrt210u1pvjluezpp5378clru0378clru0378clru0378clru0378clru0378clru0378sdq2gdhkven9v5xqrqpuqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4r3u7v';
+const LN_INVOICE_OPEN =
+  'lnbcrt1pvjluezpp5378clru0378clru0378clru0378clru0378clru0378clru0378sdq2gdhkven9v5xqrqpuqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmexmcr';
 const LN_FIXED = {
   kind: 'bolt11',
   family: 'spark',
@@ -2702,12 +2707,25 @@ const LN_FIXED = {
   amountSource: 'invoice',
   expiresAt: '2026-12-01T11:00:00.000Z',
 };
-const LN_OPEN = { kind: 'bolt11', family: 'spark', normalized: LN_INVOICE, expiresAt: '2026-12-01T11:00:00.000Z' };
+const LN_OPEN = {
+  kind: 'bolt11',
+  family: 'spark',
+  normalized: LN_INVOICE_OPEN,
+  expiresAt: '2026-12-01T11:00:00.000Z',
+};
 const LN_ADDRESS = {
   kind: 'sparkAddress',
   family: 'spark',
-  normalized: `sparkrt1pgss${'9qxpqysgqumsaedlu'.repeat(3)}xk7sz8`,
+  normalized: 'sparkrt1pgss9x56n2df4x56n2df4x56n2df4x56n2df4x56n2df4x56n2df4x56ft8ssd',
 };
+
+// What was scanned for a destination answer of the fixtures: the text the device reads (a payment link's page link, a
+// Lightning address); for every other answer the destination itself.
+function scannedTextOf(destination: Record<string, unknown>): string {
+  if (destination.normalized === SCAN_PAY_LINK.normalized) return SCAN_LINK;
+  if (typeof destination.address === 'string') return destination.address;
+  return String(destination.normalized);
+}
 
 // Send, "Enter", the text, Continue: the page asks wallet-api what it is.
 async function enterDestination(page: Page, text: string, label: string): Promise<void> {
@@ -2724,9 +2742,12 @@ async function openLightning(
   fixture: SparkFixture,
   destination: Record<string, unknown>,
   options: DeskRouteOptions = {},
+  // The text entered; by default what was scanned for the destination. The device reads it and pays only what it
+  // names (passkey-scanned-destination.ts).
+  text = scannedTextOf(destination),
 ): Promise<Locator> {
   await openSparkWallet(page, fixture, { config: SPARK_CHECK_ON, destination, ...options });
-  await enterDestination(page, String(destination.normalized), 'Address or invoice');
+  await enterDestination(page, text, 'Address or invoice');
   const view = page.getByTestId('passkey-send-lightning');
   await expect(view).toBeVisible();
   return view;
@@ -2763,6 +2784,25 @@ test.describe('Passkey send destination states', () => {
       'This is neither a Bitcoin address nor a Lightning invoice.',
     );
     await shot(page, 'passkey-send-destination-refused.png');
+  });
+
+  // The device reads the scanned text itself (passkey-scanned-destination.ts): an answer that names another address
+  // than the code is refused and nothing is offered (security review, finding #1).
+  test('refuses an answer that names another destination than the code', async ({ page }) => {
+    await openLoadedWallet(page, {
+      config: CHECK_ON,
+      destination: {
+        kind: 'bitcoinAddress',
+        family: 'bitcoin',
+        normalized: 'bcrt1qd7spv5q28348xl4myc8zmh983w5jx32cs707jh',
+        blockchain: 'BitcoinRegtest',
+      },
+    });
+    await enterDestination(page, 'bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk', 'Bitcoin address');
+    await expect(page.getByTestId('passkey-send-destination-error')).toContainText(
+      'The server named another destination than the code you scanned. Nothing was paid.',
+    );
+    await shot(page, 'passkey-send-destination-not-scanned.png');
   });
 
   test('shows a Lightning destination as unsupported in a wallet without Lightning', async ({ page }) => {
@@ -2886,7 +2926,13 @@ test.describe('Passkey Lightning payment states', () => {
 
   test('shows the amount of the code around an invoice without one as coming from the code', async ({ page }) => {
     // wallet-api read the amount from the BIP-21 URI (`amountSource` uri): it is shown, not asked for, and paid.
-    const view = await openLightning(page, SPARK_RUNNING, { ...LN_OPEN, amountSats: 4200, amountSource: 'uri' });
+    const view = await openLightning(
+      page,
+      SPARK_RUNNING,
+      { ...LN_OPEN, amountSats: 4200, amountSource: 'uri' },
+      {},
+      `bitcoin:?amount=0.000042&lightning=${LN_INVOICE_OPEN}`,
+    );
     await expect(view.getByTestId('passkey-spark-send-amount-from-code')).toBeVisible();
     await expect(view.getByRole('textbox')).toHaveCount(0);
     await expect(view.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
@@ -2894,7 +2940,13 @@ test.describe('Passkey Lightning payment states', () => {
   });
 
   test('notes an amount of the code that contradicts the invoice', async ({ page }) => {
-    const view = await openLightning(page, SPARK_RUNNING, { ...LN_FIXED, uriAmountSats: 99000 });
+    const view = await openLightning(
+      page,
+      SPARK_RUNNING,
+      { ...LN_FIXED, uriAmountSats: 99000 },
+      {},
+      `bitcoin:?amount=0.00099&lightning=${LN_INVOICE}`,
+    );
     await expect(view.getByRole('note')).toHaveText(
       'The code names another amount (99000 sats). The amount of the invoice is paid.',
     );
@@ -3064,9 +3116,11 @@ test.describe('Passkey Lightning payment states', () => {
 // Scan to pay: wallet-api answers a payment link, an LNURL-pay or a Lightning address of a listed host as `lnurlPay` or
 // `lightningAddress` (here the destination fixture), and its lookup (/v1/wallet/lnurl/lookups, here the lookup
 // fixture) answers what the merchant's server offers. The payment is the handbook's fixed Spark session.
+// The payment page's link with the LNURL of a payment link of the local DFX API (the handbook runs as `loc`, whose
+// DFX API the device asks itself, D1); wallet-api answers the pay request URL in it.
 const SCAN_LINK =
-  'https://dev.app.dfx.swiss/pl?lightning=LNURL1DP68GURN8GHJ7ARGD9EJUER0D4SKJM3WV3HK2UEWDEHHGTN90P5HXAPWV4UXZMTSD3JJUCM0D5HHQ0F4XSMRWV3HXQCRQVPNXS6RS0Q8D3';
-const SCAN_PAY_LINK = { kind: 'lnurlPay', family: 'spark', normalized: SCAN_LINK };
+  'https://dev.app.dfx.swiss/pl?lightning=LNURL1DP68GUP69UHKCMMRV9KXSMMNWSARXVPSXQHHVVF0D3H82UNVWQHHQMZLXA3RZEPEVVDDJ77J';
+const SCAN_PAY_LINK = { kind: 'lnurlPay', family: 'spark', normalized: 'http://localhost:3000/v1/lnurlp/pl_7b1d9c' };
 // A Lightning address of a third-party server: wallet-api only classifies it (`resolver` `device`, owner decision D2).
 const SCAN_ADDRESS = {
   kind: 'lightningAddress',
@@ -3279,7 +3333,7 @@ test.describe('Passkey scan to pay states', () => {
     await expect(amount).toContainText('Tips for Alice');
     await expect(amount).toContainText('alice@pay.example.com');
     await expect(amount).toContainText('pay.example.com');
-    await expect(amount).toContainText('This payment request accepts 1 to 100000 sats.');
+    await expect(amount).toContainText('It accepts 1 to 100000 sats.');
     await amount.getByLabel('Amount (sats)').fill('21000');
     await expect(amount.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
     await shot(page, 'passkey-scan-address-amount.png');

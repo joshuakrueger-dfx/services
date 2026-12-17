@@ -2043,6 +2043,12 @@
       "description": "Send: wallet-api refuses the text, its sentence under This destination cannot be used"
     },
     {
+      "id": "send-destination-not-scanned",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-destination-not-scanned",
+      "description": "Send page: wallet-api's answer names another destination than the scanned code; the device refuses it and offers no payment"
+    },
+    {
       "id": "send-destination-unsupported",
       "source": "src/components/home/wallet/passkey-transfer.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-send-destination-unsupported",

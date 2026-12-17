@@ -1512,7 +1512,8 @@
     "Your Lightning address is not available right now.": "Votre adresse Lightning n’est pas disponible pour le moment.",
     "Lightning invoices and the Spark address keep working.": "Les factures Lightning et l’adresse Spark continuent de fonctionner.",
     "Anyone can pay this address, also while your wallet is closed. The payment arrives when you next open it.": "Tout le monde peut payer cette adresse, même quand votre wallet est fermé. Le paiement arrive à sa prochaine ouverture.",
-    "The wallet could not reach the receiver's server. The server may not allow requests from this app, or the connection is down. Nothing was paid.": "Le wallet n’a pas pu joindre le serveur du destinataire. Le serveur n’autorise peut-être pas les requêtes de cette application, ou la connexion est interrompue. Rien n’a été payé."
+    "The wallet could not reach the receiver's server. The server may not allow requests from this app, or the connection is down. Nothing was paid.": "Le wallet n’a pas pu joindre le serveur du destinataire. Le serveur n’autorise peut-être pas les requêtes de cette application, ou la connexion est interrompue. Rien n’a été payé.",
+    "The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.": "Le serveur a indiqué une autre destination que le code scanné. Rien n’a été payé. Veuillez scanner le code à nouveau."
   },
   "screens/buy": {
     "You spend": "Vous dépensez",

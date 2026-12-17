@@ -39,12 +39,37 @@ export async function lnurlDirectGet(
     if (response.status !== 200) {
       throw new Error(`The server of the payment request answered ${response.status}`);
     }
-    const text = await response.text();
-    if (text.length > LNURL_DIRECT_MAX_BYTES) {
-      throw new Error('The answer of the server of the payment request is too large');
-    }
-    return JSON.parse(text) as unknown;
+    return JSON.parse(await readLimited(response, controller)) as unknown;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * The answer's body as text, read chunk by chunk: once more than {@link LNURL_DIRECT_MAX_BYTES} bytes came, the
+ * request is aborted and nothing more is read, so a server cannot make the page hold a large answer.
+ */
+async function readLimited(response: Response, controller: AbortController): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('The server of the payment request sent no answer');
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > LNURL_DIRECT_MAX_BYTES) {
+      controller.abort();
+      reader.cancel().catch(() => undefined);
+      throw new Error('The answer of the server of the payment request is too large');
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }

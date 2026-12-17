@@ -289,6 +289,11 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
   'passkey-guard.ts': {
     '@dfx.swiss/wallet': new Set(['IdleLock', 'TabLock']),
   },
+  // The binding of a payment to what was scanned: the package reads the scanned text on this device and compares
+  // wallet-api's destination answer with it. Pure: it reads and compares only, and calls no service.
+  'passkey-scanned-destination.ts': {
+    '@dfx.swiss/wallet': new Set(['bindSparkScannedDestination']),
+  },
   // The state of the Spark wallet screen: it reads only the session it is given (built in wallet-client.ts) and
   // useWalletApi, so every datum still comes from wallet-api. Whether an incoming payment waits for leaf data is the
   // package's answer for wallet-api's code of the wallet state (`sparkStateSignError`, pure, sends nothing).

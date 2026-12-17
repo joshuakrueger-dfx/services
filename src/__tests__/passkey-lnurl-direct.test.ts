@@ -7,8 +7,25 @@ import {
 
 const URL_OF = 'https://api.dfx.swiss/v1/lnurlp/cb/pl_1?amount=1000&quote=q';
 
+/** A response whose body arrives in chunks of at most 16 KiB; reading `text()` would fail the test. */
 function answer(status: number, body: string) {
-  return { status, text: async () => body } as unknown as Response;
+  const bytes = new TextEncoder().encode(body);
+  let offset = 0;
+  return {
+    status,
+    text: () => Promise.reject(new Error('the whole answer must not be read at once')),
+    body: {
+      getReader: () => ({
+        read: async () => {
+          if (offset >= bytes.length) return { done: true, value: undefined };
+          const value = bytes.slice(offset, offset + 16 * 1024);
+          offset += value.length;
+          return { done: false, value };
+        },
+        cancel: async () => undefined,
+      }),
+    },
+  } as unknown as Response;
 }
 
 describe('the one GET of the device (owner decision D1)', () => {
@@ -49,6 +66,46 @@ describe('the one GET of the device (owner decision D1)', () => {
     await expect(lnurlDirectGet(URL_OF, async () => answer(200, fits))).resolves.toHaveLength(
       LNURL_DIRECT_MAX_BYTES - 2,
     );
+  });
+
+  // Finding #2 of the security review: a server that sends an endless answer. The device stops reading once the answer
+  // is larger than its limit and aborts the request; it never holds more than the limit and one chunk.
+  it('stops reading an answer larger than its limit, aborts the request and holds no more', async () => {
+    let read = 0;
+    let cancelled = false;
+    let signal: AbortSignal | undefined;
+    const chunk = new Uint8Array(1024 * 1024).fill(0x20);
+    const endless = {
+      status: 200,
+      text: () => Promise.reject(new Error('the whole answer must not be read at once')),
+      body: {
+        getReader: () => ({
+          read: async () => {
+            read += chunk.length;
+            return { done: false, value: chunk };
+          },
+          cancel: async () => {
+            cancelled = true;
+            throw new Error('cancelled');
+          },
+        }),
+      },
+    } as unknown as Response;
+    await expect(
+      lnurlDirectGet(URL_OF, async (_url, init) => {
+        signal = init.signal as AbortSignal;
+        return endless;
+      }),
+    ).rejects.toThrow('The answer of the server of the payment request is too large');
+    expect(read).toBe(chunk.length);
+    expect(signal?.aborted).toBe(true);
+    expect(cancelled).toBe(true);
+  });
+
+  it('throws for an answer without a body', async () => {
+    await expect(
+      lnurlDirectGet(URL_OF, async () => ({ status: 200, body: null }) as unknown as Response),
+    ).rejects.toThrow('The server of the payment request sent no answer');
   });
 
   it('keeps no timer once the answer came', async () => {
