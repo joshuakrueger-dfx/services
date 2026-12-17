@@ -1,0 +1,8 @@
+# What a checkout of DFXswiss/packages holds after a local install or build: the image installs and builds itself.
+# The build info of an incremental TypeScript build must stay out with its output: with it and without `dist`, the
+# build in the image would write nothing and the tarballs would be empty.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.git
+.nx
