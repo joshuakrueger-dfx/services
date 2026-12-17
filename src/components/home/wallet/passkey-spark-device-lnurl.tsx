@@ -30,7 +30,8 @@ export interface SparkLnurlDevice {
 
 export const SPARK_DEVICE_FETCHING_HINT =
   "The wallet asks the receiver's server for the invoice itself. Nothing is paid yet.";
-export const SPARK_DEVICE_RANGE = 'This payment request accepts {{min}} to {{max}} sats.';
+// Follows SPARK_LOOKUP_AMOUNT_HINT in the same sentence pair, so it does not name the payment request again.
+export const SPARK_DEVICE_RANGE = 'It accepts {{min}} to {{max}} sats.';
 export const SPARK_DEVICE_ADDRESS = 'Lightning address';
 export const SPARK_DEVICE_UNREACHABLE =
   "The wallet could not reach the receiver's server. The server may not allow requests from this app, or the connection is down. Nothing was paid.";

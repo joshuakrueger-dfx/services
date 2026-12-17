@@ -106,6 +106,15 @@ describe('PasskeySparkDeviceLnurl', () => {
     expect(lnurl.invoice).not.toHaveBeenCalled();
   });
 
+  it('names the payment request once in the hint of the amount, with the range as its own sentence', async () => {
+    await open(device());
+    const hint = screen.getByText(SPARK_DEVICE_RANGE.replace('{{min}}', '10').replace('{{max}}', '5000'), {
+      exact: false,
+    });
+    expect(hint.textContent?.match(/This payment request/g)).toHaveLength(1);
+    expect(hint).toHaveTextContent('Enter it in sats. It accepts 10 to 5000 sats.');
+  });
+
   it('shows no address row for an LNURL-pay', async () => {
     const { address: _address, ...plain } = PAY_REQUEST;
     await open(device({ payRequest: jest.fn(async () => ({ ...plain, kind: 'lnurlPay' as const })) }));

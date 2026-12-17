@@ -1995,7 +1995,7 @@ interface SparkFixture {
         outcome?: string;
         // wallet-api's code of a send that ended without a payment.
         errorCode?: string;
-        passkey?: 'hold' | 'declined';
+        passkey?: 'hold' | 'declined' | 'not-verified';
         // After the yes to a swap: it runs ('hold'), or the package after it is not the confirmed one ('changed').
         swap?: 'hold' | 'changed';
         // After the yes, the device's direct check of the scanned link gets no answer (owner decision D1).
@@ -2226,6 +2226,10 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
         if (mode.passkey) {
           options.onProgress({ stage: 'verifying', clientRequestId, sendId });
           if (mode.passkey === 'hold') return new Promise(() => undefined);
+          // wallet-api could not verify the assertion (another key under this credential id): 400 ChallengeInvalid.
+          if (mode.passkey === 'not-verified') {
+            throw Object.assign(new Error('ChallengeInvalid'), { statusCode: 400, code: 'ChallengeInvalid' });
+          }
           throw Object.assign(new Error('The passkey did not confirm'), { code: 'passkey-declined' });
         }
         if (mode.swap) {
@@ -2752,6 +2756,24 @@ test.describe('Passkey send destination states', () => {
     await send.getByRole('button', { name: 'Enter', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Enter address' }).getByLabel('Address or invoice')).toBeVisible();
     await shot(page, 'passkey-send-manual-any.png');
+  });
+
+  test('labels a plain Bitcoin address as on-chain while Lightning can be paid as well', async ({ page }) => {
+    await openSparkWallet(page, SPARK_RUNNING, {
+      config: SPARK_CHECK_ON,
+      destination: {
+        kind: 'bitcoinAddress',
+        family: 'bitcoin',
+        normalized: SEND_DESTINATION,
+        blockchain: 'BitcoinRegtest',
+      },
+    });
+    await enterDestination(page, SEND_DESTINATION, 'Address or invoice');
+    await expect(page.getByTestId('passkey-send-amount').getByLabel('Amount (sats)')).toBeVisible();
+    await expect(page.getByTestId('passkey-send-on-chain')).toHaveText(
+      'Bitcoin (on-chain) This payment goes to the Bitcoin network, not over Lightning.',
+    );
+    await shot(page, 'passkey-send-on-chain.png');
   });
 });
 
@@ -3407,5 +3429,14 @@ test.describe('Passkey before every payment states', () => {
       'The passkey was not confirmed. Nothing was sent.',
     );
     await shot(page, 'passkey-lightning-passkey-declined.png');
+  });
+
+  test('says that the passkey could not be verified when wallet-api refuses its answer', async ({ page }) => {
+    const view = await startLightning(page, { ...SPARK_RUNNING, send: { prepared: 'sats', passkey: 'not-verified' } });
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-send-failed')).toContainText(
+      'Your passkey could not be verified. Nothing was sent or changed.',
+    );
+    await shot(page, 'passkey-lightning-passkey-not-verified.png');
   });
 });

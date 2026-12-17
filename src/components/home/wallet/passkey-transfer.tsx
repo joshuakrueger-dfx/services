@@ -158,6 +158,10 @@ export const DESTINATION_REFUSED = 'This destination cannot be used';
 // wallet-api named a family this wallet cannot pay with (Lightning without its switch, its family or its session).
 export const DESTINATION_UNSUPPORTED = 'This destination cannot be paid from this wallet.';
 export const AMOUNT_FROM_CODE = 'The amount comes from the scanned or pasted code.';
+// The one send field takes Lightning as well while the wallet has its view: a Bitcoin address then goes on-chain, and
+// the amount step says so, so nobody mistakes it for a Lightning payment.
+export const SEND_ON_CHAIN = 'Bitcoin (on-chain)';
+export const SEND_ON_CHAIN_HINT = 'This payment goes to the Bitcoin network, not over Lightning.';
 // The stages of the send page: those of the Bitcoin send, and `lightning` while the page's own view pays a
 // destination of another family that wallet-api named.
 type PanelStage = SendStage | 'lightning';
@@ -1975,6 +1979,11 @@ export function PasskeySendPanel({
             {t('Change')}
           </button>
         </div>
+        {lightning !== undefined ? (
+          <p className="text-sm leading-[1.43] text-dfxBlue-800" data-testid="passkey-send-on-chain">
+            <b className="font-semibold">{t(SEND_ON_CHAIN)}</b> {t(SEND_ON_CHAIN_HINT)}
+          </p>
+        ) : null}
         <div className="grid w-full min-w-0 justify-items-center gap-2">
           {sendMax ? (
             <p className="passkey-amount-field relative block w-full rounded-[16px] border border-dfxGray-500 bg-white text-center">
