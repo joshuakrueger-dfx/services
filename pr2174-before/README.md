@@ -1,1 +1,1 @@
-Before images of pull request 2174: /wallet/buy on develop c700e45d (the earlier form) with the fixtures, amounts (100 CHF) and sizes of each After baseline of e2e/wallet-buy-flow.spec.ts, rendered in the pinned Playwright image of visual.yml on arm64.
+Before images of pull request 2174: /wallet/buy on develop c700e45d (the earlier form) with the fixtures, amounts (100 CHF; 5 and 60 000 CHF for the minimum and the maximum) and sizes of each After baseline of e2e/wallet-buy-flow.spec.ts, rendered in the pinned Playwright image of visual.yml on arm64.
