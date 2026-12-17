@@ -1491,7 +1491,8 @@
     "This invoice has run out. Nothing was paid.": "Cette facture a expiré. Rien n’a été payé.",
     "Paying {{merchant}}…": "Paiement à {{merchant}}…",
     "Paid to {{merchant}}": "Payé à {{merchant}}",
-    "Server": "Serveur"
+    "Server": "Serveur",
+    "The wallet could not check the invoice with the receiver's server itself. The server may not allow it, or the connection is down. Nothing was signed.": "Le wallet n’a pas pu vérifier lui-même la facture auprès du serveur du destinataire. Le serveur ne l’autorise peut-être pas, ou la connexion est interrompue. Rien n’a été signé."
   },
   "screens/buy": {
     "You spend": "Vous dépensez",

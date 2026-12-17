@@ -2301,6 +2301,12 @@
       "description": "Scan to pay: the paid state with the receiver, the fiat amount, the sats and the fee"
     },
     {
+      "id": "scan-unreachable",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-unreachable",
+      "description": "Scan to pay: the device could not ask the server of the payment request itself (owner decision D1), nothing signed"
+    },
+    {
       "id": "spark-home-unfinished",
       "source": "src/components/home/wallet/passkey-spark-open.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-unfinished",

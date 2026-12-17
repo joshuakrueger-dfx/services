@@ -952,16 +952,34 @@ describe('createWalletClient', () => {
         network: 'regtest',
         env: 'stg',
         paymentConfirmation: paymentConfirmationOff,
+        lnurlDirectCheck: { get: expect.any(Function) },
       });
       expect(built).toEqual({ spark: true });
     });
 
-    // D1 (owner decision pending): the device's direct check of a payment link is not wired, so no request of this
-    // device reaches a merchant's server.
-    it("builds the session without the device's direct check of a payment link", () => {
+    // Owner decision D1 of 17.12.: the device's direct check of a payment link is wired to this page's one GET
+    // (passkey-lnurl-direct.ts); the package chooses the URL.
+    it("gives the session the page's GET for the device's direct check of a payment link", async () => {
       createWalletClient().sparkSession(unlocked, { families: { spark: true }, sparkNetwork: 'regtest' });
-
-      expect(mockSparkCreated.mock.calls[0][0]).not.toHaveProperty('lnurlDirectCheck');
+      const { get } = (mockSparkCreated.mock.calls[0][0] as { lnurlDirectCheck: { get: (url: string) => unknown } })
+        .lnurlDirectCheck;
+      const fetchDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+      const asked: string[] = [];
+      Object.defineProperty(globalThis, 'fetch', {
+        configurable: true,
+        writable: true,
+        value: async (url: string) => {
+          asked.push(url);
+          return { status: 200, text: async () => '{"pr":"lnbc1"}' };
+        },
+      });
+      try {
+        await expect(get('https://api.dfx.swiss/v1/lnurlp/cb/pl_1?amount=1000')).resolves.toEqual({ pr: 'lnbc1' });
+      } finally {
+        if (fetchDescriptor) Object.defineProperty(globalThis, 'fetch', fetchDescriptor);
+        else delete (globalThis as { fetch?: unknown }).fetch;
+      }
+      expect(asked).toEqual(['https://api.dfx.swiss/v1/lnurlp/cb/pl_1?amount=1000']);
     });
 
     it('keeps the session switched off while wallet-api has the spark family off', () => {
@@ -1020,6 +1038,7 @@ describe('createWalletClient', () => {
           network: 'regtest',
           env: 'stg',
           paymentConfirmation: paymentConfirmationOff,
+          lnurlDirectCheck: { get: expect.any(Function) },
         });
         expect(mockSparkCreated.mock.calls[0][0]).not.toHaveProperty('localSspIdentityPublicKey');
       });
@@ -1048,6 +1067,7 @@ describe('createWalletClient', () => {
           env: 'loc',
           localSspIdentityPublicKey: SSP,
           paymentConfirmation: paymentConfirmationOff,
+          lnurlDirectCheck: { get: expect.any(Function) },
         });
       });
 
@@ -1126,6 +1146,7 @@ describe('createWalletClient', () => {
           localSspIdentityPublicKey: SSP,
           localOperators: ACCEPTED,
           paymentConfirmation: paymentConfirmationOff,
+          lnurlDirectCheck: { get: expect.any(Function) },
         });
         // The session gets the package's checked set, not the field of the config.
         expect(mockSparkCreated.mock.calls[0][0].localOperators).toBe(ACCEPTED);

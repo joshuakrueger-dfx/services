@@ -1998,6 +1998,8 @@ interface SparkFixture {
         passkey?: 'hold' | 'declined';
         // After the yes to a swap: it runs ('hold'), or the package after it is not the confirmed one ('changed').
         swap?: 'hold' | 'changed';
+        // After the yes, the device's direct check of the scanned link gets no answer (owner decision D1).
+        unreachable?: boolean;
       };
   // A followed send reads as not signed yet ('open'); absent, following it never ends.
   follow?: 'open';
@@ -2194,6 +2196,11 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
           },
           { passkeyRequired: mode.passkey !== undefined, approve: () => undefined },
         );
+        if (mode.unreachable) {
+          throw Object.assign(new Error('The device could not ask the server of the payment request itself'), {
+            code: 'spark-lnurl-unreachable',
+          });
+        }
         if (mode.passkey) {
           options.onProgress({ stage: 'verifying', clientRequestId, sendId });
           if (mode.passkey === 'hold') return new Promise(() => undefined);
@@ -3068,6 +3075,24 @@ test.describe('Passkey scan to pay states', () => {
     await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
     await expect(page.getByTestId('passkey-spark-merchant-paid')).toContainText('Paid to Café Paradeplatz');
     await shot(page, 'passkey-scan-paid.png');
+  });
+
+  // Owner decision D1: after the yes the device asks the DFX API itself for the invoice; without an answer (offline,
+  // CORS) nothing is signed and the page says so.
+  test('says that the device could not check the invoice itself, and signs nothing', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-01T10:05:55.000Z'));
+    const view = await openLightning(
+      page,
+      { ...SPARK_RUNNING, send: { prepared: 'sats', unreachable: true } },
+      SCAN_PAY_LINK,
+      { lnurl: { create: confirmLookup } },
+    );
+    await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-send-failed')).toHaveAttribute('data-code', 'spark-lnurl-unreachable');
+    await expect(page.getByTestId('passkey-spark-send-failed')).toContainText(
+      "The wallet could not check the invoice with the receiver's server itself.",
+    );
+    await shot(page, 'passkey-scan-unreachable.png');
   });
 });
 

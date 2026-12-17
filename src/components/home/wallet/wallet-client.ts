@@ -33,6 +33,7 @@ import {
   moveCredentialEntries,
 } from './passkey-cache-legacy';
 import { PASSKEY_SEED_MISMATCH, walletEnvForHost } from './passkey-host';
+import { lnurlDirectGet } from './passkey-lnurl-direct';
 import { setPaymentPrompt } from './passkey-payment-prompt';
 import type { OpenPasskey } from './passkey-session';
 import type { WalletSelector, WalletSlotKey } from './passkey-wallet-management';
@@ -410,13 +411,12 @@ export function createWalletClient() {
         ...(localOperators === undefined ? {} : { localOperators }),
         // "Passkey before every payment": the package prepares the passkey before a send is confirmed.
         paymentConfirmation: paymentConfirmationOf(session),
-        // ─── D1: the device's direct check of a payment link (owner decision pending) ───────────────────────────────
-        // Scan to pay (docs/spark-scan-to-pay.md of wallet-api, section 3): before it signs, the device may ask the
-        // pinned DFX API host itself for the invoice of the scanned link and compare it with the one of the lookup.
-        // The package has it as the option `lnurlDirectCheck: { hosts, get }` of SparkDeviceSession, off by default.
-        // Once the owner decides D1, the `get` of that option (a GET of the callback URL from this page, only to a host
-        // of `hosts`) is supplied here. Not wired: no request leaves this device for a merchant's server.
-        // ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        // Scan to pay, owner decision D1 of 17.12. (docs/spark-scan-to-pay.md of wallet-api, section 3): after the
+        // user's yes and before it signs, the device asks the DFX API itself for the invoice of the scanned link and
+        // signs only exactly the invoice of the package. The package chooses the URL (its own host list per
+        // environment, host and link id from the scanned text); this page sends the one GET (passkey-lnurl-direct.ts,
+        // the named exception of the wallet client rule). Required by the package for an OpenCryptoPay link.
+        lnurlDirectCheck: { get: (url: string) => lnurlDirectGet(url) },
       });
     },
     // "Passkey before every payment" of the session's account, on the same wallet-api and with the passkey

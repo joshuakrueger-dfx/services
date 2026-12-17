@@ -3,6 +3,7 @@ import fr from '../translations/languages/fr.json';
 import italian from '../translations/languages/it.json';
 import {
   PASSKEY_ERROR_LNURL_MISMATCH,
+  PASSKEY_ERROR_LNURL_UNREACHABLE,
   PASSKEY_ERROR_LOOKUP_CONFLICT,
   PASSKEY_ERROR_LOOKUP_FAILED,
   PASSKEY_ERROR_LOOKUP_NOT_FOUND,
@@ -56,6 +57,7 @@ const scanToPayKeys = [
   SPARK_LOOKUP_RENEW,
   ...Object.values(SPARK_LOOKUP_FAILURE_TEXTS),
   PASSKEY_ERROR_LNURL_MISMATCH,
+  PASSKEY_ERROR_LNURL_UNREACHABLE,
   PASSKEY_ERROR_LOOKUP_TOO_MANY,
   PASSKEY_ERROR_LOOKUP_RATE_LIMITED,
   PASSKEY_ERROR_LOOKUP_NOT_FOUND,
@@ -65,7 +67,7 @@ const scanToPayKeys = [
 ];
 
 it('translates every text of scan to pay in German, French and Italian', () => {
-  expect(new Set(scanToPayKeys).size).toBe(31);
+  expect(new Set(scanToPayKeys).size).toBe(32);
   for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
     const home = messages as Record<string, string>;
     for (const key of scanToPayKeys) {
@@ -112,6 +114,8 @@ it('translates every text of the merchant confirmation in German, French and Ita
 
 it('gives every new code of scan to pay its sentence', () => {
   expect(WALLET_PACKAGE_ERROR_TEXTS['spark-lnurl-mismatch']).toBe(PASSKEY_ERROR_LNURL_MISMATCH);
+  // Owner decision D1: the device could not ask the server of the payment request itself.
+  expect(WALLET_PACKAGE_ERROR_TEXTS['spark-lnurl-unreachable']).toBe(PASSKEY_ERROR_LNURL_UNREACHABLE);
   expect({
     LnurlLookupTooMany: WALLET_API_ERROR_TEXTS.LnurlLookupTooMany,
     LnurlLookupRateLimited: WALLET_API_ERROR_TEXTS.LnurlLookupRateLimited,

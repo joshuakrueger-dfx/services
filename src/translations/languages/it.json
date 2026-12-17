@@ -1491,7 +1491,8 @@
     "This invoice has run out. Nothing was paid.": "Questa fattura è scaduta. Non è stato pagato nulla.",
     "Paying {{merchant}}…": "Pagamento a {{merchant}}…",
     "Paid to {{merchant}}": "Pagato a {{merchant}}",
-    "Server": "Server"
+    "Server": "Server",
+    "The wallet could not check the invoice with the receiver's server itself. The server may not allow it, or the connection is down. Nothing was signed.": "Il wallet non è riuscito a verificare da sé la fattura presso il server del destinatario. Il server forse non lo consente, oppure la connessione è interrotta. Non è stato firmato nulla."
   },
   "screens/buy": {
     "You spend": "Si spende",

@@ -126,6 +126,10 @@ export const PASSKEY_ERROR_CLAIM_PENDING =
 // of wallet-api's lookup routes and of a send of a lookup, with the sentences of wallet-api's catalog.
 export const PASSKEY_ERROR_LNURL_MISMATCH =
   'The invoice no longer matches the payment request you saw, or it has run out. Nothing was signed. Get a new invoice.';
+// The device could not ask the server of the payment request itself (`spark-lnurl-unreachable`, owner decision D1):
+// offline, or a server whose CORS does not allow the request of this page.
+export const PASSKEY_ERROR_LNURL_UNREACHABLE =
+  "The wallet could not check the invoice with the receiver's server itself. The server may not allow it, or the connection is down. Nothing was signed.";
 export const PASSKEY_ERROR_LOOKUP_TOO_MANY =
   'Other payment requests are still being looked up. Please wait a moment and try again.';
 export const PASSKEY_ERROR_LOOKUP_RATE_LIMITED =
@@ -602,6 +606,8 @@ export const WALLET_PACKAGE_ERROR_TEXTS: Readonly<Record<string, string | null>>
   'spark-receive-mismatch': PASSKEY_ERROR_RECEIVE_MISMATCH,
   // Scan to pay: the invoice of a lookup that does not pass the device's check before it signs.
   'spark-lnurl-mismatch': PASSKEY_ERROR_LNURL_MISMATCH,
+  // The device could not ask the server of the payment request itself (owner decision D1); nothing was signed.
+  'spark-lnurl-unreachable': PASSKEY_ERROR_LNURL_UNREACHABLE,
   // "Passkey before every payment" (owner decision E6): the passkey request of the click.
   'passkey-challenge-expired': PASSKEY_ERROR_PASSKEY_EXPIRED,
   'passkey-challenge-used': PASSKEY_ERROR_PASSKEY_EXPIRED,

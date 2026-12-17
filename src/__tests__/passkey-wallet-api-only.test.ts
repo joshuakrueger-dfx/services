@@ -33,7 +33,8 @@ import { Api } from '../config/api';
 // the DFX API (`useApi`, POST historyGrant) for the read-only history credential, which it hands only to wallet-api
 // (the owner's order of 2026-12-08, wallet-api's docs/architecture-rule.md). Wallet data (balances, history, prices,
 // fees, the blocklist) never comes through the DFX API. There is no exception for Spark: the Breez SDK is reported like
-// any SDK with its own connections.
+// any SDK with its own connections. The second named exception (owner decision D1 of 17.12.): passkey-lnurl-direct.ts
+// sends the device's one GET of the direct check of scan to pay with `fetch` (GLOBAL_EXCEPTIONS).
 
 const WALLET_DIR = join(__dirname, '../components/home/wallet');
 
@@ -226,6 +227,16 @@ const ALLOWED_PACKAGES = new Set(['react', 'react-router-dom', 'bignumber.js', '
  * at that login. These names stay in their file: they may
  * not be re-exported, and in the file they may only be called, constructed or have a member read.
  */
+/**
+ * Per file: network globals it may use, by their bare name only (not through `window` or `globalThis`). The one entry
+ * is the device's own request of scan to pay (owner decision D1 of 17.12., the second exception to rule 8 of
+ * wallet-api's REVIEW.md): `passkey-lnurl-direct.ts` sends the one GET of the direct check with `fetch`, to the URL
+ * the wallet package chose from its own host list and the scanned text.
+ */
+const GLOBAL_EXCEPTIONS: Record<string, Set<string>> = {
+  'passkey-lnurl-direct.ts': new Set(['fetch']),
+};
+
 const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
   'wallet-client.ts': {
     '@dfx.swiss/core': new Set(['DfxHttpClient', 'WalletApi']),
@@ -779,7 +790,12 @@ export function findViolations(file: string, text: string): string[] {
     if (ts.isIdentifier(node) && WORKER_GLOBALS.has(node.text) && isGlobalReference(node)) {
       report(node, `starts a worker with ${node.text}, whose code the check does not see`);
     }
-    if (ts.isIdentifier(node) && NETWORK_GLOBALS.has(node.text) && isGlobalReference(node)) {
+    if (
+      ts.isIdentifier(node) &&
+      NETWORK_GLOBALS.has(node.text) &&
+      isGlobalReference(node) &&
+      !GLOBAL_EXCEPTIONS[file]?.has(node.text)
+    ) {
       report(node, `uses the network global ${node.text}`);
     }
     if (ts.isPropertyAccessExpression(node)) {
@@ -1078,6 +1094,19 @@ describe('wallet client rule: the passkey wallet of this app talks to wallet-api
       findViolations(name, readFileSync(join(WALLET_DIR, name), 'utf8')),
     );
     expect(violations).toEqual([]);
+  });
+
+  it('lets only passkey-lnurl-direct.ts use fetch, by its bare name, and no other network global', () => {
+    expect(findViolations('passkey-lnurl-direct.ts', 'await fetch(url);')).toEqual([]);
+    expect(findViolations('passkey-lnurl-direct.ts', 'window.fetch(url);')).toEqual([
+      'passkey-lnurl-direct.ts:1: uses the network global window.fetch',
+    ]);
+    expect(findViolations('passkey-lnurl-direct.ts', 'new WebSocket(url);')).toEqual([
+      'passkey-lnurl-direct.ts:1: uses the network global WebSocket',
+    ]);
+    expect(findViolations('passkey-spark-send.tsx', 'await fetch(url);')).toEqual([
+      'passkey-spark-send.tsx:1: uses the network global fetch',
+    ]);
   });
 
   it('builds its WalletApi on the versioned DFX API URL, below which WalletApi addresses only wallet/', () => {

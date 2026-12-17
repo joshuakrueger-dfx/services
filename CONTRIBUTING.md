@@ -1241,8 +1241,9 @@ Spark is allowed in the wallet only through wallet-api and its sync service, beh
 decision of 2026-12-11): its network traffic runs through wallet-api and its sync service, not from the device (see the
 wallet client rule below). wallet-api may store the
 Spark address and return destination checks and prices from its database. LNURL and Lightning-address lookups go
-through wallet-api, which answers from its database; only its sync service contacts the LNURL servers. A pull request
-that moves the seed or the private key off the device is incomplete; the one exception follows.
+through wallet-api, which answers from its database; only its sync service resolves them. The one request of the
+device itself is the direct check of scan to pay (owner decision D1 of 17.12.; see the wallet client rule below).
+A pull request that moves the seed or the private key off the device is incomplete; the one exception follows.
 
 Imported seeds are the one exception, approved by the owner on 2026-12-07 for measure M-03 part B (encrypted seed
 import; the product owner decided on 2026-12-04 that existing seeds can be added). An imported seed leaves the device
@@ -1427,6 +1428,16 @@ the earlier rule that Spark is not allowed in the wallet). The app imports no Br
 other host: the device only signs, every Spark and Lightning request goes to wallet-api (`/v1/wallet/spark/*`), and
 only its sync service talks to the Spark operators and Breez. Spark stays behind the switch `walletSpark`; its
 value per environment is in `src/config/features/`. Spark code in the wallet files is not exempt from the check below.
+
+The second named exception is the direct check of scan to pay (owner decision D1 of 17.12., the second exception to
+rule 8 of wallet-api's REVIEW.md; wallet-api `docs/spark-scan-to-pay.md`, section 3): after the user's yes and before
+it signs, the device asks the DFX API itself for the invoice of the scanned payment link and signs only exactly the
+invoice of the package. `@dfx.swiss/wallet` chooses the URL (its own host list per environment, host and link id from
+the scanned text, never from a server answer) and checks the answer; the app only sends that one GET:
+`passkey-lnurl-direct.ts` is the only wallet file that may use `fetch` (by its bare name), without cookie, login,
+redirect or referrer, with a time and a size limit, and `wallet-client.ts` hands it to the Spark session as
+`lnurlDirectCheck`. When the request gets no answer (offline, a server whose CORS does not allow it), nothing is signed
+and the send page says so.
 
 The full rule, with its reasons, is the architecture rule of DFXswiss/wallet-api,
 [docs/architecture-rule.md](https://github.com/DFXswiss/wallet-api/blob/develop/docs/architecture-rule.md) on its
