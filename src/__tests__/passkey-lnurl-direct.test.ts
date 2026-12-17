@@ -46,7 +46,9 @@ describe('the one GET of the device (owner decision D1)', () => {
     }
     expect(LNURL_DIRECT_MAX_BYTES).toBe(64 * 1024);
     const fits = `"${'x'.repeat(LNURL_DIRECT_MAX_BYTES - 2)}"`;
-    await expect(lnurlDirectGet(URL_OF, async () => answer(200, fits))).resolves.toHaveLength(LNURL_DIRECT_MAX_BYTES - 2);
+    await expect(lnurlDirectGet(URL_OF, async () => answer(200, fits))).resolves.toHaveLength(
+      LNURL_DIRECT_MAX_BYTES - 2,
+    );
   });
 
   it('keeps no timer once the answer came', async () => {
