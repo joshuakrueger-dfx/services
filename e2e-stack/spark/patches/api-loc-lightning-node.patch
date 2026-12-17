@@ -1,0 +1,154 @@
+diff --git a/src/integration/lightning/lightning-client.ts b/src/integration/lightning/lightning-client.ts
+index ddeb2a6d47..245a9b59a3 100644
+--- a/src/integration/lightning/lightning-client.ts
++++ b/src/integration/lightning/lightning-client.ts
+@@ -13,6 +13,7 @@ import { SparkService } from 'src/integration/blockchain/spark/spark.service';
+ import { DfxLogger } from 'src/shared/services/dfx-logger';
+ import { Process } from 'src/shared/services/process.service';
+ import { LightningHelper } from './lightning-helper';
++import { LocLightningNode } from './loc-lightning-node';
+ 
+ export interface LightningInvoice {
+   invoice: string;
+@@ -54,11 +55,14 @@ export class LightningClient implements CoinOnly {
+   // is loaded.
+   private switchedOn?: boolean;
+ 
++  // loc only, the app's Full-Stack test: invoices of a Lightning node of the harness (loc-lightning-node.ts)
++  private readonly locNode = LocLightningNode.fromEnvironment();
++
+   constructor(private readonly sparkService: SparkService) {}
+ 
+   get isConfigured(): boolean {
+     this.switchedOn ??= !GetConfig().disabledProcesses().includes(Process.LIGHTNING);
+-    return this.switchedOn && this.sparkService.isWalletConfigured;
++    return this.switchedOn && (this.locNode !== undefined || this.sparkService.isWalletConfigured);
+   }
+ 
+   // resolved on use: without the Spark seed there is no wallet, and every Lightning call fails with NotConfiguredError
+@@ -67,6 +71,7 @@ export class LightningClient implements CoinOnly {
+   }
+ 
+   async isHealthy(): Promise<boolean> {
++    if (this.locNode) return true;
+     return this.spark.isHealthy();
+   }
+ 
+@@ -81,6 +86,7 @@ export class LightningClient implements CoinOnly {
+ 
+   async createInvoice(amountSats: number, expirySec: number, descriptionHash?: string): Promise<LightningInvoice> {
+     if (!Number.isSafeInteger(amountSats)) throw new Error(`Lightning invoice amount ${amountSats} sat is not whole`);
++    if (this.locNode) return this.locNode.createInvoice(amountSats, expirySec, descriptionHash);
+ 
+     const request = await this.spark.createLightningInvoice({
+       amountSats,
+@@ -101,6 +107,7 @@ export class LightningClient implements CoinOnly {
+    * reached it. A request in any other state (in transfer, failed, unknown) is neither paid nor unpaid.
+    */
+   async getReceiveState(requestId: string): Promise<LightningReceiveState> {
++    if (this.locNode) return this.locNode.receiveState(requestId);
+     const request = await this.spark.getLightningReceiveRequest(requestId);
+ 
+     // reported once per process: the lookup runs every few seconds until the invoice leaves the settlement window
+@@ -122,6 +129,7 @@ export class LightningClient implements CoinOnly {
+ 
+   /** The encoded invoice of a receive request while it is unpaid, so it can be handed out again; undefined otherwise. */
+   async getUnpaidInvoice(requestId: string): Promise<string | undefined> {
++    if (this.locNode) return this.locNode.unpaidInvoice(requestId);
+     const request = await this.spark.getLightningReceiveRequest(requestId);
+ 
+     return request?.status === SparkLightningReceiveUnpaidStatus ? request.invoice : undefined;
+@@ -150,10 +158,13 @@ export class LightningClient implements CoinOnly {
+ 
+   /** The receive request a claimed transfer pays, or undefined when the transfer pays no Lightning invoice. */
+   async getReceiveRequestIdOfTransfer(transferId: string): Promise<string | undefined> {
++    if (this.locNode) return undefined;
+     return this.spark.getLightningReceiveRequestIdOfTransfer(transferId);
+   }
+ 
+   onPaymentReceived(listener: (transferId: string) => void): void {
++    // the node of the harness has no claim events: the open-invoice lookup finds its payments
++    if (this.locNode) return;
+     this.spark.onTransferClaimed(listener);
+   }
+ }
+diff --git a/src/integration/lightning/loc-lightning-node.ts b/src/integration/lightning/loc-lightning-node.ts
+new file mode 100644
+index 0000000000..bdd2f620db
+--- /dev/null
++++ b/src/integration/lightning/loc-lightning-node.ts
+@@ -0,0 +1,74 @@
++import { LightningHelper } from './lightning-helper';
++
++/**
++ * The Lightning side of the DFX API in the app's Full-Stack test for Lightning only: invoices of a Lightning node of the
++ * harness (Alice's control service of the local Spark network, LOC_LIGHTNING_NODE_URL) instead of invoices of the API's
++ * own Spark wallet. This file and the lines of lightning-client.ts that call it come from a patch the harness applies to
++ * a copy of the API at image build (e2e-stack/spark/patches/api-loc-lightning-node.patch of the services repository);
++ * no branch of the DFX API carries them. Accepted on loc only.
++ *
++ * Why not the API's own Spark wallet: its SDK is pinned to mainnet (SparkWalletOptions), and a Spark invoice on the one
++ * SSP of the local network would be paid by the SSP's own node to itself, which the public Lightning node of the harness
++ * cannot do (e2e-stack/spark/README.md, "What is real, what is not").
++ */
++export class LocLightningNode {
++  // The invoices this process issued, by payment hash (the request id the API stores).
++  private readonly invoices = new Map<string, string>();
++
++  private constructor(private readonly url: string) {}
++
++  static fromEnvironment(): LocLightningNode | undefined {
++    const url = process.env.LOC_LIGHTNING_NODE_URL?.trim();
++    if (!url) return undefined;
++    if (process.env.ENVIRONMENT !== 'loc') throw new Error('LOC_LIGHTNING_NODE_URL is accepted only on loc');
++    return new LocLightningNode(url.replace(/\/$/, ''));
++  }
++
++  private async call<T>(path: string, body: unknown): Promise<T> {
++    const response = await fetch(`${this.url}${path}`, {
++      method: 'POST',
++      headers: { 'content-type': 'application/json' },
++      body: JSON.stringify(body),
++    });
++    const answer = (await response.json()) as T;
++    if (!response.ok) throw new Error(`Local Lightning node ${path}: ${response.status} ${JSON.stringify(answer)}`);
++    return answer;
++  }
++
++  async createInvoice(
++    amountSats: number,
++    expirySec: number,
++    descriptionHash?: string,
++  ): Promise<{ invoice: string; paymentHash: string; requestId: string }> {
++    const { invoice, paymentHash } = await this.call<{ invoice: string; paymentHash: string }>('/invoice', {
++      sats: amountSats,
++      expirySeconds: Math.max(1, Math.floor(expirySec)),
++      ...(descriptionHash ? { descriptionHash } : { description: 'DFX Payment' }),
++    });
++    const hash = paymentHash.toLowerCase();
++    this.invoices.set(hash, invoice);
++    return { invoice, paymentHash: hash, requestId: hash };
++  }
++
++  /** The node's payment of the invoice: received (with its amount in BTC), open, or neither. */
++  async receiveState(requestId: string): Promise<{ payment?: { paymentHash: string; amount: number }; isUnpaid: boolean }> {
++    const payment = await this.call<{ found: boolean; direction?: string; status?: string; sats?: number | null }>(
++      '/payment',
++      { paymentHash: requestId.toLowerCase() },
++    );
++    if (!payment.found || payment.direction !== 'INBOUND') return { isUnpaid: false };
++    if (payment.status === 'SUCCEEDED' && typeof payment.sats === 'number') {
++      return {
++        payment: { paymentHash: requestId.toLowerCase(), amount: LightningHelper.satToBtc(payment.sats) },
++        isUnpaid: false,
++      };
++    }
++    return { isUnpaid: payment.status === 'PENDING' };
++  }
++
++  async unpaidInvoice(requestId: string): Promise<string | undefined> {
++    const invoice = this.invoices.get(requestId.toLowerCase());
++    if (!invoice) return undefined;
++    return (await this.receiveState(requestId)).isUnpaid ? invoice : undefined;
++  }
++}

@@ -18,6 +18,10 @@ api-repo
 # the pinned commit into e2e-stack/.cache/. No image of this repository copies either.
 wallet-api-repo
 e2e-stack/.cache
+# The local Spark network of the Full-Stack test for Lightning: its images are built from contexts of their own
+# (e2e-stack/spark/images/*, e2e-stack/spark/scripts/build-images.sh), and no image built from this directory
+# copies anything of it. Without this line a change there rebuilds the app images.
+e2e-stack/spark
 # Gitignore does not protect the Docker build context: context is whatever is on disk, not what
 # Git tracks. An untracked or gitignored .env still reaches the daemon and lands in builder
 # layers — and CRA (frontend / frontend-widget) bakes any REACT_APP_* values it finds in a .env
