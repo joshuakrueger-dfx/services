@@ -162,7 +162,8 @@ spark_wait_ready() {
     fi
   done
   log_info "Starting the SSP, the funder, Alice's channel and her control service..."
-  if ! compose up -d --no-deps spark-sspd spark-lightning spark-funder spark-alice; then
+  # wallet-lnurl: the domain of the own Lightning addresses in front of wallet-api, which runs by now.
+  if ! compose up -d --no-deps spark-sspd spark-lightning spark-funder spark-alice wallet-lnurl; then
     log_error "The SSP of the Spark network did not start. Recent logs:"
     service_logs --tail=100 spark-sspd spark-lightning spark-funder spark-alice || true
     exit 1
