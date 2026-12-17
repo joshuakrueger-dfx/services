@@ -15,6 +15,7 @@ import {
   PASSKEY_ERROR_IN_APP,
   PASSKEY_ERROR_LOGIN_MISMATCH,
   PASSKEY_ERROR_NOT_CONFIRMED,
+  PASSKEY_ERROR_NOT_VERIFIED,
   PASSKEY_ERROR_NOT_SENT,
   PASSKEY_ERROR_OUTCOME_UNKNOWN,
   PASSKEY_ERROR_PAYMENT_MISMATCH,
@@ -441,6 +442,19 @@ describe('wrapped errors', () => {
   it('reads a passkey error and a DOMException by name', () => {
     expect(passkeyMessage(new PasskeyError('ceremony-cancelled', 'x'))).toBe(PASSKEY_ERROR_NOT_CONFIRMED);
     expect(passkeyMessage(new DOMException('denied', 'NotAllowedError'))).toBe(PASSKEY_ERROR_NOT_CONFIRMED);
+  });
+
+  // A passkey whose answer wallet-api cannot verify (the key of another passkey under this credential id, or a
+  // challenge that ran out): its own sentence, not the general one, and nothing for the next diagnostic.
+  it('names an assertion wallet-api could not verify (ChallengeInvalid), also inside a send failure', () => {
+    resetUnshownErrorCode();
+    const refused = { statusCode: 400, code: 'ChallengeInvalid', message: 'ChallengeInvalid' };
+    expect(passkeyMessage(refused)).toBe(PASSKEY_ERROR_NOT_VERIFIED);
+    expect(passkeyErrorMessage({ code: 'ChallengeInvalid' })).toBe(PASSKEY_ERROR_NOT_VERIFIED);
+    // As the Spark send of the package hands it on (`code` of the failure), and wrapped by a call without a code.
+    expect(passkeyErrorMessage({ cause: refused })).toBe(PASSKEY_ERROR_NOT_VERIFIED);
+    expect(PASSKEY_ERROR_NOT_VERIFIED).not.toBe(PASSKEY_ERROR_FALLBACK);
+    expect(lastUnshownErrorCode()).toBeUndefined();
   });
 });
 

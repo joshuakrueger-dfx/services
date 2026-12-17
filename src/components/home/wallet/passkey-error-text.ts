@@ -16,6 +16,10 @@ export const PASSKEY_ERROR_SERVICE_BUSY = 'The wallet service is busy. Please tr
 export const PASSKEY_ERROR_RATE_LIMITED = 'Too many attempts in a short time. Please wait a few minutes and try again.';
 export const PASSKEY_ERROR_SESSION = 'Your wallet session has ended. Please log in again.';
 export const PASSKEY_ERROR_NOT_CONFIRMED = 'The passkey was not confirmed. Please try again.';
+// wallet-api could not verify the passkey's answer (400 ChallengeInvalid): a passkey with another key than the one
+// registered for this credential, or a challenge that ran out or was used. Nothing was signed, sent or changed.
+export const PASSKEY_ERROR_NOT_VERIFIED =
+  'Your passkey could not be verified. Nothing was sent or changed. Please try again with the passkey of this wallet.';
 export const PASSKEY_ERROR_REVOKED = 'This passkey was blocked. Log in with another passkey of this wallet.';
 export const PASSKEY_ERROR_ALREADY_REGISTERED = 'This passkey is already registered.';
 export const PASSKEY_ERROR_CROSS_DEVICE = 'Create the passkey on this device, not with a phone or another device.';
@@ -213,7 +217,7 @@ export const WALLET_API_ERROR_TEXTS: Readonly<Record<string, string | null>> = {
   CancelNotAffordable: PASSKEY_ERROR_CANCEL_TOO_SMALL,
   CancelPending: PASSKEY_ERROR_CANCEL_PENDING,
   ChainSyncStale: PASSKEY_ERROR_SYNCING,
-  ChallengeInvalid: null,
+  ChallengeInvalid: PASSKEY_ERROR_NOT_VERIFIED,
   // A passkey begin waited too long for its lock (503 with Retry-After: 2); nothing was stored.
   ChallengeLockBusy: PASSKEY_ERROR_SERVICE_BUSY,
   ChallengeRateLimited: PASSKEY_ERROR_RATE_LIMITED,

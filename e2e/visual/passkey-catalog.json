@@ -2055,6 +2055,12 @@
       "description": "Lightning payment whose passkey prompt gave nothing: nothing was sent, Try again"
     },
     {
+      "id": "lightning-passkey-not-verified",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-passkey-not-verified",
+      "description": "A Lightning payment whose passkey answer wallet-api could not verify (400 ChallengeInvalid, another key under this credential id): its own sentence, nothing sent"
+    },
+    {
       "id": "send-destination-checking",
       "source": "src/components/home/wallet/passkey-transfer.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-send-destination-checking",

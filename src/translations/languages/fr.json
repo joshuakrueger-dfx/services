@@ -748,6 +748,7 @@
     "The wallet service is busy. Please try again in a moment.": "Le service du wallet est occupé. Veuillez réessayer dans un instant.",
     "Your wallet session has ended. Please log in again.": "Votre session du wallet a expiré. Veuillez vous reconnecter.",
     "The passkey was not confirmed. Please try again.": "La clé d’accès n’a pas été confirmée. Veuillez réessayer.",
+    "Your passkey could not be verified. Nothing was sent or changed. Please try again with the passkey of this wallet.": "Votre clé d’accès n’a pas pu être vérifiée. Rien n’a été envoyé ni modifié. Veuillez réessayer avec la clé d’accès de ce wallet.",
     "This passkey was blocked. Log in with another passkey of this wallet.": "Cette clé d’accès a été bloquée. Connectez-vous avec une autre clé d’accès de ce wallet.",
     "This passkey is already registered.": "Cette clé d’accès est déjà enregistrée.",
     "Create the passkey on this device, not with a phone or another device.": "Créez la clé d’accès sur cet appareil, pas avec un téléphone ou un autre appareil.",
