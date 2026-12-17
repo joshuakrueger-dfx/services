@@ -2463,6 +2463,12 @@
       "description": "Lightning could not be started: every other stop reason (identity proof, missing address or account, identity mismatch) and a session that could not be built or started"
     },
     {
+      "id": "spark-home-portfolio",
+      "source": "src/components/home/wallet/passkey-asset-list.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-home-portfolio",
+      "description": "Home with the Lightning wallet in wallet-api's total and as the asset BTC on Spark of Your assets"
+    },
+    {
       "id": "spark-receive-form",
       "source": "src/components/home/wallet/passkey-spark-receive.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-form",

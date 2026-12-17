@@ -2306,6 +2306,13 @@ test.describe('Passkey Spark states', () => {
     await shot(page, 'passkey-spark-home-balance.png');
   });
 
+  test('counts the Lightning wallet in the total and lists it among the assets', async ({ page }) => {
+    await openSparkWallet(page, SPARK_RUNNING, { portfolio: 'lightning' });
+    // wallet-api's holding of the Spark wallet (source spark), shown as any registry asset; the total is wallet-api's.
+    await expect(page.getByText('0.00021 BTC').first()).toBeVisible();
+    await shot(page, 'passkey-spark-home-portfolio.png');
+  });
+
   const SPARK_FIAT = { chf: '15.23', eur: '16.31', usd: '19.08', priceTime: '2026-12-01T09:59:30.000Z', stale: false };
 
   test("shows wallet-api's value of the Lightning balance in the display currency", async ({ page }) => {
