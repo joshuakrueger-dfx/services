@@ -235,6 +235,53 @@ export async function whilePriceSource<T>(mode: Exclude<PriceMockMode, 'ok'>, ru
   }
 }
 
+export type PriceMockPrices = { chf?: number; eur?: number; usd?: number };
+
+/**
+ * Sets the BTC price the price source answers now, per currency; `{}` restores the fixed prices. For a price that
+ * changes between two requests: the sync service stores it with its next read of the source (`price_quote`).
+ */
+export async function setPriceMockPrices(prices: PriceMockPrices): Promise<void> {
+  await control(`${PRICE_MOCK_CONTROL_URL}/prices`, prices);
+}
+
+/**
+ * Freezes the source time of the price source (`last_updated_at` of CoinGecko's answer) at this moment (`'now'`)
+ * or at `unixSeconds`; `null` lets it follow the clock again. A source that keeps answering its last update.
+ * wallet-api's sync service takes a price only with a newer source time, so a price set while the time is frozen
+ * is not stored; its freshness rule (60 seconds) reads the time of its own last successful read, which a frozen
+ * source keeps refreshing. A quote that wallet-api calls stale needs a source that fails (`whilePriceSource`).
+ */
+export async function freezePriceMockTime(frozenAt: number | 'now' | null): Promise<void> {
+  await control(`${PRICE_MOCK_CONTROL_URL}/clock`, { frozenAt });
+}
+
+/** The state of the price source: its mode, the prices it answers, its frozen source time and its request counters. */
+export async function priceMockState(): Promise<{
+  mode: PriceMockMode;
+  prices: Required<PriceMockPrices>;
+  frozenAt: number | null;
+  counts: { quote: number; history: number; other: number };
+}> {
+  const response = await fetch(`${PRICE_MOCK_CONTROL_URL}/state`);
+  return (await response.json()) as Awaited<ReturnType<typeof priceMockState>>;
+}
+
+/** The current price wallet-api keeps for `currency` (`price_quote`), with its source time and its sync time. */
+export async function storedQuote(
+  currency: 'chf' | 'eur' | 'usd',
+  env: WalletApiEnv = 'loc',
+): Promise<{ price: number; source_time: Date; synced_at: Date; age_seconds: number } | undefined> {
+  const rows = await walletDb<{ price: number; source_time: Date; synced_at: Date; age_seconds: number }>(
+    `SELECT price::double precision AS price, source_time, synced_at,
+            extract(epoch FROM now() - synced_at)::double precision AS age_seconds
+       FROM price_quote WHERE asset = 'btc' AND currency = $1`,
+    [currency],
+    env,
+  );
+  return rows[0];
+}
+
 /** Makes the price source answer every price series as it answers the current price. */
 export async function resetPriceSeries(): Promise<void> {
   await control(`${PRICE_MOCK_CONTROL_URL}/history-modes`, {});

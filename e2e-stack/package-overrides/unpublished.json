@@ -1,0 +1,4 @@
+{
+  "packages": ["@dfx.swiss/core", "@dfx.swiss/react", "@dfx.swiss/wallet"],
+  "reason": "The app imports the Spark session, the destination check and the passkey before a payment from these packages; no published version has them yet."
+}
