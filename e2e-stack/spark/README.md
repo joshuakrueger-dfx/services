@@ -18,6 +18,12 @@ path -> wallet-api's destination check and lookup -> the sync service at the DFX
 with the invoice) -> the device's check of the offer -> the merchant confirmation -> Spark pays -> the DFX API sees
 the invoice paid and completes the payment. The DFX API's invoices are Alice's (see "What is real, what is not").
 
+Stage 3 adds the wallet of one passkey from receive to restore: invoices in sats and in fiat, the balance on the desk
+and in the portfolio, the one history list (wallet-api's merged history with the Spark payments), every kind of code
+scanned from an image (BOLT11, Lightning address, payment link, BIP-21 with an invoice or an LNURL, Spark address, a
+plain Bitcoin address on-chain), the own Lightning address on the local domain `wallet.e2e.test`, sign-out and
+restore, and "Passkey before every payment" with a wrong passkey.
+
 ## Running it
 
 ```bash
@@ -62,11 +68,16 @@ memory here (measured below). That is independent of the Spark network.
 | `spark-proxy`                                                  | plain HTTP in front of the operators (TLS only) and the SSP, for the SDK of `wallet-sync`    |
 | `spark-alice`                                                  | Alice's control service for the tests (`images/alice`, `specs/fixtures/spark.ts`)            |
 | `wallet-spark-db`                                              | the Breez SDK's state of `wallet-sync` (`SPARK_STORAGE`), a database of its own              |
+| `wallet-lnurl`                                                 | the origin `https://wallet.e2e.test` of the own Lightning addresses (stage 3), see below     |
 
 Changed for the run: `bitcoind` gets `-txindex`, ZMQ and a second RPC login (the operators' configuration names
 it); `wallet-api` gets `SPARK_NETWORK=regtest` and `SPARK_LOCAL_SSP_IDENTITY_PUBLIC_KEY`; `wallet-sync` gets
 `SPARK_NETWORK=regtest`, `SPARK_CONFIG_FILE` on the volume `e2e-spark-out`, `SPARK_STORAGE` and shorter Spark
-intervals, and keeps the price mock of `compose.yml`.
+intervals, and keeps the price mock of `compose.yml`. Since stage 3 both also get `WALLET_LIGHTNING_ADDRESS_DOMAIN=wallet.e2e.test`
+and the pair `https://wallet.e2e.test=http://wallet-lnurl:8080` in `LNURL_LOCAL_ORIGINS`: a payer's sync service
+reaches an own Lightning address through `wallet-lnurl` (nginx), which maps `/.well-known/lnurlp/<name>` to
+wallet-api's public route `/v1/wallet/lnurlp/<name>` and passes its callback on; every other path is 404. The loc
+patch also switches `dfxHistory` on (the merged history).
 
 **Stations.** Four services run their own command below a supervisor (`images/station`), built as an image of its own
 on top of the station's image: `wallet-sync`, `spark-sspd`, `spark-ldk-ssp` and `spark-ldk-alice`. See "Controls for
@@ -86,14 +97,14 @@ operators' identity keys in `compose.spark.yml` are the constants of that enviro
 
 ## The projects
 
-| Project (`playwright.config.ts`) | Spec                                                           | What it is                                                                        |
-| -------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `spark`                          | `specs/passkey-wallet-spark.spec.ts`                           | one wallet through the screens: session, receive, four sends, declined            |
-| `spark-controls`                 | `specs/spark-controls.spec.ts`                                 | every control of the error paths, tested on its own                               |
-| `spark-latency`                  | `specs/spark-latency.spec.ts`                                  | the transfer measurement with device latency ("Device latency")                   |
-| `spark-paths`                    | `specs/spark-paths.spec.ts`                                    | the paths that need no new app screen ("Paths on the existing screens")           |
-| `spark-leaves`                   | `specs/spark-leaves.spec.ts`                                   | the leaves of a wallet against the leaf cap ("Leaves")                            |
-| `spark-cases`                    | `specs/spark-cases.spec.ts`, `specs/spark-scan-to-pay.spec.ts` | the cases of the set and of scan to pay, each asserting its outcome ("The cases") |
+| Project (`playwright.config.ts`) | Spec                                                                                         | What it is                                                                                    |
+| -------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `spark`                          | `specs/passkey-wallet-spark.spec.ts`                                                         | one wallet through the screens: session, receive, four sends, declined                        |
+| `spark-controls`                 | `specs/spark-controls.spec.ts`                                                               | every control of the error paths, tested on its own                                           |
+| `spark-latency`                  | `specs/spark-latency.spec.ts`                                                                | the transfer measurement with device latency ("Device latency")                               |
+| `spark-paths`                    | `specs/spark-paths.spec.ts`                                                                  | the paths that need no new app screen ("Paths on the existing screens")                       |
+| `spark-leaves`                   | `specs/spark-leaves.spec.ts`                                                                 | the leaves of a wallet against the leaf cap ("Leaves")                                        |
+| `spark-cases`                    | `specs/spark-cases.spec.ts`, `specs/spark-scan-to-pay.spec.ts`, `specs/spark-stage3.spec.ts` | the cases of the set, of scan to pay and of stage 3, each asserting its outcome ("The cases") |
 
 All six exist only with `E2E_SPARK=1`, and the `chromium` project ignores their specs. Against a stack that
 `npm run e2e:stack:up` left up, one project runs with
@@ -420,9 +431,90 @@ Defects of scan to pay (stage 2):
   case "amount changed" pays only the new one); what the DFX API does with a payment to a cancelled payment's
   invoice is not part of these cases.
 
+### Stage 3: the wallet of one passkey, from receive to restore
+
+`specs/spark-stage3.spec.ts`, in the same project after scan to pay. One wallet A (passkey A), a second wallet R (the
+Spark address and the payer of A's address) and one merchant of the local DFX API; the scan helpers of stage 2 are in
+`specs/fixtures/scan-to-pay.ts`. Before each payment the leaves of the last one are left to settle
+(`settleSparkLeaves`); a payment that ends `swap-changed` is started again once, as its screen asks, and counted
+(`SWAP-CHANGED` line, see the defects).
+
+| Case                            | What it does and asserts                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. receive                      | An invoice of 3,000 sats and one of 5 CHF (6,896 sats at the price mock): QR shown, "Copy invoice" puts exactly the invoice on the clipboard, "Expires …", Alice pays, the screen turns to "Payment received" by itself; the desk shows the balance in sats and CHF, the portfolio's total and "Bitcoin Spark" with the same value; both payments in the one history list (no list of their own)                                                  |
+| 2. send by scanned QR image     | Each code as a PNG on the camera: BOLT11 (1,000), Lightning address `shop@merchant.e2e.test` (1,200), payment link of the DFX API (10 CHF, `Completed`), BIP-21 with `lightning=` BOLT11 (1,000, Lightning first) and with `lightning=` LNURL (1,300), the Spark address of R (1,500): six sends published, each paid exactly; a plain Bitcoin address: "Bitcoin (on-chain)" with its sentence, 0.0002 BTC broadcast and in the mempool (regtest) |
+| 3. own Lightning address        | Settings: claim `sa…`: `sa…@wallet.e2e.test` and "Payments to this address are not possible yet."; Receive › Lightning › Lightning address shows it; R scans it: the lookup ends refused ("The receiver's server refused this payment request."), no send - not settled (L3 is blocked)                                                                                                                                                           |
+| 4. sign-out and restore         | A's desk before (balance, history entries); sign-out; passkey A imported into a separate Chromium profile does not unlock (the virtual authenticator exports no PRF secret); the fresh profile on A's device (cookies, storage, IndexedDB and caches of the site removed): log in with passkey A, the same balance, every history entry and the Lightning address back; passkey B in its own profile: 0 sats, "No transactions yet.", no address  |
+| 5. passkey before every payment | Switched on in Settings; a payment of 2,000 sats asks the passkey (`payment-confirmation/begin` 200) and is published; B's key under A's credential id, and B's credential as it is: not published, no signature stored, Alice gets nothing, the send's end is not `swap-changed`                                                                                                                                                                 |
+
+Defects of stage 3:
+
+- **The own Lightning address was read without the session (app, `feat/passkey-wallet-scan-entry-on-chain`
+  `b4e5b23f`).** Settings and Receive asked wallet-api for the address without the wallet's session token: 401
+  `SessionRequired`, and the group stayed empty. Fixed on `fix/passkey-wallet-lightning-address-session` `08df3e3f`
+  (both views take the open session's token and read again when it changes); 5 of 296 of its tests fail on `b4e5b23f`,
+  5 of 5 mutations killed, both files 100 % covered. This branch is built on it.
+- **A BIP-21 URI with an LNURL in `lightning=` could not be paid (wallet-api, `feat/spark-destination-bip21-lnurl`
+  `ca221be5`).** The destination check answers `lnurlPay` for `bitcoin:<address>?lightning=LNURL1…`, the app sends what
+  was scanned to `POST /v1/wallet/lnurl/lookups`, and the lookup read the whole URI and refused it (400
+  `DestinationUnrecognized`, "This payment request cannot be paid"). Fixed on `fix/spark-lnurl-lookup-bip21` `36bab14f`
+  (the lookup reads a BIP-21 URI by its `lightning` value and refuses what the destination check refuses); 2 of 12 of
+  its tests fail on `ca221be5`, mutations Q01 to Q05 killed, the service 100 % covered. The integration takes it.
+- **A confirmed payment can end `swap-changed` with nothing changed by the user (wallet-api, sync service, open).** Every
+  Lightning payment of these wallets needs a leaf swap; at the confirmation the swap is built again and must equal
+  the one confirmed (amount, fee, value to swap). In the runs of 2026-12-17, 3 of 26 swaps did not, the first check
+  threw before any sign request (no signature, nothing sent), also after 10 s without a change of the leaves; the
+  screen says "The payment no longer matches what you confirmed. ... Please start the payment again." Whether the
+  SDK's package or the fee differed is not recorded (the plan at the confirmation is not stored). Not fixed: it needs
+  the plan of both moments, which wallet-api does not keep. In the two clean runs below: run 1 none; run 2 the BOLT11
+  payment, and its one restart failed as well (its error code is not recorded: the harness logs only the first
+  attempt), which turned case 2 red and, through the restarted worker, cases 4 and 5.
+
 ## Measured
 
-### The project `spark-cases`, twice from a clean state
+### The project `spark-cases` with stage 3, twice from a clean state
+
+2026-12-17, one work VM (8 CPU, 16 GiB, arm64). Each run is `scripts/run.sh --project=spark-cases` with `E2E_SPARK=1`
+on removed volumes: setup, stage 1, stage 2, stage 3. The wallet-api integration `1d59c45e` (the heads of the stage 3
+instruction, the local operators merge, `36bab14f`), packages `dfff29bc`, the app `b4e5b23f` with `08df3e3f`, the loc
+patch with Spark, `dfxHistory`, `walletLightningAddress` and `lightningAddress` on. Both runs on this branch at
+`491334c7`, one after the other, nothing changed between them.
+
+| Run | Stage 1  | Stage 2                                           | Stage 3                                                                                                                                                | `run.sh`    |
+| --- | -------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| 1   | 15 of 15 | 7 of 8; failed: link without Lightning (open, D3) | 5 of 5; no `swap-changed`                                                                                                                              | 39 min 26 s |
+| 2   | 15 of 15 | 7 of 8, the same failure                          | 2 of 5: case 2 red (BOLT11 `swap-changed`, the restart failed too); cases 4 and 5 red in the cascade (the worker restarted with a new, empty wallet A) | 38 min 31 s |
+
+Stage 3, seconds per step, run 1 / run 2 (`-`: not reached):
+
+| Case and step                                  | On the screen and in the rows                                                                                                         | Run 1              | Run 2                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------ |
+| Setup: wallet A, wallet R, merchant            | the desk with the Lightning row                                                                                                       | 21.8, 16.2         | 21.8, 16.2               |
+| 1. invoice of 3,000 sats; Alice pays           | QR shown (2 elements), copy equals the invoice, expiry shown; "Payment received 3000 sats"                                            | 1.9; 4.9           | 2.0; 4.9                 |
+| 1. invoice of 5.00 CHF; Alice pays             | "6896 sats 5.00 CHF"; "Payment received 6896 sats 5.00 CHF"                                                                           | 1.9; 9.9           | 2.0; 9.9                 |
+| 1. home and portfolio; history                 | Lightning row 9,896 sats, CHF 7.18; Total balance CHF 7.18; both receives in the one list                                             | 21.0; 0.0          | 16.1; 0.0                |
+| 2. BOLT11 (QR image, camera path)              | 1,000 sats, fee 6; published                                                                                                          | 6.2                | 8.6, failed              |
+| 2. Lightning address `shop@merchant.e2e.test`  | "Payment to shop@merchant.e2e.test", 1,200, fee 6; published                                                                          | 6.2                | -                        |
+| 2. payment link of the local DFX API           | 14,424 sats, fee 59, "CHF 10.00"; published; `PL` Completed, one pay-in of 0.00014424 BTC                                             | 5.9; 3.1           | -                        |
+| 2. BIP-21 with `lightning=` BOLT11; with LNURL | Lightning first, 1,000 / fee 6; "Coffee at the Full-Stack test shop", 1,300 / fee 7; both published                                   | 4.2; 6.3           | -                        |
+| 2. Spark address                               | 1,500, fee 0; published                                                                                                               | 6.2                | -                        |
+| 2. plain Bitcoin address                       | "Bitcoin (on-chain) This payment goes to the Bitcoin network, not over Lightning."; 20,000 sats broadcast on regtest, txid shown      | 26.8 + 0.4 + 0.9   | -                        |
+| 3. claim; Receive › Lightning address          | `<name>@wallet.e2e.test`, "Payments to this address are not possible yet."                                                            | 0.2; 0.2           | 0.2; 0.2                 |
+| 3. R pays the address                          | "This payment request cannot be paid. The receiver's server refused this payment request. Nothing was paid." (`refused`), not settled | 0.8                | 0.6                      |
+| 4. sign out; fresh profile, passkey A          | balance 69,388 as before the sign-out; all history entries; the address back                                                          | 0.1, 1.0, 0.1, 0.1 | - (A new and empty)      |
+| 4. passkey B in its own profile                | 0 CHF, "No history yet", no Lightning address                                                                                         | 16.2               | -                        |
+| 5. E6 on; passkey A pays 2,000                 | `payment-confirmation/begin` 200 before the click, 1 assertion in the click, signature 201; published                                 | 21.5               | 17.6, no offer (A empty) |
+| 5. B's key under A's credential id             | signature 400 (`ChallengeInvalid`); "Something went wrong. Your bitcoin is safe."; nothing signed, Alice 0                            | 20.5               | -                        |
+| 5. B's credential as it is                     | not asserted; "The passkey was not confirmed. Nothing was sent."; nothing signed, Alice 0                                             | 17.7               | -                        |
+
+Refused sign requests (`REFUSED` lines, every device of the run): `prepareTransfer` / `send` / `answer-too-large`, 1 in
+each run (stage 1, the refusal the case expects). Stage 2 and stage 3: 0 in both runs.
+
+The wallet-api suites on the integration `1d59c45e`, each on a fresh Postgres, before the runs: types, `test` (4,034
+passed, 73 skipped), `test:spark` (593), `test:sync` (3,199), `check:architecture` (165), lint and the formatter's check,
+all exit 0.
+
+### The project `spark-cases` (stages 1 and 2), twice from a clean state
 
 2026-12-17, one work VM (8 CPU, 16 GiB and 16 GiB of swap, arm64). Each run is `scripts/run.sh --project=spark-cases`
 with `E2E_SPARK=1`: `up.sh` on removed volumes, the setup project, the stage 1 cases, the scan-to-pay cases, `down.sh`.
@@ -719,7 +811,13 @@ Not covered by a green run:
   over Alice does not help, because the payee is still the SSP's node, and a second SSP needs a second wallet-api with
   a configuration of its own. The case asserts that nothing moves twice and the receiver gets the amount exactly or
   not at all, and stays marked as not settled.
-- A Lightning address, LNURL (wallet-api does not resolve them), an on-chain deposit to Spark, a cooperative exit.
+- A payment to the wallet's own Lightning address: claimed and shown, but a payer gets "not available yet" (L3 is
+  blocked); not settled.
+- The restore in a fresh profile: the same Chromium with storage, cookies and caches cleared and the virtual
+  authenticator holding passkey A's credential; a second browser on another device is not covered. The PRF output of
+  the credential is the authenticator's own, so a restore on a provider that syncs the passkey without its PRF secret
+  is not covered either.
+- An on-chain deposit to Spark, a cooperative exit.
 - Every kind of renewal: the case reaches the kind `zero`, which the device signs; the kinds `refund`, `node` and
   `decrement` were not reached. A Lightning payment the local SSP gives up hands the leaves back
   as they were, so no returned leaf came to be renewed.
