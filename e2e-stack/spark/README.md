@@ -13,6 +13,11 @@ with the proxy signers (every signer call is a `spark_sign_request` row the brow
 three local Spark operators and a Spark service provider (SSP) -> Lightning -> Alice, a second Lightning node with a
 channel to the SSP's node. Prices come from the harness's price mock.
 
+Scan to pay (stage 2) adds: a payment link of the local DFX API -> its QR code as an image -> the app's camera scan
+path -> wallet-api's destination check and lookup -> the sync service at the DFX API (pay request, quote, callback
+with the invoice) -> the device's check of the offer -> the merchant confirmation -> Spark pays -> the DFX API sees
+the invoice paid and completes the payment. The DFX API's invoices are Alice's (see "What is real, what is not").
+
 ## Running it
 
 ```bash
@@ -81,14 +86,14 @@ operators' identity keys in `compose.spark.yml` are the constants of that enviro
 
 ## The projects
 
-| Project (`playwright.config.ts`) | Spec                                 | What it is                                                              |
-| -------------------------------- | ------------------------------------ | ----------------------------------------------------------------------- |
-| `spark`                          | `specs/passkey-wallet-spark.spec.ts` | one wallet through the screens: session, receive, four sends, declined  |
-| `spark-controls`                 | `specs/spark-controls.spec.ts`       | every control of the error paths, tested on its own                     |
-| `spark-latency`                  | `specs/spark-latency.spec.ts`        | the transfer measurement with device latency ("Device latency")         |
-| `spark-paths`                    | `specs/spark-paths.spec.ts`          | the paths that need no new app screen ("Paths on the existing screens") |
-| `spark-leaves`                   | `specs/spark-leaves.spec.ts`         | the leaves of a wallet against the leaf cap ("Leaves")                  |
-| `spark-cases`                    | `specs/spark-cases.spec.ts`          | the cases of the set, each asserting its outcome ("The cases")          |
+| Project (`playwright.config.ts`) | Spec                                                           | What it is                                                                        |
+| -------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `spark`                          | `specs/passkey-wallet-spark.spec.ts`                           | one wallet through the screens: session, receive, four sends, declined            |
+| `spark-controls`                 | `specs/spark-controls.spec.ts`                                 | every control of the error paths, tested on its own                               |
+| `spark-latency`                  | `specs/spark-latency.spec.ts`                                  | the transfer measurement with device latency ("Device latency")                   |
+| `spark-paths`                    | `specs/spark-paths.spec.ts`                                    | the paths that need no new app screen ("Paths on the existing screens")           |
+| `spark-leaves`                   | `specs/spark-leaves.spec.ts`                                   | the leaves of a wallet against the leaf cap ("Leaves")                            |
+| `spark-cases`                    | `specs/spark-cases.spec.ts`, `specs/spark-scan-to-pay.spec.ts` | the cases of the set and of scan to pay, each asserting its outcome ("The cases") |
 
 All six exist only with `E2E_SPARK=1`, and the `chromium` project ignores their specs. Against a stack that
 `npm run e2e:stack:up` left up, one project runs with
@@ -170,34 +175,56 @@ and the size and leaf count of every sign request; see "Leaves".
 ## What is integrated
 
 - wallet-api, base DFXswiss develop `f1fe45e9`, nine heads in this order (`scripts/pins.sh`): `7b5c6cf6`
-  (`feat/spark-sync-fiat-rates`), `12395dd2` (`fix/spark-sync-package-refunds-no-renewal`, on
-  `feat/spark-sync-sign-context` `c511d0d2`, which carries `fix/spark-send-leaf-swap-2` `56ef3b50`, the proxy signer
-  rules of `fix/spark-sync-claim-message-rule` `0ce6a245` with the commit of `fix/spark-sync-no-lnurl-server`, and the
-  leaf cap of `fix/spark-sync-leaf-cap` `fe3566b3`), `90b31acf` (`feat/spark-send-cleanup`), `f51b5504`
+  (`feat/spark-sync-fiat-rates`), the scan-to-pay stack at its fix `fix/spark-scan-to-pay-host-refusal` `9e79a82f`
+  (defects below), on `feat/spark-scan-to-pay-send` `6b66091d` (on
+  `feat/spark-scan-to-pay-lookup-table` `c3dd2abe`, on `feat/spark-scan-to-pay-lnurl` `85694776`, on the stack's
+  documents `eb18ed05`, on `fix/spark-sync-package-refunds-no-renewal` `12395dd2`, on `feat/spark-sync-sign-context`
+  `c511d0d2`, which carries `fix/spark-send-leaf-swap-2` `56ef3b50`, the proxy signer rules of
+  `fix/spark-sync-claim-message-rule` `0ce6a245` with the commit of `fix/spark-sync-no-lnurl-server`, and the leaf cap
+  of `fix/spark-sync-leaf-cap` `fe3566b3`), `90b31acf` (`feat/spark-send-cleanup`), `f51b5504`
   (`test/spark-send-retry-states`), `2c3cc4ba` (`feat/spark-local-network-2`), `57b96881`
   (`feat/spark-local-operators`, on `2c3cc4ba`), `91d45045` (`feat/payment-passkey-confirmation-2`), `0502198a`
   (`feat/spark-receive-paid-balance-fiat`), `c455b8cb` (`feat/spark-payments-contract`). `feat/spark-sync-sign-context`
   does not carry the operators of a local network; `feat/spark-local-operators` is merged here, in the harness only,
-  and not into the sign-context branch. The integration's head in the runs below was `da8ea192` (a local commit, never
+  and not into the sign-context branch. The integration's head in the runs below was `8cec1a6d` (a local commit, never
   pushed; the script makes it again from the pins).
-- packages: `1e69e381` (`fix/wallet-spark-held-leaf-return`: a leaf leaves the held set once its transfer is signed,
-  so a leaf that comes back is claimed in the same session), on `fix/wallet-spark-renewal-zero` `44a8dac4` (the
-  renewal the SDK makes inside `buildUnsignedTransferPackage`, before the confirmation, is signed under the renewal
-  rule), on `fix/wallet-spark-receive-answer-bound` `8e1d0c0a`: the end of the package chain, as tarballs of
+- packages: `c89f0bfa` (`feat/wallet-spark-scan-to-pay-check`: the device's check of an LNURL offer, its invoice and
+  the description hash of its metadata; the direct check of the DFX callback, open decision D1, is present and off), on
+  `47dc3c43`, on `1e69e381` (`fix/wallet-spark-held-leaf-return`: a leaf leaves the held set once its transfer is
+  signed, so a leaf that comes back is claimed in the same session), on `fix/wallet-spark-renewal-zero` `44a8dac4`
+  (the renewal the SDK makes inside `buildUnsignedTransferPackage`, before the confirmation, is signed under the
+  renewal rule), on `fix/wallet-spark-receive-answer-bound` `8e1d0c0a`: the end of the package chain, as tarballs of
   `@dfx.swiss/core`, `react` and `wallet`. The app of this branch builds with it.
-- app: the branch this file is on, on `fix/passkey-wallet-spark-error-texts` `c44c24d4` (the sentences of an expired
-  invoice and of a device answer too large to store, and the gate fix of `jest-fs-tests.txt`), on
-  `feat/passkey-wallet-spark-swap-confirm` `c1d4fcc4` (on
+- app: the branch this file is on, on `feat/passkey-wallet-spark-merchant-confirm` `1a0beda8` (the merchant
+  confirmation of scan to pay), on `feat/passkey-wallet-spark-scan-to-pay` `35c55e47` (one scan entry for a payment
+  link, an LNURL-pay or a Lightning address, and the amount screen of a pay request without a fixed amount), on
+  `fix/passkey-wallet-spark-error-texts` `c44c24d4` (the sentences of an expired invoice and of a device answer too
+  large to store, and the gate fix of `jest-fs-tests.txt`), on `feat/passkey-wallet-spark-swap-confirm` `c1d4fcc4` (on
   `feat/passkey-wallet-lightning-history-2` `f99956f1`): the Lightning confirmation shows the leaf swap and its limit,
   the Spark session takes the SSP and the operators a local wallet-api names (`sparkLocalSsp`,
   `sparkLocalOperators`). wallet-api gets the operators as `SPARK_LOCAL_OPERATORS`, which `scripts/spark.sh` reads
   from the configuration `spark-init` writes; without it the device refused every receive of the local network
   (`prepareLightningReceive`, `policy`).
 
-One harness-side patch, applied to a copy at image build and in no product branch:
+Two harness-side patches, applied to a copy at image build and in no product branch:
 
 - `patches/wallet-api-loc-spark-on.patch`: `spark`, `destinationCheck` and `paymentConfirmation` on in wallet-api's
   `loc.ts`. Switching Spark on in wallet-api is the owner's own configuration change; the harness never pushes it.
+- `patches/api-loc-lightning-node.patch` (scan to pay): the DFX API's `LightningClient` issues and looks up the
+  invoices of a payment link at a Lightning node of the harness (`src/integration/lightning/loc-lightning-node.ts`,
+  Alice's control service) while `LOC_LIGHTNING_NODE_URL` is set, on loc only. The API's Lightning side is its own
+  Spark wallet, whose SDK is pinned to mainnet (`SparkWalletOptions`), and on the one SSP of the local network its
+  invoice would be paid by the SSP's node to itself, which the public Lightning node of the harness cannot do (case b
+  of stage 1). The rest of the API's Lightning path is unchanged: the open-invoice lookup (`LightningInvoiceSubscriber`)
+  finds the paid invoice and books it as the payment's pay-in.
+
+Scan to pay in the Spark run (`compose.spark.yml`): the DFX API runs with payment links and Lightning on (as in every
+run) and, in the Spark run only, with `PayIn` and `PayInRegistration`, the jobs that look up the open invoices and book
+a paid one. wallet-api and its sync service get `LNURL_LOCAL_ORIGINS` (the loc host list is empty):
+`http://localhost:3000=http://api:3000` (the local DFX API writes `http://localhost:3000` into its links) and
+`https://merchant.e2e.test=http://spark-alice:8080` (Alice's merchant: a Lightning address `shop@merchant.e2e.test` and
+a plain LNURL-pay, `images/alice`, because the DFX API has no Lightning-address route). The project `spark-cases`
+depends on the setup project, which seeds the fresh price rules the DFX API prices a payment link with.
 
 ## Merge conflicts resolved (wallet-api)
 
@@ -235,9 +262,20 @@ a conflict no rule covers stops it. Whoever merges the branches for real can rep
 - `91d45045` (`resolve_union.py`): `jest.sync.config.js`, `src/database/migrations.ts`, `src/spark/spark.dto.ts`,
   `test/schema-safety.spec.ts` and `src/spark/spark.controller.ts` keep both sides; in `src/spark/spark.module.ts` the
   two `imports` lists become one. `PaymentConfirmation` carries the number of `SparkSendSignContext`
-  (`1799180000000`) and becomes `1799190000000`, after it, in file name, class name and every reference.
+  (`1799180000000`) and takes the next free number after the integration's last migration, in file name, class name
+  and every reference: `1799210000000`, after `LnurlLookup` (`1799190000000`) and `SparkSendLookup` (`1799200000000`)
+  of the scan-to-pay stack.
 - `0502198a`: `src/spark/bolt11.ts`, `src/spark/spark-network.ts`, `test/spark/bolt11.fixtures.ts` were added on both
   sides and stay as integrated. `resolve_receive.py`: the imports of `test/sync/spark.db-spec.ts` keep both.
+- The scan-to-pay stack `6b66091d` against the later heads (`resolve_scan_to_pay.py`, after every merge):
+  `src/config/config.module.ts` keeps the host list (`createLnurlHostList`) and the network setting
+  (`createSparkNetworkSetting`), both exported; the comment of `destination` in `src/spark/spark.dto.ts` is the network
+  branch's with the sentence that it is required unless `lookupId` is given; the imports of `src/spark/spark.store.ts`
+  and `src/spark/spark.service.ts` and the decoder tests of `test/spark/bolt11.spec.ts` keep both sides' lines. After
+  `2c3cc4ba` the scan-to-pay code takes the configured network instead of the constant `sparkNetwork()` the network
+  branch removes: `DestinationService` gets the network setting, the send of a lookup reads its invoice on the
+  deployment's network, and the LNURL resolver of the sync service checks the callback's invoice against
+  `SPARK_NETWORK` (mainnet without it, as on the stack).
 
 After the last merge `wallet-api/adapt_tests.py` moves the tests to the integrated code, in test files only (an edit
 whose text the branches no longer have is skipped and named):
@@ -250,7 +288,9 @@ whose text the branches no longer have is skipped and named):
   of input networks is `SPARK_INPUT_NETWORKS` with its entry `local` for `sparkl` addresses, and the regtest invoice
   without amount is a real invoice with tagged fields;
 - `test/spark/spark-service.spec.ts`: the network branch's send test expects what the send branch's store takes and
-  answers (`clientRequestId`, `fiat`, `{ row, created }`);
+  answers (`clientRequestId`, `fiat`, `{ row, created }`, and the lookup of a send, `lnurl`, since scan to pay);
+- `test/spark/spark-destination.spec.ts`: the payment hash constant of the scan-to-pay test is imported;
+  `test/spark/spark-send-lookup.spec.ts`: the service is built with the network before its clock;
 - `test/spark/spark-http.spec.ts`: the test module provides `DestinationLimiter`;
 - `test/spark/spark-payment-confirmation.spec.ts`: the controller built by hand gets a budget as its second argument;
 - `test/spark/spark.db-spec.ts`: the test that takes `SparkSendSignContext` away reverts every later migration with
@@ -299,6 +339,28 @@ sign request a device refuses is printed as `REFUSED {wallet, method, job, reaso
 | f) latency 0 / 200 / 800 ms  | Per delay a new wallet: session, receive of 5,000 sats, send of 2,000 sats, with every device answer held for the delay; the times per step and the answers held                                                                                                                                                |
 | b) Lightning between wallets | Two wallets of the same SSP pay each other an invoice (3,000 one way, 1,000 the other): handed over once, the receiver gets the amount exactly or not at all                                                                                                                                                    |
 
+### Scan to pay (stage 2)
+
+`specs/spark-scan-to-pay.spec.ts`, in the same project after the cases above, with one wallet of its own (200,000 sats
+from Alice) and one merchant of the local DFX API (a user with KYC level 30 and payment links allowed, its Lightning
+sell route from the factory's SQL with a deposit address that is an LNURL of the API, as the API's deposit pool writes
+one). Every payment link and payment is created through the API's own routes (`POST /v1/paymentLink`,
+`POST`/`DELETE /v1/paymentLink/payment`, `PUT /v1/paymentLink`). The QR code is rendered as a PNG image (the text of
+the merchant's sticker, `http://frontend.e2e.test/pl?lightning=LNURL1…`, or the LNURL or address of the case), and the
+image is played as the camera of Chromium (each frame of the fake capture device is the decoded image); the app's
+camera scan path reads it as it reads any camera. Every step prints the state of the link's payments in the DFX API
+(`PL`: payment, quotes, Lightning activations, pay-ins).
+
+| Case                     | What it does and asserts                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| payment link with amount | 10.00 CHF: scanned from its image, the merchant confirmation shows the merchant (the metadata of the pay request), "CHF 10.00", the sats, the fee and the total; confirmed with the passkey: published, "Paid to …"; the DFX API's invoice is paid at its node with exactly the sats shown; the payment is `Completed`, its quote `TxCompleted`, one pay-in; one send in wallet-api |
+| expired link             | The payment of a link expires (20 s): scanned, the lookup ends without an invoice, no "Confirm and send", no send                                                                                                                                                                                                                                                                   |
+| amount changed           | 10.00 CHF scanned and shown; the merchant cancels that payment and asks 12.50 CHF; the offer runs out (the DFX API's quote, 300 s), "Get a new invoice": `amountChanged`, nothing paid; "Show the new amount": 12.50 CHF in sats, confirmed, published; the new payment `Completed`, the old one `Cancelled` without a pay-in                                                       |
+| link without Lightning   | The merchant offers the link on Ethereum only (`config.blockchains`): scanned, "This payment request is not supported" (`noLightning`), nothing paid                                                                                                                                                                                                                                |
+| host not on the list     | An LNURL of `https://shop.not-listed.e2e.test` and a Lightning address `shop@not-listed.e2e.test`: refused in the destination check with the sentence of `hostNotAllowed`, no lookup, nothing paid                                                                                                                                                                                  |
+| Lightning address        | `shop@merchant.e2e.test` (Alice's merchant, on the list): the amount is asked, 1,500 sats, the merchant confirmation shows "Payment to shop@merchant.e2e.test", published; Alice's invoice paid with exactly 1,500                                                                                                                                                                  |
+| plain LNURL-pay          | An LNURL of `https://merchant.e2e.test/lnurlp/plain`: the amount is asked, 2,100 sats, "Coffee at the Full-Stack test shop", published; paid with exactly 2,100                                                                                                                                                                                                                     |
+
 ### Defects the cases found
 
 - **Every send ended `unknown` (wallet-api, `feat/spark-sync-sign-context` `c511d0d2`).** When the sync service
@@ -330,67 +392,121 @@ Harness defects the first runs showed, fixed on this branch: wallet-api did not 
 could not send with the fork's error code, so the SSP never gave such a payment up; one operator could not be
 stopped as a station.
 
+Defects of scan to pay (stage 2):
+
+- **A host that is not listed got the sentence of a destination the wallet cannot pay yet (wallet-api, scan-to-pay
+  stack `6b66091d`).** The destination check and the lookup endpoint refused an LNURL or a Lightning address of a host
+  that is not on the list as plain `DestinationUnsupported`, whose sentence is "The wallet cannot pay this kind of
+  destination yet."; `docs/spark-scan-to-pay.md` (section 4) names the reason `hostNotAllowed`, and the app has its
+  sentence, but never got it. Fixed on `fix/spark-scan-to-pay-host-refusal` `9e79a82f` (on `6b66091d`): the same code
+  with `reason` `hostNotAllowed` and the reason's own `userMessage` ("This payment request leads to a server the
+  wallet does not pay. Nothing was paid. Please check the code with the receiver."), passed on by the exception
+  filter. 3 of 33 of its tests fail on `6b66091d`; in the Full-Stack test the case "host not on the list" showed the
+  old sentence before the fix. The integration takes it.
+- **A payment link without Lightning ends as "nothing to pay", not as "not supported" (the DFX API and wallet-api do
+  not agree).** With the link's `config.blockchains` set to Ethereum only, the DFX API answers the pay request with
+  404 `No BTC transfer amount found` (`PaymentLinkService.createPayRequest`, which requires a Lightning BTC amount of
+  every quote) although the payment is pending; wallet-api reads a 404 of the pay request as `nothingToPay`, so the
+  app says "There is nothing to pay for this payment link right now. Please ask the receiver for a new one." Its
+  `noLightning` ("This payment link offers no Lightning payment", the "not supported" state) needs a pay request
+  without an available Lightning entry, which the DFX API never answers (`docs/spark-scan-to-pay.md`, section 1 and
+  D3, assumes it does). Not fixed: either the DFX API answers the pay request of such a link (with its other
+  methods and no Lightning entry, or Lightning `available: false`), or wallet-api reads that 404; the choice changes
+  the public answer of the DFX API or ties wallet-api to its error text, and is the owner's (open decision D3). The
+  case stays red.
+- Seen, not a defect of the screens: an expired payment ends the same way ("nothing to pay"), since the DFX API
+  answers 404 for a link without a pending payment; the app's sentence of `expired` is for a quote or an invoice that
+  ran out. After the merchant cancelled a payment, the old invoice stays payable at the node until it expires (the
+  case "amount changed" pays only the new one); what the DFX API does with a payment to a cancelled payment's
+  invoice is not part of these cases.
+
 ## Measured
 
 ### The project `spark-cases`, twice from a clean state
 
-2026-12-16, one work VM (8 CPU, 16 GiB and 16 GiB of swap, arm64). Each run is `scripts/run.sh --project=spark-cases`
-with `E2E_SPARK=1`: `up.sh` on removed volumes, the project, `down.sh`. The commits of "What is integrated", the DFX
-API from DFXswiss/backend `ae7460d5` (develop), front-api `bcad1632` (develop). Both runs on this branch at `4dc8a003`,
-one after the other, nothing changed between them.
+2026-12-17, one work VM (8 CPU, 16 GiB and 16 GiB of swap, arm64). Each run is `scripts/run.sh --project=spark-cases`
+with `E2E_SPARK=1`: `up.sh` on removed volumes, the setup project, the stage 1 cases, the scan-to-pay cases, `down.sh`.
+The commits of "What is integrated" (the wallet-api integration `8cec1a6d`), the DFX API from DFXswiss/backend
+`c4ba44a0` (develop) with `patches/api-loc-lightning-node.patch`, front-api `bcad1632` (develop). Both runs on this
+branch at `94c4573f`, one after the other, nothing changed between them.
 
-| Run | Result                                                                                   | `run.sh`    |
-| --- | ---------------------------------------------------------------------------------------- | ----------- |
-| 1   | 15 of 15 passed (b) passes as "not settled": handed over once, the payee got 0, see why) | 35 min 4 s  |
-| 2   | 15 of 15 passed, the same                                                                | 22 min 59 s |
+| Run | Stage 1 (`spark-cases.spec.ts`)                                      | Stage 2 (`spark-scan-to-pay.spec.ts`)                                                              | `run.sh`    |
+| --- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------- |
+| 1   | 15 of 15 passed (b) as "not settled": handed over once, payee got 0) | 7 of 8 passed; failed: link without Lightning ("nothing to pay", not "not supported", see defects) | 30 min 28 s |
+| 2   | 15 of 15 passed, the same                                            | 7 of 8 passed, the same failure                                                                    | 30 min 38 s |
 
-Run 1 built the app image again (the app changed); run 2 reused it. Times in seconds, per step as the `CASE` lines
-print them, run 1 / run 2.
+Times in seconds, per step as the `CASE` lines print them, run 1 / run 2. Stage 1:
 
-| Case and step                                                    | On the screen and in the rows (the same in both runs)                                                                                                                                                               | Run 1                     | Run 2                      |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------- |
-| Setup: new wallet with its Spark session                         | the desk with the Lightning row; 4 sign requests (operator logins)                                                                                                                                                  | 16.3                      | 16.3                       |
-| c) Spark address: B's address, A's offer                         | "Amount 4000 sats", fee 0, total 4000                                                                                                                                                                               | 2.0, 2.2                  | 2.0, 2.2                   |
-| c) A confirms until the end; B claimed and on the desk           | published; B +4,000, A -4,000                                                                                                                                                                                       | 3.9, 14.2                 | 3.9, 9.6                   |
-| a) expired at entry: shown after                                 | no offer; "This invoice has expired. Please ask the recipient for a new one."                                                                                                                                       | 0.1                       | 0.1                        |
-| a) expired after the offer: offer, confirmation after the expiry | "Amount 2000 sats Fee 10 sats"; "The payment failed. Nothing was sent. The invoice expired before the payment was sent. ..."; send `failed` / `expired`; Alice 0                                                    | 2.1, 1.9                  | 2.1, 1.9                   |
-| a) answer over 512 KiB: offer, confirmation                      | the answer 8,891 bytes sent as 623,304 bytes, wallet-api 413; "The signature of your device for this payment was too large to be stored. ...", not the amount sentence; send `failed` / `answer-too-large`; Alice 0 | 2.1, 1.9                  | 2.1, 1.9                   |
-| a) unknown outcome: confirmation with the SSP gone               | "The result of this payment is not known yet. Do not pay it again." and "Check again", no "Try again"                                                                                                               | 1.9                       | 1.9                        |
-| a) unknown outcome: SSP back, checked again until known          | "Payment sent"; one send, Alice paid once (2,500)                                                                                                                                                                   | 0.5, 15.0                 | 0.5, 30.1                  |
-| a) operator down: offer, confirmation                            | "The exchange with the service provider was interrupted ..."; send `failed` / `swap-interrupted`; Alice 0                                                                                                           | 2.2, 4.9                  | 2.2, 4.9                   |
-| a) operator down: operator back; balance; next payment           | the operator listens after 1.5 s; balance whole (143,488 before and after); the next payment published, no claim refused                                                                                            | 1.5, 0.0, 2.1 + 3.9       | 1.5, 0.0, 2.1 + 3.9        |
-| d) renewal: P funded, one leaf                                   | 4,096 sats in one leaf                                                                                                                                                                                              | 12.0                      | 7.0                        |
-| d) renewal: transfers 1 to 18 (each: offer, sent, claimed)       | published, no swap, no reopening                                                                                                                                                                                    | 4.6 to 6.2 each           | 4.7 to 7.7 each            |
-| d) renewal: transfer 19                                          | the SDK renews the leaf (`signFrost`, `zero`) in the send; the device answers it; published; one leaf of 4,096 at the holder                                                                                        | 5.1                       | 5.2                        |
-| e) price change: offer of 5.00 CHF, new price stored, confirmed  | "Amount 6896 sats Fee 29 sats"; the price source at -20 %; published; Alice exactly 6,896                                                                                                                           | 2.2, 6.6, 3.9             | 2.2, 21.4, 3.9             |
-| e) stale price: offer, source failing until 65 s, confirmed      | "Amount 6896 sats"; published at the confirmed sats; Alice exactly 6,896                                                                                                                                            | 2.2, 47.9, 4.9            | 2.1, 47.8, 3.9             |
-| g) swap: funding, offer, confirmation                            | one leaf of 16,384; "Amount 3000 sats Fee 14 sats", "Exchanged first 16384 sats" and the limit sentence; published, Alice 3,000                                                                                     | 7.0, 2.1, 3.9             | 6.9, 2.1, 3.9              |
-| g) cap: three receives of 400,000                                | 30 leaves, 18 of 65,536 (the third receive waited for the SSP's pool)                                                                                                                                               | 12.0, 7.1, 67.1           | 12.0, 7.0, 67.2            |
-| g) cap: payment of 1,100,000                                     | the cap sentence, no "Confirm and send", no "Try again", send `failed` / `swap-cap`, no sign request, Alice 0                                                                                                       | 1.9                       | 1.9                        |
-| f) 0 ms: session; invoice, paid shown; offer, sent               | 4 session sign requests; 19 device answers held 28 / 23 ms in all                                                                                                                                                   | 16.3; 2.0, 9.9; 2.2, 3.9  | 16.3; 2.1, 9.9; 2.1, 4.9   |
-| f) 200 ms: session; invoice, paid shown; offer, sent             | 19 answers held 3.8 s in all                                                                                                                                                                                        | 16.2; 2.0, 9.9; 2.1, 6.9  | 16.3; 2.0, 9.9; 2.1, 7.9   |
-| f) 800 ms: session; invoice, paid shown; offer, sent             | 19 answers held 15.2 s in all                                                                                                                                                                                       | 16.2; 3.0, 9.9; 2.1, 19.9 | 16.5; 3.0, 14.9; 2.1, 19.9 |
-| b) one to two (3,000): invoice, offer, sent; at the payee        | "Fee 14 sats", published; after 90 s the payee got 0 (not settled, see "What is real")                                                                                                                              | 2.2, 2.1, 3.9; 0          | 2.1, 2.1, 3.9; 0           |
-| b) two to one (1,000): invoice, offer, sent; at the payee        | "Fee 6 sats", published; after 90 s the payee got 0                                                                                                                                                                 | 2.2, 2.2, 3.9; 0          | 2.2, 2.1, 3.9; 0           |
+| Case and step                                                    | On the screen and in the rows (the same in both runs)                                                                                                                         | Run 1                     | Run 2                     |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------- |
+| New wallet with its Spark session (each case's wallets)          | the desk with the Lightning row; 4 sign requests (operator logins)                                                                                                            | 16.2                      | 16.2                      |
+| c) Spark address: B's address, A's offer                         | "Amount 4000 sats", fee 0, total 4000                                                                                                                                         | 2.0, 2.2                  | 2.0, 2.1                  |
+| c) A confirms until the end; B claimed and on the desk           | published; B +4,000, A -4,000                                                                                                                                                 | 3.9, 14.2                 | 3.9, 9.6                  |
+| a) expired at entry: shown after                                 | no offer; "This invoice has expired. Please ask the recipient for a new one."                                                                                                 | 0.1                       | 0.1                       |
+| a) expired after the offer: offer, confirmation after the expiry | "Amount 2000 sats Fee 10 sats"; "The payment failed. Nothing was sent. The invoice expired before the payment was sent. ..."; send `failed` / `expired`; Alice 0              | 2.1, 1.9                  | 2.1, 1.9                  |
+| a) answer over 512 KiB: offer, confirmation                      | the answer sent as over 600 KiB, wallet-api 413; "The signature of your device for this payment was too large to be stored. ..."; send `failed` / `answer-too-large`; Alice 0 | 2.2, 1.9                  | 2.1, 1.9                  |
+| a) unknown outcome: confirmation with the SSP gone               | "The result of this payment is not known yet. Do not pay it again." and "Check again", no "Try again"                                                                         | 1.9                       | 1.9                       |
+| a) unknown outcome: SSP back, checked again until known          | "Payment sent"; one send, Alice paid once (2,500)                                                                                                                             | 0.5, 15.0                 | 0.5, 30.1                 |
+| a) operator down: offer, confirmation                            | "The exchange with the service provider was interrupted ..."; send `failed` / `swap-interrupted`; Alice 0                                                                     | 2.1, 4.9                  | 2.1, 4.9                  |
+| a) operator down: operator back; balance; next payment           | the operator listens after 1.5 s; balance whole (143,488 before and after); the next payment published, no claim refused                                                      | 1.5, 0.0, 2.1 + 3.9       | 1.5, 0.0, 2.1 + 3.9       |
+| d) renewal: P funded, one leaf                                   | 4,096 sats in one leaf                                                                                                                                                        | 12.0                      | 7.0                       |
+| d) renewal: transfers 1 to 18 (each: offer, sent, claimed)       | published, no swap, no reopening                                                                                                                                              | 4.6 to 5.7 each           | 4.6 to 7.1 each           |
+| d) renewal: transfer 19                                          | the SDK renews the leaf (`signFrost`, `zero`) in the send; the device answers it; published                                                                                   | 5.1                       | 4.6                       |
+| e) price change: offer of 5.00 CHF, new price stored, confirmed  | "Amount 6896 sats Fee 29 sats"; the price source at -20 %; published; Alice exactly 6,896                                                                                     | 2.2, 27.5, 3.9            | 2.2, 6.1, 3.9             |
+| e) stale price: offer, source failing until 65 s, confirmed      | "Amount 6896 sats"; published at the confirmed sats; Alice exactly 6,896                                                                                                      | 2.2, 47.3, 3.9            | 2.1, 47.6, 3.9            |
+| g) swap: funding, offer, confirmation                            | one leaf of 16,384; "Amount 3000 sats Fee 14 sats", "Exchanged first 16384 sats" and the limit sentence; published, Alice 3,000                                               | 7.0, 2.2, 3.9             | 6.9, 2.1, 3.9             |
+| g) cap: three receives of 400,000                                | 30 leaves, 18 of 65,536 (the third receive waited for the SSP's pool)                                                                                                         | 6.9, 7.1, 67.2            | 11.9, 7.1, 67.2           |
+| g) cap: payment of 1,100,000                                     | the cap sentence, no "Confirm and send", no "Try again", send `failed` / `swap-cap`, no sign request, Alice 0                                                                 | 1.9                       | 1.9                       |
+| f) 0 ms: session; invoice, paid shown; offer, sent               | 4 session sign requests; 19 device answers held 27 ms in all                                                                                                                  | 16.2; 2.0, 4.9; 2.1, 3.9  | 16.2; 2.0, 4.9; 2.1, 3.9  |
+| f) 200 ms: session; invoice, paid shown; offer, sent             | 19 answers held 3.8 s in all                                                                                                                                                  | 16.2; 2.0, 4.9; 2.1, 6.9  | 16.2; 2.0, 4.9; 2.1, 6.9  |
+| f) 800 ms: session; invoice, paid shown; offer, sent             | 19 answers held 15.2 s in all                                                                                                                                                 | 16.2; 3.0, 9.9; 2.1, 18.9 | 16.1; 3.0, 9.9; 2.1, 18.9 |
+| b) one to two (3,000): invoice, offer, sent; at the payee        | "Fee 14 sats", published; after 90 s the payee got 0 (not settled, see "What is real")                                                                                        | 2.1, 2.1, 3.9; 0          | 2.1, 2.1, 3.9; 0          |
+| b) two to one (1,000): invoice, offer, sent; at the payee        | "Fee 6 sats", published; after 90 s the payee got 0                                                                                                                           | 2.1, 2.1, 3.9; 0          | 2.1, 2.1, 3.9; 0          |
+
+Stage 2, scan to pay, with the state of the link's payments in the DFX API at the step (`PL`: payment; quotes;
+Lightning activations; pay-ins):
+
+| Case and step                                                                     | On the screen and in the DFX API (the same in both runs)                                                                                                                                 | Run 1                 | Run 2                 |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------- |
+| Setup: wallet, 200,000 sats from Alice, leaves settled; merchant                  | 7 leaves; the merchant's user and route                                                                                                                                                  | 16.3, 12.0, 15.1; 0.3 | 16.2, 12.0, 15.1; 0.3 |
+| Link 10.00 CHF: created                                                           | `PL` Pending; no quote; no activation; no pay-in                                                                                                                                         | 0.1                   | 0.1                   |
+| Link: QR image to the camera, scan to the merchant confirmation                   | PNG of 3.8 kB; "Payment pay-1-… to Full-Stack pay - CHF 10", "CHF 10.00", 14,424 sats, fee 59, total 14,483; `PL` Pending; quote Actual; Lightning Open (invoice issued, 0.00014424 BTC) | 1.9                   | 1.9                   |
+| Link: confirm with the passkey until the end                                      | "Paid to Payment pay-1-… - CHF 10", published                                                                                                                                            | 3.9                   | 3.9                   |
+| Link: paid at the DFX API's node; payment completed                               | exactly 14,424 sats; `PL` Completed; quote TxCompleted; Lightning Closed; one pay-in of 0.00014424 BTC                                                                                   | 0.1; 0.5              | 0.1; 8.6              |
+| Expired link (5.00 CHF, 20 s): expired; scan                                      | `PL` Expired, no quote; "There is nothing to pay for this payment link right now. Please ask the receiver for a new one." (`nothingToPay`), no send                                      | 20.4; 11.0            | 20.3; 10.9            |
+| Amount changed: scan, confirmation of 10.00 CHF                                   | 14,424 sats, fee 59; `PL` Pending, quote Actual, Lightning Open                                                                                                                          | 1.9                   | 1.9                   |
+| Amount changed: merchant cancels, asks 12.50 CHF                                  | `PL` Cancelled (quote Cancelled, Lightning Closed) and a new Pending payment of 12.50                                                                                                    | 0.1                   | 0.1                   |
+| Amount changed: the offer runs out; new invoice                                   | "Get a new invoice"; "The receiver changed the amount since you saw it. Nothing was paid. ..." (`amountChanged`), nothing published                                                      | 296.6; 0.4            | 296.5; 0.4            |
+| Amount changed: "Show the new amount", confirmation; confirmed; completed         | 18,029 sats, fee 74, "CHF 12.50"; published; `PL` Cancelled without a pay-in, the new one Completed with one pay-in of 0.00018029 BTC                                                    | 1.9; 3.9; 8.1         | 1.9; 3.9; 8.7         |
+| Link without Lightning (Ethereum only): scan                                      | "There is nothing to pay for this payment link right now. ..." (`nothingToPay`), not "not supported"; `PL` Pending with a quote - red, the DFX API answers 404                           | 0.9                   | 0.9                   |
+| Host not on the list: an LNURL; a Lightning address                               | "This destination cannot be used. This payment request leads to a server the wallet does not pay. Nothing was paid. ..."; no lookup, no send                                             | 0.4; 0.4              | 0.4; 0.4              |
+| Lightning address `shop@merchant.e2e.test`: amount asked; confirmation; confirmed | "Payment to shop@merchant.e2e.test", 1,500 sats, fee 8; published; the merchant's invoice paid with exactly 1,500                                                                        | 0.4; 1.9; 3.9         | 0.4; 1.9; 3.9         |
+| Plain LNURL-pay: amount asked; confirmation; confirmed                            | "Coffee at the Full-Stack test shop", 2,100 sats, fee 10; published; paid with exactly 2,100                                                                                             | 0.4; 1.9; 3.9         | 0.4; 1.9; 3.9         |
 
 A send with device latency: a payment of 2,000 sats needed a leaf swap and took 19 device answers (the swap's
 `prepareTransfer`, `prepareClaim`, three `signFrost`, a `signMessage`, twelve leaf keys and the package's signature);
-"confirm until the end" grew from 3.9 to 4.9 s to 6.9 to 7.9 s at 200 ms and 19.9 s at 800 ms per answer, the delays of
-one job adding up. The session (4 operator logins) and the receive did not move with the delay at these sizes.
+"confirm until the end" grew from 3.9 s to 6.9 s at 200 ms and 18.9 s at 800 ms per answer, the delays of one job adding
+up. The session (4 operator logins) and the receive did not move with the delay at these sizes.
 
 Refused sign requests (`REFUSED` lines, every device of the run):
 
-| Method            | Job    | Reason             | Run 1 | Run 2 | Where                                             |
-| ----------------- | ------ | ------------------ | ----- | ----- | ------------------------------------------------- |
-| `prepareTransfer` | `send` | `answer-too-large` | 1     | 1     | answer over 512 KiB: the refusal the case expects |
+| Method            | Job    | Reason             | Run 1 | Run 2 | Where                                                      |
+| ----------------- | ------ | ------------------ | ----- | ----- | ---------------------------------------------------------- |
+| `prepareTransfer` | `send` | `answer-too-large` | 1     | 1     | stage 1, answer over 512 KiB: the refusal the case expects |
 
-The wallet-api suites (`scripts/test-wallet-api.sh`) on the integration `da8ea192`, one after the other, each on a
-fresh Postgres, after the two runs: types, `test` (3,836 passed, 73 skipped), `test:spark` (560), `test:sync` (3,001,
-195 s), `check:architecture` (156), lint and the formatter's check, all exit 0. `check:architecture` had failed in
-this sequence before (its migrations found `spark_send_request_renew` that `test:sync` left in the shared database);
-it was the harness's shared database, not the product, and a fresh database per suite ends it.
+Scan to pay: no sign request refused in either run (`REFUSED-SUMMARY` of the set: 0; it is printed twice per run,
+because the red case restarts the worker of the spec).
+
+The wallet-api suites (`scripts/test-wallet-api.sh`) on the integration `8cec1a6d`, one after the other, each on a
+fresh Postgres, before the runs: types, `test` (3,949 passed, 73 skipped), `test:spark` (576), `test:sync` (3,108,
+164 s), `check:architecture` (160), lint and the formatter's check, all exit 0.
 
 ### Earlier measurements
+
+On `test/passkey-wallet-spark-full-stack-5` (`d4930ffd`: packages `1e69e381`, wallet-api with `12395dd2`, app
+`c44c24d4`, DFX API `ae7460d5`), the project `spark-cases` (stage 1 only) twice from a clean state on 2026-12-16: 15 of
+15 passed in both runs (35 min 4 s and 22 min 59 s), one `prepareTransfer` / `send` / `answer-too-large` refused in
+each (expected), the wallet-api suites all exit 0.
 
 On `test/passkey-wallet-spark-full-stack-4` (packages `8e1d0c0a`, wallet-api with `12395dd2`, app `c1d4fcc4`), the
 same project twice: 12 and 13 of 15 passed; one operator down (5 `prepareClaim` refused, `policy`, held leaf rule)
@@ -554,6 +670,27 @@ Lightning node, the SSP, the operators. The Lightning node also answers a paymen
 (`PaymentSendingFailed` -> grpc ABORTED, `images/ldk-server/glue.py`), so the SSP gives such a payment up and hands the
 payer's leaves back. And one patch of the harness on a copy of DFX's own code: Spark switched on in wallet-api's
 `loc.ts`.
+
+Real in scan to pay: the DFX API's payment links, payments, quotes, its pay request and callback
+(`/v1/lnurlp/<id>`, `/v1/lnurlp/cb/<id>`), its invoice with the description hash of its metadata, the open-invoice
+lookup and the booking of the paid invoice as the payment's pay-in, and the payment's completion; wallet-api's
+destination check, host list, lookup and send of a lookup; the sync service's resolver at the DFX API; the device's
+check of the offer (packages `c89f0bfa`, the direct check D1 off); the app's camera scan path with a real
+`MediaStream` (Chromium's fake capture device playing the rendered PNG image of the QR code) and its merchant
+confirmation; the passkey; Spark paying the invoice over Lightning.
+
+Not real in scan to pay:
+
+- The DFX API's Lightning side is Alice's node (`patches/api-loc-lightning-node.patch`), not its own Spark wallet:
+  that wallet is pinned to mainnet in the API, and on the one local SSP its invoice would be one the SSP's node pays
+  to itself. In production the user's Spark wallet pays an invoice of DFX's Spark wallet; here it pays an invoice of
+  another Lightning node, over the channel of the SSP's node.
+- The Lightning address and the plain LNURL-pay are a merchant of Alice's control service (`images/alice`), because
+  the DFX API has no Lightning-address route; the payment link is the DFX API's own.
+- The merchant's route comes from the factory's SQL (no free Lightning deposit in the harness's seed); the link and its
+  payments are created through the API.
+- The quote expiry (300 s) is waited out in real time in the case "amount changed"; nothing shortens it.
+- The camera is Chromium's fake capture device, not a phone camera; the QR code is rendered, not photographed.
 
 Not real in the cases of `spark-cases`, by design of the case:
 
