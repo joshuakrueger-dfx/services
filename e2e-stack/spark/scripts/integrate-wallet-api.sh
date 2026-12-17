@@ -4,7 +4,9 @@
 # (E2E_SPARK_WORK/wallet-api). It exists only until the branches below are merged into wallet-api's develop; it is
 # never pushed. Base (DFXswiss develop f1fe45e9) and heads are in pins.sh, in merge order:
 #   7b5c6cf6 feat/spark-sync-fiat-rates
-#   12395dd2 fix/spark-sync-package-refunds-no-renewal, on feat/spark-sync-sign-context c511d0d2 (on
+#   6b66091d feat/spark-scan-to-pay-send (on feat/spark-scan-to-pay-lookup-table c3dd2abe, on
+#            feat/spark-scan-to-pay-lnurl 85694776, on the stack's docs eb18ed05), on
+#            fix/spark-sync-package-refunds-no-renewal 12395dd2, on feat/spark-sync-sign-context c511d0d2 (on
 #            fix/spark-send-leaf-swap-2 56ef3b50; it brings in the proxy signer rules of
 #            fix/spark-sync-claim-message-rule 0ce6a245, with the commit of fix/spark-sync-no-lnurl-server, and the
 #            leaf cap of fix/spark-sync-leaf-cap fe3566b3)
@@ -64,6 +66,7 @@ for commit in $WALLET_API_MERGES; do
       2c3cc4ba*)
         python3 "$R/resolve_network_tests.py" "$W"
         python3 "$R/resolve_network.py" "$W"
+        python3 "$R/resolve_scan_to_pay.py" "$W" network
         ;;
       91d45045*) python3 "$R/resolve_union.py" "$W" ;;
       0502198a*)
@@ -85,6 +88,8 @@ for commit in $WALLET_API_MERGES; do
         ;;
     esac
   fi
+  # The scan-to-pay stack and a later head both add at the same place (resolve_scan_to_pay.py names each rule).
+  python3 "$R/resolve_scan_to_pay.py" "$W"
   if grep -rlE '^(<<<<<<<|>>>>>>>) ' src test > /dev/null 2>&1; then
     echo "STOP at $commit: conflict markers left in" >&2
     grep -rlE '^(<<<<<<<|>>>>>>>) ' src test >&2

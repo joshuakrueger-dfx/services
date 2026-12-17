@@ -146,19 +146,32 @@ EDITS = {
         ),
     ],
     "test/spark-address.spec.ts": [("      ['sparkl', 'regtest'],\n", "      ['sparkl', 'local'],\n")],
+    # Scan to pay (6b66091d) and the network branch both changed the imports of this file; the integration took the
+    # network branch's list, and the test of scan to pay for the payment hash of an invoice needs its constant.
+    "test/spark/spark-destination.spec.ts#scan": [
+        ("  BOLT11_SPEC_INVALID,\n  bech32String,\n", "  BOLT11_SPEC_INVALID,\n  SPEC_PAYMENT_HASH,\n  bech32String,\n"),
+    ],
+    # The send of a lookup (6b66091d) builds the service with a clock: the network goes before it.
+    "test/spark/spark-send-lookup.spec.ts": [
+        (
+            "new SparkService(store as unknown as SparkStore, () => clock.now)",
+            "new SparkService(store as unknown as SparkStore, 'mainnet', () => clock.now)",
+        ),
+    ],
     # The network branch's test of the send request, with what the send branch's store answers and stores.
     "test/spark/spark-service.spec.ts": [
         (
             "    regtest.store.createSend.mockResolvedValue(sendRow);\n",
             "    regtest.store.createSend.mockResolvedValue({ row: sendRow, created: true });\n",
         ),
+        # ... and, since scan to pay (6b66091d), the lookup of the send (none here).
         (
             "      { destination: BOLT11_REGTEST_INVOICE, amountSats: null },\n",
-            "      { destination: BOLT11_REGTEST_INVOICE, amountSats: null, clientRequestId: null, fiat: null },\n",
+            "      { destination: BOLT11_REGTEST_INVOICE, amountSats: null, clientRequestId: null, fiat: null, lnurl: null },\n",
         ),
         (
             "      { destination: regtestAddress, amountSats: 5 },\n",
-            "      { destination: regtestAddress, amountSats: 5, clientRequestId: null, fiat: null },\n",
+            "      { destination: regtestAddress, amountSats: 5, clientRequestId: null, fiat: null, lnurl: null },\n",
         ),
     ],
     # In the integration PaymentConfirmation (renumbered 1799190000000) follows SparkSendSignContext, so the test that
@@ -266,4 +279,5 @@ EDITS = {
     ],
 }
 for path, pairs in EDITS.items():
-    edit(path, pairs)
+    # A second entry for the same file carries a `#` suffix.
+    edit(path.split("#")[0], pairs)
