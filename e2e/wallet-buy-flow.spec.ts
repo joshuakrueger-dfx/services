@@ -526,7 +526,9 @@ test.describe('wallet buy flow: waiting and refused states', () => {
 
 // The sizes of SIZES held across with two columns (wallet-trade-kit.css: at most 500px high, at least 4:3 and 480px
 // wide).
-const TWO_COLUMNS = SIZES.filter((size) => size.height <= 500 && size.width >= 480 && size.width / size.height >= 4 / 3);
+const TWO_COLUMNS = SIZES.filter(
+  (size) => size.height <= 500 && size.width >= 480 && size.width / size.height >= 4 / 3,
+);
 
 test.describe('wallet buy flow: the transfer held across', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -558,7 +560,12 @@ test.describe('wallet buy flow: the transfer held across', () => {
         const offset = Math.abs(card.bottom - button.bottom);
         if (offset > 4) problems.push(`card ends ${Math.round(offset)}px off the button's bottom`);
         // The square inside the card, whole, with room around it (its quiet zone inside the code stays).
-        if (square.top < card.top || square.bottom > card.bottom || square.left < card.left || square.right > card.right)
+        if (
+          square.top < card.top ||
+          square.bottom > card.bottom ||
+          square.left < card.left ||
+          square.right > card.right
+        )
           problems.push('square not inside the card');
         return problems;
       });
@@ -583,8 +590,15 @@ test.describe('wallet buy flow: the transfer held across', () => {
       const details = await box('wallet-buy-details');
       const recipient = await box('wallet-buy-recipient-list');
       const notice = await box('wallet-buy-instruction');
-      expect.soft(details && recipient && recipient.x > details.x + details.width, `${size.width}: recipient on the right`).toBe(true);
-      expect.soft(recipient && notice && recipient.y + recipient.height <= notice.y + 1, `${size.width}: recipient above the notice`).toBe(true);
+      expect
+        .soft(details && recipient && recipient.x > details.x + details.width, `${size.width}: recipient on the right`)
+        .toBe(true);
+      expect
+        .soft(
+          recipient && notice && recipient.y + recipient.height <= notice.y + 1,
+          `${size.width}: recipient above the notice`,
+        )
+        .toBe(true);
     }
     await page.setViewportSize({ width: 844, height: 390 });
     await settle(page);
@@ -601,7 +615,9 @@ test.describe('wallet buy flow: the transfer held across', () => {
       shown += 1;
       const notice = await box('wallet-buy-instruction');
       expect.soft(qr && summary && summary.x > qr.x + qr.width, `${size.width}: amount on the right`).toBe(true);
-      expect.soft(summary && notice && summary.y + summary.height <= notice.y + 1, `${size.width}: amount above the notice`).toBe(true);
+      expect
+        .soft(summary && notice && summary.y + summary.height <= notice.y + 1, `${size.width}: amount above the notice`)
+        .toBe(true);
     }
     expect(shown, 'the amount shows on at least one size held across').toBeGreaterThan(0);
     await page.setViewportSize({ width: 390, height: 844 });

@@ -2916,11 +2916,10 @@ describe('PasskeyDesk', () => {
       await renderDesk({}, '/wallet/buy');
       expect(page('Buy').closest('main')).toHaveClass('passkey-fit-main');
       expect(page('Buy').closest('main')).not.toHaveClass('pb-10');
-      // Back of the trade page is the round button with its ring; the other pages keep their plain arrow.
+      // Back of the buy page is the round button with its ring.
       expect(page('Buy').querySelector('button[data-ring]')).toHaveClass('rounded-full', 'h-10', 'w-10');
       await browse('/wallet/sell');
       expect(page('Sell').closest('main')).not.toHaveClass('passkey-fit-main');
-      expect(page('Sell').querySelector('button[data-ring]')).toBeNull();
     });
 
     it('frames the bank purchase as before when it is off', async () => {

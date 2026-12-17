@@ -212,9 +212,7 @@ export function recipientLines(
     { key: 'city', label: translate('screens/kyc', 'City'), value: buy.city },
     { key: 'country', label: translate('screens/payment', 'Country'), value: buy.country },
   ];
-  return lines
-    .map((line) => ({ ...line, value: (line.value ?? '').trim() }))
-    .filter((line) => line.value !== '');
+  return lines.map((line) => ({ ...line, value: (line.value ?? '').trim() })).filter((line) => line.value !== '');
 }
 
 function Unavailable(): JSX.Element {

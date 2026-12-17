@@ -966,6 +966,29 @@
   height: 32px;
 }
 
+/* The compact step: each line of the details on one line, its label before its value, and a smaller copy button, so
+   the nine lines of the transfer (and its notice) fit a phone held across down to 320px high. */
+.wtk-fit[data-density='4'] .wtk-list-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.wtk-fit[data-density='4'] .wtk-list-row dt {
+  flex: none;
+  white-space: nowrap;
+}
+
+.wtk-fit[data-density='4'] .wtk-list-row dd {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wtk-fit[data-density='4'] .wtk-copy {
+  width: 26px;
+  height: 26px;
+}
+
 .wtk-copy[data-copied] {
   color: #1e8449; /* dfxGreen-200 */
 }

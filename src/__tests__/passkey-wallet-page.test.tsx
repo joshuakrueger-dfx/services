@@ -71,7 +71,7 @@ describe('PasskeyWalletPage', () => {
     expect(document.title).toBe('DFX Services');
   });
 
-  it('gives Back of a trade page a ring: round, 40px, navy at 28 %, no fill; focus and disabled stay visible', () => {
+  it('gives Back of the buy page a ring: round, 40px, navy at 28 %, no fill; focus and disabled stay visible', () => {
     const onBack = jest.fn();
     const view = render(<PasskeyWalletPage title="Buy" fit ringBack onBack={onBack} />);
     const back = screen.getByRole('button', { name: 't:Back' });
@@ -90,8 +90,8 @@ describe('PasskeyWalletPage', () => {
     fireEvent.click(back);
     expect(onBack).toHaveBeenCalledTimes(1);
 
-    // A page without it (Receive, Send and the others) keeps the plain arrow.
-    view.rerender(<PasskeyWalletPage title="Receive" fit onBack={onBack} />);
+    // Without ringBack the arrow stays as it was.
+    view.rerender(<PasskeyWalletPage title="Buy" fit onBack={onBack} />);
     const plain = screen.getByRole('button', { name: 't:Back' });
     expect(plain).not.toHaveAttribute('data-ring');
     expect(plain).toHaveClass('h-11', 'w-11', 'rounded-[12px]');

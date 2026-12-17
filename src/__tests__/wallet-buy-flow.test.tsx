@@ -384,7 +384,10 @@ describe('WalletBuyFlow', () => {
     expect(screen.getByTestId('wallet-buy-kyc')).toBeInTheDocument();
     expect(screen.getByTestId('wallet-buy-received')).toHaveTextContent('0.001');
     expect(screen.getByTestId('wallet-trade-rate')).toHaveTextContent('1 BTC = 90000.00 CHF');
-    expect(screen.getByTestId('wallet-buy-rate')).toHaveTextContent('Total fee 1.44 CHF');
+    // The fees of the estimate stand in its details, with their total; none under the rate.
+    expect(screen.getByTestId('wallet-buy-rate')).not.toHaveTextContent('1.44 CHF');
+    fireEvent.click(screen.getByRole('button', { name: /Exchange rate/ }));
+    expect(screen.getByTestId('wallet-trade-fees')).toHaveTextContent('Total fee1.44 CHF');
     expect(primary()).toBeDisabled();
   });
 

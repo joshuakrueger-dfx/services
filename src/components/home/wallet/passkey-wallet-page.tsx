@@ -20,8 +20,8 @@ interface PasskeyWalletPageProps {
   busy?: boolean;
   titleInContent?: boolean;
   fit?: boolean;
-  // The trade pages (owner decision of 2026-12-17): Back as a round 40px button with a navy ring, no fill. The other
-  // wallet pages keep their plain arrow until the owner decides on them.
+  // The wallet's buy page /wallet/buy (owner decision of 2026-12-17): Back as a round 40px button with a navy ring, no
+  // fill.
   ringBack?: boolean;
   onBack: () => void;
 }
