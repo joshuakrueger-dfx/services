@@ -16,6 +16,8 @@
   --wtk-unit: clamp(18px, 2.8dvh, 22px);
   --wtk-ctl: clamp(36px, 5dvh, 44px);
   --wtk-row: clamp(4px, 1.1dvh, 10px);
+  /* The space under the buttons, to the window's edge; held across, the QR card ends at the same height. */
+  --wtk-foot: max(clamp(12px, 2.4dvh, 24px), env(safe-area-inset-bottom, 0px));
 
   box-sizing: border-box;
   display: flex;
@@ -107,11 +109,15 @@
 }
 
 /* The densest step also tightens the frames around the content. */
+.wtk-fit[data-density='3'],
+.wtk-fit[data-density='4'] {
+  --wtk-foot: max(8px, env(safe-area-inset-bottom, 0px));
+}
+
 .wtk-fit[data-density='3'] .wtk-actions,
 .wtk-fit[data-density='4'] .wtk-actions {
   gap: 2px;
   padding-top: 4px;
-  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
 }
 
 /* Nothing left to press on the densest step (only the hidden repetitions): no frame around nothing. */
@@ -131,11 +137,6 @@
 .wtk-fit[data-density='3'] .wtk-list-row .wtk-mono,
 .wtk-fit[data-density='4'] .wtk-list-row .wtk-mono {
   font-size: 13px;
-}
-
-.wtk-fit[data-density='3'] .wtk-list-sub,
-.wtk-fit[data-density='4'] .wtk-list-sub {
-  font-size: 12px;
 }
 
 .wtk-fit[data-density='3'] .wtk-rate,
@@ -199,7 +200,7 @@
   display: grid;
   flex: none;
   gap: 6px;
-  padding: clamp(8px, 1.6dvh, 16px) 0 max(clamp(12px, 2.4dvh, 24px), env(safe-area-inset-bottom, 0px));
+  padding: clamp(8px, 1.6dvh, 16px) 0 var(--wtk-foot);
 }
 
 .wtk-fit[data-qr] .wtk-space-top {
@@ -311,8 +312,41 @@
 
   .wtk-fit[data-density='4'] .wtk-actions {
     padding-top: 2px;
-    padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
   }
+
+  /* The QR card ends where the primary button ends: the left column keeps the space under the buttons, so the card
+     neither reaches the window's edge nor stops short of the button. */
+  .wtk-fit[data-qr] .wtk-col:first-child {
+    padding-bottom: var(--wtk-foot);
+  }
+}
+
+/* Held upright (one column): the recipient's lines continue the list of the bank details, as one card. Held across
+   they are a card of their own in the right column. */
+@media (min-height: 501px), (max-aspect-ratio: 4/3), (max-width: 479.98px) {
+  .wtk-fit:has(.wtk-recipient) .wtk-list:not(.wtk-recipient) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .wtk-recipient {
+    margin-top: calc(-1 * var(--wtk-gap));
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .wtk-recipient > .wtk-list-row:first-child {
+    border-top: 1px solid #eaecf0; /* dfxGray-400 */
+  }
+}
+
+/* The amount of the QR view stands with the notice: on top of the screen held upright, on the right held across. */
+.wtk-summary-side {
+  display: contents;
+}
+
+.wtk-summary-side > .wtk-summary {
+  order: -1;
 }
 
 /* Below a window 320px high held across even the compact step may not fit: then the content area scrolls, never cut
@@ -604,16 +638,6 @@
   overflow-wrap: anywhere;
 }
 
-.wtk-rate-fee {
-  font-size: 13px;
-  color: #124370; /* dfxBlue-400 */
-}
-
-.wtk-fit[data-density='3'] .wtk-rate-fee,
-.wtk-fit[data-density='4'] .wtk-rate-fee {
-  display: none;
-}
-
 .wtk-rate-control {
   display: flex;
   flex: none;
@@ -895,13 +919,6 @@
   letter-spacing: 0.02em;
 }
 
-.wtk-list-sub {
-  display: block;
-  font-size: 13px;
-  font-weight: 400;
-  color: #124370; /* dfxBlue-400 */
-}
-
 /* An IBAN on one line (fitScreen shrinks it, not below 12px); still too long, it breaks only between its groups of
    four, balanced, so the second line never holds a lone group. */
 .wtk-iban {
@@ -947,6 +964,29 @@
 .wtk-fit[data-density='4'] .wtk-copy {
   width: 32px;
   height: 32px;
+}
+
+/* The compact step: each line of the details on one line, its label before its value, and a smaller copy button, so
+   the nine lines of the transfer (and its notice) fit a phone held across down to 320px high. */
+.wtk-fit[data-density='4'] .wtk-list-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.wtk-fit[data-density='4'] .wtk-list-row dt {
+  flex: none;
+  white-space: nowrap;
+}
+
+.wtk-fit[data-density='4'] .wtk-list-row dd {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wtk-fit[data-density='4'] .wtk-copy {
+  width: 26px;
+  height: 26px;
 }
 
 .wtk-copy[data-copied] {
