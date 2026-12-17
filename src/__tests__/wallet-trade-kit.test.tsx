@@ -480,13 +480,15 @@ describe('trade parts', () => {
 
 describe('RateDisclosure', () => {
   const texts = { key: 'Exchange rate', details: 'Details' };
-  const pending = { title: 'Loading offer', subtitle: 'The fees follow', details: 'Fees come with the offer.' };
+  const pending = { title: 'Loading offer', details: 'Fees come with the offer.' };
 
   it('shows the pending offer and opens its details in place', () => {
     render(<RateDisclosure texts={texts} pending={pending} testId="rate" />);
     const toggle = screen.getByRole('button', { name: /Exchange rate/ });
     expect(screen.getByTestId('wallet-trade-rate')).toHaveTextContent('Loading offer');
-    expect(screen.getByText('The fees follow')).toBeInTheDocument();
+    // Under the rate only the rate and Details: no line of the fees.
+    expect(toggle).toHaveTextContent(/^Exchange rateLoading offerDetails$/);
+    expect(document.querySelector('.wtk-rate-fee')).toBeNull();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -495,10 +497,9 @@ describe('RateDisclosure', () => {
     expect(screen.queryByTestId('wallet-trade-fees')).not.toBeInTheDocument();
   });
 
-  it('shows the rate, the total and the fee lines with hint and both disclaimers', () => {
+  it('shows the rate, and the fee lines with their total, hint and both disclaimers only in the details', () => {
     const quote = {
       rate: '1 BTC = 86 420.50 CHF',
-      totalFee: 'Total fee 1.44 CHF',
       rows: [
         { label: 'DFX fee', value: '0.99 CHF (0.99%)' },
         { label: 'Total fee', value: '1.44 CHF', total: true },
@@ -509,7 +510,12 @@ describe('RateDisclosure', () => {
     };
     const { rerender } = render(<RateDisclosure texts={texts} pending={pending} quote={quote} />);
     expect(screen.getByTestId('wallet-trade-rate')).toHaveTextContent('1 BTC = 86 420.50 CHF');
+    // Closed, no fee shows: the total stands only in the open details.
+    expect(screen.queryByText(/1\.44 CHF/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Exchange rate/ }));
+    expect(screen.getByRole('button', { name: /Exchange rate/ })).toHaveTextContent(
+      /^Exchange rate1 BTC = 86 420\.50 CHFDetails$/,
+    );
     expect(screen.getByText('DFX fee').tagName).toBe('DT');
     expect(screen.getByText('0.99 CHF (0.99%)')).not.toHaveClass('wtk-fees-total');
     expect(screen.getByText('1.44 CHF')).toHaveClass('wtk-fees-total');

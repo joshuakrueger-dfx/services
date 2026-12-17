@@ -524,6 +524,90 @@ test.describe('wallet buy flow: waiting and refused states', () => {
   });
 });
 
+// The sizes of SIZES held across with two columns (wallet-trade-kit.css: at most 500px high, at least 4:3 and 480px
+// wide).
+const TWO_COLUMNS = SIZES.filter((size) => size.height <= 500 && size.width >= 480 && size.width / size.height >= 4 / 3);
+
+test.describe('wallet buy flow: the transfer held across', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+  test.describe.configure({ timeout: 120_000 });
+
+  // The QR card ends where the primary button ends (the same distance to the window's edge), never at the edge, and its
+  // square shows whole with its quiet zone.
+  test('the QR card ends with the primary button, not at the window edge', async ({ page }) => {
+    await openForm(page, 'ok');
+    await openTransfer(page);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await settle(page);
+    await shot(page, 'wallet-buy-transfer-844.png');
+    await page.getByRole('button', { name: 'QR Code' }).click();
+    await expect(page.getByTestId('wallet-buy-qr')).toBeVisible();
+    await settle(page);
+    await shot(page, 'wallet-buy-transfer-qr-844.png');
+    const failures: string[] = [];
+    for (const size of TWO_COLUMNS) {
+      await page.setViewportSize(size);
+      await settle(page);
+      const found = await page.evaluate(() => {
+        const card = (document.querySelector('[data-testid="wallet-buy-qr"]') as HTMLElement).getBoundingClientRect();
+        const square = (document.querySelector('.wtk-qr-square') as HTMLElement).getBoundingClientRect();
+        const button = (document.querySelector('.wtk-actions .wtk-primary') as HTMLElement).getBoundingClientRect();
+        const problems: string[] = [];
+        const gap = window.innerHeight - card.bottom;
+        if (gap < 8) problems.push(`card ends ${Math.round(gap)}px above the window edge`);
+        const offset = Math.abs(card.bottom - button.bottom);
+        if (offset > 4) problems.push(`card ends ${Math.round(offset)}px off the button's bottom`);
+        // The square inside the card, whole, with room around it (its quiet zone inside the code stays).
+        if (square.top < card.top || square.bottom > card.bottom || square.left < card.left || square.right > card.right)
+          problems.push('square not inside the card');
+        return problems;
+      });
+      if (found.length > 0) failures.push(`${size.width}x${size.height}: ${found.join('; ')}`);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect
+      .soft(failures, `QR card: ${failures.length} of ${TWO_COLUMNS.length} sizes held across end wrong`)
+      .toEqual([]);
+  });
+
+  // Details: the five lines of the recipient stand as a list of their own in the right column, above the notice;
+  // amount, remittance info, IBAN and BIC stay on the left. QR view: the amount stands on the right above the notice;
+  // the recipient list never shows there.
+  test('the recipient lines and the amount stand on the right, above the notice', async ({ page }) => {
+    await openForm(page, 'ok');
+    await openTransfer(page);
+    const box = async (testId: string) => page.getByTestId(testId).boundingBox();
+    for (const size of TWO_COLUMNS) {
+      await page.setViewportSize(size);
+      await settle(page);
+      const details = await box('wallet-buy-details');
+      const recipient = await box('wallet-buy-recipient-list');
+      const notice = await box('wallet-buy-instruction');
+      expect.soft(details && recipient && recipient.x > details.x + details.width, `${size.width}: recipient on the right`).toBe(true);
+      expect.soft(recipient && notice && recipient.y + recipient.height <= notice.y + 1, `${size.width}: recipient above the notice`).toBe(true);
+    }
+    await page.setViewportSize({ width: 844, height: 390 });
+    await settle(page);
+    await page.getByRole('button', { name: 'QR Code' }).click();
+    await expect(page.getByTestId('wallet-buy-recipient-list')).toHaveCount(0);
+    let shown = 0;
+    for (const size of TWO_COLUMNS) {
+      await page.setViewportSize(size);
+      await settle(page);
+      const qr = await box('wallet-buy-qr');
+      // The densest steps leave the amount out (it repeats the offer); where it shows, it stands on the right.
+      const summary = await box('wallet-buy-summary');
+      if (!summary) continue;
+      shown += 1;
+      const notice = await box('wallet-buy-instruction');
+      expect.soft(qr && summary && summary.x > qr.x + qr.width, `${size.width}: amount on the right`).toBe(true);
+      expect.soft(summary && notice && summary.y + summary.height <= notice.y + 1, `${size.width}: amount above the notice`).toBe(true);
+    }
+    expect(shown, 'the amount shows on at least one size held across').toBeGreaterThan(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+  });
+});
+
 test.describe('wallet buy flow: below a window 320px high held across', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
   test.describe.configure({ timeout: 120_000 });

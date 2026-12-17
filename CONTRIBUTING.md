@@ -2020,6 +2020,12 @@ With the switch `walletBuyFlow` on, `/wallet/buy` shows the wallet's own bank pu
 of 2026-12-17): verification, a limit, missing data and every other reason a quote names are explained in a notice of
 its own without a button, the main button stays off, and the page opens neither the KYC steps, `/profile` nor a support
 issue; a refused DFX login locks the wallet, which signs in again, instead of `/login`.
+A buy at DFX is not binding: a buy that gets no transfer drops out after the API's waiting days (7,
+`txRequestWaitingExpiryDays`). So no text of the wallet buy calls a step or the confirmation binding or "not binding
+yet" (owner decision of 2026-12-17): no sentence under "Continue to transfer", "I have transferred" or "Check again".
+The same decision keeps the fees out of the line under the exchange rate (only the opened details list them, with their
+total) and shows the recipient of the transfer in five lines that are copied one by one (recipient, address, postal
+code, city, country; a line without a value is left out).
 
 ## Password wallets are equal to PRF wallets
 
