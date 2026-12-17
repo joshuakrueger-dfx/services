@@ -99,7 +99,7 @@ jest.mock('../components/home/wallet/passkey-scanned-destination', () => ({
 }));
 
 import type { WalletDestination } from '@dfx.swiss/core';
-import { SPARK_OPEN_UNBOUND } from '../components/home/wallet/passkey-spark-open';
+import { SPARK_OPEN_SIGNED, SPARK_OPEN_UNBOUND } from '../components/home/wallet/passkey-spark-open';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { PasskeySpark } from '../components/home/wallet/passkey-spark';
 import PasskeySparkSend, {
@@ -122,6 +122,7 @@ import PasskeySparkSend, {
 } from '../components/home/wallet/passkey-spark-send';
 import {
   PASSKEY_ERROR_LNURL_MISMATCH,
+  PASSKEY_ERROR_SEND_SIGNED,
   PASSKEY_ERROR_SEND_UNCONFIRMED,
   PASSKEY_ERROR_SIGN_CHECK,
   PASSKEY_ERROR_ANSWER_TOO_LARGE,
@@ -1222,6 +1223,21 @@ describe('PasskeySparkSend: a failed payment', () => {
     });
   });
 
+  // A1: the package refuses a payment this device signed before; the page never tries it again, it offers a new scan
+  // with the warning that the earlier payment may still complete.
+  it('offers no Try again for a payment this device signed before, only a new scan with the warning', async () => {
+    await show(spark(failed({ code: 'spark-send-signed' })), invoice);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(PASSKEY_ERROR_SEND_SIGNED);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    actions.resetSend.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Scan the code again' }));
+    expect(actions.resetSend).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(actions.retrySend).not.toHaveBeenCalled();
+    expect(actions.send).not.toHaveBeenCalled();
+  });
+
   it('offers no Try again for a refusal wallet-api calls final', async () => {
     await show(
       spark(failed({ code: 'InsufficientFunds', userMessage: 'Your balance is not enough.', retryable: false })),
@@ -1312,6 +1328,32 @@ describe('PasskeySparkSend without a destination: the unfinished payments wallet
     expect(entry).toHaveAttribute('data-resume', 'takeUp');
     expect(within(entry).getByRole('button', { name: 'Continue this payment' })).toBeInTheDocument();
     expect(within(entry).queryByRole('button', { name: 'Decline this payment' })).not.toBeInTheDocument();
+  });
+
+  // A1 of the security review: wallet-api lists a payment this device signed before as unsigned again (a new send id).
+  // The package lists it decline-only with `deviceSigned`; the page warns that the earlier payment may still complete.
+  it('warns for a payment this device signed before and never offers to continue it', async () => {
+    const relisted = listed({ id: 'send-2', clientRequestId: null, deviceSigned: true });
+    await show(
+      spark({ stage: 'idle' }, 'running', sendsView([relisted, listed({ id: 'send-3', clientRequestId: null })])),
+    );
+
+    const [signed, unbound] = entries();
+    expect(signed).toHaveAttribute('data-resume', 'declineOnly');
+    expect(signed).toHaveAttribute('data-device-signed', 'true');
+    expect(signed).toHaveTextContent(SPARK_OPEN_SIGNED);
+    expect(signed).not.toHaveTextContent(SPARK_OPEN_UNBOUND);
+    expect(unbound).not.toHaveAttribute('data-device-signed');
+    expect(unbound).toHaveTextContent(SPARK_OPEN_UNBOUND);
+    expect(
+      within(signed)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Decline this payment', 'Scan the code again']);
+    fireEvent.click(within(signed).getByRole('button', { name: 'Scan the code again' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(actions.resumeSend).not.toHaveBeenCalled();
+    expect(actions.send).not.toHaveBeenCalled();
   });
 
   it('offers only the decline for a prepared send without a request id, and nothing for a requested one', async () => {
@@ -1428,6 +1470,19 @@ describe('PasskeySparkSend without a destination: the unfinished payments wallet
     expect(actions.declineOpenSend).toHaveBeenCalledWith('send-1');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onDone).toHaveBeenCalledTimes(1);
+    actions.resetSend.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Scan the code again' }));
+    expect(actions.resetSend).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(actions.resumeSend).not.toHaveBeenCalled();
+  });
+
+  it('warns after the send when the list names it as signed by this device before', async () => {
+    await show(spark(followed('open'), 'running', sendsView([listed({ clientRequestId: null, deviceSigned: true })])));
+    const done = screen.getByTestId('passkey-spark-send-done');
+    expect(done).toHaveAttribute('data-outcome', 'signed');
+    expect(screen.getByRole('status')).toHaveTextContent(SPARK_OPEN_SIGNED);
+    expect(screen.queryByRole('button', { name: 'Continue this payment' })).not.toBeInTheDocument();
     actions.resetSend.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Scan the code again' }));
     expect(actions.resetSend).toHaveBeenCalledTimes(1);

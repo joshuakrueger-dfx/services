@@ -4,6 +4,7 @@ import type { SparkWalletInterface } from '@dfx.swiss/react';
 import { useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { shortMiddle } from './passkey-bitcoin';
+import { PASSKEY_ERROR_SEND_SIGNED } from './passkey-error-text';
 import { usePasskeySpark } from './passkey-spark';
 import { PRIMARY, QUIET } from './passkey-spark-receive';
 import { DangerNotice } from './passkey-transfer';
@@ -13,7 +14,9 @@ import { DangerNotice } from './passkey-transfer';
 // of 2026-12-11: this list is the source of truth for an unfinished payment; the app keeps nothing about a payment in
 // the browser beyond the memory of the running page. What can be done with a row is what the package answers for it
 // (`sparkSendResume`): a signed send is only followed, an unsigned one with a request id is taken up again, and one
-// without a request id can only be declined or left to expire. wallet-api declines only a prepared send.
+// without a request id can only be declined or left to expire. wallet-api declines only a prepared send. A row the
+// package marks `deviceSigned` (this device signed a package of that payment before) is decline-only with a warning
+// that the earlier payment may still complete.
 
 export const SPARK_OPEN_HINT = 'A Lightning payment is unfinished';
 export const SPARK_OPEN_TITLE = 'Unfinished Lightning payments';
@@ -27,6 +30,10 @@ export const SPARK_OPEN_FAILED = 'The unfinished payments could not be updated.'
 export const SPARK_OPEN_UNBOUND =
   'This payment cannot be continued here: this device does not hold the code it was started with. Decline it, or scan the code again to pay.';
 export const SPARK_OPEN_SCAN_AGAIN = 'Scan the code again';
+// An unsigned payment of which this device signed a package before (`deviceSigned` of the package's list): wallet-api
+// lists it as not signed, but the earlier package may still be paid. It is never signed again; a new scan is a new
+// payment.
+export const SPARK_OPEN_SIGNED = PASSKEY_ERROR_SEND_SIGNED;
 
 // What the wallet says about a row, by the package's answer for it.
 const RESUME_TEXTS: Record<string, string> = {
@@ -54,10 +61,20 @@ export function sparkSendCanBeTakenUp(open: WalletSparkSend[], sendId: string): 
   return listed !== undefined && sparkSendResume(listed) === 'takeUp';
 }
 
-// Whether the list names the send as one this device can only decline (no code of it held here).
+// Whether the list names the send as one this device can only decline (no code of it held here, or signed before).
 export function sparkSendDeclineOnly(open: WalletSparkSend[], sendId: string): boolean {
   const listed = open.find((send) => send.id === sendId);
   return listed !== undefined && sparkSendResume(listed) === 'declineOnly';
+}
+
+// Whether the list names the send as one of which this device signed a package before (`deviceSigned`).
+export function sparkSendDeviceSigned(open: WalletSparkSend[], sendId: string): boolean {
+  return open.find((send) => send.id === sendId)?.deviceSigned === true;
+}
+
+// What the wallet says about a row.
+function resumeText(send: WalletSparkSend, resume: string): string {
+  return send.deviceSigned === true ? SPARK_OPEN_SIGNED : RESUME_TEXTS[resume];
 }
 
 // The hint that a Lightning payment is unfinished, on the wallet home and on the send page. It renders nothing
@@ -123,6 +140,7 @@ export function PasskeySparkOpenSends({
                 key={send.id}
                 data-testid="passkey-spark-open-send"
                 data-resume={resume}
+                data-device-signed={send.deviceSigned === true ? 'true' : undefined}
                 className="grid gap-2 rounded-[16px] bg-dfxGray-300 p-4"
               >
                 <p className="break-words font-semibold text-dfxBlue-800">
@@ -130,7 +148,7 @@ export function PasskeySparkOpenSends({
                   {amount === undefined ? '' : ` · ${amount}`}
                 </p>
                 <p className="text-sm text-dfxBlue-400">{new Date(send.createdAt).toLocaleString(locale)}</p>
-                <p className="text-sm leading-[1.43] text-dfxBlue-800">{t(RESUME_TEXTS[resume])}</p>
+                <p className="text-sm leading-[1.43] text-dfxBlue-800">{t(resumeText(send, resume))}</p>
                 {resume === 'declineOnly' ? null : (
                   <button
                     type="button"

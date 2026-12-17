@@ -5,17 +5,21 @@ import { PRIMARY, QUIET } from './passkey-spark-receive';
 import { DangerNotice } from './passkey-transfer';
 
 // The merchant confirmation of scan to pay: the prepared send of a lookup, as the device checked it before the user is
-// asked (`lnurl` of the package's prepared send, README of @dfx.swiss/wallet, "Scan to pay"). The receiver is the
-// description the device found bound to the invoice (the `text/plain` entry of the metadata whose hash the invoice
-// carries); the name the receiver gives and the fiat amount stand next to it and are only shown. The sats, the fee and
-// the total are those the device signs after the yes; the invoice runs out at `expiresAt` (the earlier of the quote's
+// asked (`lnurl` of the package's prepared send, README of @dfx.swiss/wallet, "Scan to pay"). Only fields the device
+// verified are shown (security review A2): the receiver is the description the device found bound to the invoice (the
+// `text/plain` entry of the metadata whose hash the invoice carries); the fiat amount is the one the package read from
+// that bound text (the DFX API's `<payee> - <CCY> <amount>`), shown after the sats as the amount the invoice text names;
+// the server is the host of the scanned code. wallet-api's merchant name, fiat amount and host are never shown. The
+// sats are the headline; they, the fee and the total are those the device signs after the yes; the invoice runs out
+// at `expiresAt` (the earlier of the quote's
 // and the invoice's expiry), and after that the payment can only go on with a new invoice of the same target. The
 // confirming click calls the package's confirmSend itself, so the passkey prompt of "passkey before every payment"
 // opens inside the click (owner decision E6). This view computes no amount and decides nothing about the payment.
 
 export const SPARK_MERCHANT_BOUND =
   'The receiver and the amount are those of the invoice your wallet checked. Nothing is paid before you confirm.';
-export const SPARK_MERCHANT_NAMED = 'Name given by the receiver: {{name}}';
+// The fiat amount the bound invoice text names (never wallet-api's word).
+export const SPARK_MERCHANT_FIAT = 'Amount in the invoice text';
 export const SPARK_MERCHANT_VALID = 'Valid for {{time}}';
 export const SPARK_MERCHANT_EXPIRED = 'This invoice has run out. Nothing was paid.';
 export const SPARK_MERCHANT_PAYING = 'Paying {{merchant}}…';
@@ -40,12 +44,6 @@ export function sparkFiatText(fiat: { asset: string; amount: number }, locale: s
   } catch {
     return `${fiat.amount} ${fiat.asset}`;
   }
-}
-
-// The name the receiver gives, when it says more than the bound description.
-export function sparkMerchantName(shown: SparkWalletLnurlShown): string | undefined {
-  const name = shown.merchant?.displayName ?? shown.merchant?.recipientName;
-  return name && name !== shown.description ? name : undefined;
 }
 
 function Rows({ rows }: { rows: [string, string][] }): JSX.Element {
@@ -103,10 +101,8 @@ export function PasskeySparkMerchantConfirm({
   }, []);
   const left = sparkSecondsLeft(shown.expiresAt, now);
   const expired = left === 0;
-  const name = sparkMerchantName(shown);
 
   const rows: [string, string][] = [];
-  if (shown.fiat) rows.push([t('Amount'), sparkFiatText(shown.fiat, locale)]);
   if (complete) {
     rows.push(
       [t('Amount (sats)'), `${prepared.amountSat} ${t('sats')}`],
@@ -114,7 +110,8 @@ export function PasskeySparkMerchantConfirm({
       [t('Total'), `${prepared.totalSat} ${t('sats')}`],
     );
   }
-  rows.push([t(SPARK_MERCHANT_SERVER), shown.host]);
+  if (shown.fiat) rows.push([t(SPARK_MERCHANT_FIAT), sparkFiatText(shown.fiat, locale)]);
+  if (shown.host) rows.push([t(SPARK_MERCHANT_SERVER), shown.host]);
 
   return (
     <div className="grid gap-3" data-testid="passkey-spark-merchant-confirm">
@@ -123,11 +120,6 @@ export function PasskeySparkMerchantConfirm({
         <h2 className="text-[24px] font-bold leading-[1.2] text-dfxBlue-800" data-testid="passkey-spark-merchant">
           {shown.description}
         </h2>
-        {name !== undefined ? (
-          <p className="text-sm leading-[1.43] text-dfxGray-800" data-testid="passkey-spark-merchant-name">
-            {t(SPARK_MERCHANT_NAMED, { name })}
-          </p>
-        ) : null}
         {complete ? (
           <p className="text-[32px] font-bold leading-[1.1] tabular-nums text-dfxBlue-800">
             {prepared.totalSat} {t('sats')}
@@ -186,9 +178,9 @@ export function SparkMerchantStatus({
   const { translate, locale } = useSettingsContext();
   const t = (key: string, values?: Record<string, string | number>) => translate('screens/home', key, values);
   const rows: [string, string][] = [];
-  if (shown.fiat) rows.push([t('Amount'), sparkFiatText(shown.fiat, locale)]);
   if (typeof amountSat === 'number') rows.push([t('Amount (sats)'), `${amountSat} ${t('sats')}`]);
   if (typeof feeSat === 'number') rows.push([t('Fee'), `${feeSat} ${t('sats')}`]);
+  if (shown.fiat) rows.push([t(SPARK_MERCHANT_FIAT), sparkFiatText(shown.fiat, locale)]);
   return (
     <div className="grid gap-3" data-testid={paid ? 'passkey-spark-merchant-paid' : 'passkey-spark-merchant-paying'}>
       <h2 className="pt-4 text-center text-base font-semibold text-dfxBlue-800">

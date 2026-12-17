@@ -1121,6 +1121,9 @@ test.describe('Passkey business history', () => {
   test('lists a Lightning payment in the same history and shows what wallet-api names of it', async ({ page }) => {
     await openBusinessWallet(page);
     const row = page.getByRole('button', { name: /Received/ }).filter({ hasText: '0.00021' });
+    // The home shows the newest entries first; the Lightning payment is older and comes with "Show more".
+    const more = page.getByRole('button', { name: 'Show more', exact: true });
+    while ((await row.count()) === 0 && (await more.count()) > 0) await more.click();
     await row.scrollIntoViewIfNeeded();
     await expect(row).toBeVisible();
     await shot(page, 'passkey-business-history-lightning.png');
@@ -1982,6 +1985,8 @@ interface SparkFixture {
   // stays open ('hold') or gives nothing ('declined').
   // 'swap-cap': the payment needs a leaf swap above the cap, which the device refuses before the user is asked.
   // 'lookup-expired': a send of a scan-to-pay lookup that wallet-api refuses with 410 SparkInvoiceExpired.
+  // 'signed-before': the same payment intent again after the device signed a package of it (security review A1): the
+  // package refuses it with spark-send-signed before anything is created.
   send?:
     | 'hold'
     | 'retryable'
@@ -1989,6 +1994,7 @@ interface SparkFixture {
     | 'open'
     | 'swap-cap'
     | 'lookup-expired'
+    | 'signed-before'
     | {
         // 'incomplete': the prepared send names no fee and no total. 'swap': it needs a leaf swap first.
         prepared: 'sats' | 'fiat' | 'renewed' | 'incomplete' | 'swap';
@@ -2196,6 +2202,9 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
               };
         options.onProgress({ stage: 'preparing', clientRequestId, sendId });
         if (mode === undefined || mode === 'hold') return new Promise(() => undefined);
+        if (mode === 'signed-before') {
+          throw Object.assign(new Error('This device already signed this payment'), { code: 'spark-send-signed' });
+        }
         if (mode === 'swap-cap') {
           throw Object.assign(new Error('swap too large'), {
             code: 'spark-swap-too-large',
@@ -2827,7 +2836,8 @@ test.describe('Passkey send destination states', () => {
     });
     await enterDestination(page, `bitcoin:${SEND_DESTINATION}?amount=0.0001`, 'Bitcoin address');
     const amount = page.getByTestId('passkey-send-amount');
-    await expect(amount.getByLabel('Amount (sats)')).toHaveValue('10000');
+    // The amount opens in BTC (walletBtcAmount, on in test.json): the 10000 sats of the code are 0.0001 BTC.
+    await expect(amount.getByLabel('Amount (BTC)')).toHaveValue('0.0001');
     await expect(page.getByTestId('passkey-send-amount-from-code')).toBeVisible();
     await shot(page, 'passkey-send-amount-from-code.png');
   });
@@ -3040,6 +3050,18 @@ test.describe('Passkey Lightning payment states', () => {
     );
     await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
     await shot(page, 'passkey-lightning-swap-cap.png');
+  });
+
+  // Security review A1: a payment this device signed before is never signed again; only a new scan, with the warning
+  // that the earlier payment may still complete.
+  test('says that the device already signed the payment, and offers only a new scan', async ({ page }) => {
+    await startLightning(page, { ...SPARK_RUNNING, send: 'signed-before' });
+    const failed = page.getByTestId('passkey-spark-send-failed');
+    await expect(failed).toHaveAttribute('data-code', 'spark-send-signed');
+    await expect(failed).toContainText('This device already signed this payment, and it may still complete.');
+    await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Scan the code again', exact: true })).toBeVisible();
+    await shot(page, 'passkey-lightning-signed-before.png');
   });
 
   test('says that the package after the swap is not the confirmed payment, with a new offer', async ({ page }) => {
@@ -3277,6 +3299,14 @@ test.describe('Passkey scan to pay states', () => {
     });
     await expect(view.getByTestId('passkey-spark-merchant')).toHaveText('Café Paradeplatz - CHF 15.00');
     await expect(view.getByRole('timer')).toHaveText('Valid for 4:05');
+    // Security review A2: the sats first, then the fiat amount the bound invoice text names, then the scanned server.
+    await expect(view.locator('dt')).toHaveText([
+      'Amount (sats)',
+      'Fee',
+      'Total',
+      'Amount in the invoice text',
+      'Server',
+    ]);
     await shot(page, 'passkey-scan-confirm.png');
     await view.getByRole('button', { name: 'Confirm and send', exact: true }).click();
     await expect(page.getByTestId('passkey-spark-merchant-paying')).toContainText('Paying Café Paradeplatz');
@@ -3440,6 +3470,21 @@ test.describe('Passkey unfinished Lightning payment states', () => {
     await expect(list.getByRole('button', { name: 'Scan the code again', exact: true })).toHaveCount(1);
     await expect(list).toContainText('this device does not hold the code it was started with');
     await shot(page, 'passkey-lightning-open-list.png');
+  });
+
+  // Security review A1: wallet-api lists a payment this device signed before as unsigned again; the package lists it
+  // decline-only with `deviceSigned`, and the page warns that the earlier payment may still complete.
+  test('warns for a payment this device signed before, and never offers to continue it', async ({ page }) => {
+    const list = await openList(page, {
+      ...SPARK_RUNNING,
+      openSends: [openSend({ clientRequestId: null, deviceSigned: true })],
+    });
+    const entry = list.getByTestId('passkey-spark-open-send');
+    await expect(entry).toHaveAttribute('data-device-signed', 'true');
+    await expect(entry).toContainText('This device already signed this payment, and it may still complete.');
+    await expect(entry.getByRole('button', { name: 'Continue this payment', exact: true })).toHaveCount(0);
+    await expect(entry.getByRole('button', { name: 'Scan the code again', exact: true })).toBeVisible();
+    await shot(page, 'passkey-lightning-open-signed.png');
   });
 
   test('shows the empty list after the last unfinished payment was declined', async ({ page }) => {

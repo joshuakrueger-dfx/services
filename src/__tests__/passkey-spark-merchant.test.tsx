@@ -22,8 +22,8 @@ import {
   SPARK_MERCHANT_EXPIRED,
   SparkMerchantStatus,
   sparkCountdown,
+  SPARK_MERCHANT_FIAT,
   sparkFiatText,
-  sparkMerchantName,
   sparkSecondsLeft,
 } from '../components/home/wallet/passkey-spark-merchant';
 
@@ -114,26 +114,24 @@ describe('the figures of the merchant confirmation', () => {
     expect(sparkFiatText({ asset: 'CHF', amount: 15 }, 'en-US')).toMatch(/^CHF\s15\.00$/);
     expect(sparkFiatText({ asset: 'not a currency', amount: 15 }, 'en-US')).toBe('15 not a currency');
   });
-
-  it('names the receiver by its given name only where it says more than the bound description', () => {
-    expect(sparkMerchantName(shown)).toBe('Café Paradeplatz');
-    expect(sparkMerchantName({ ...shown, merchant: { recipientName: 'Paradeplatz AG' } })).toBe('Paradeplatz AG');
-    expect(sparkMerchantName({ ...shown, merchant: { displayName: 'Shop', recipientName: 'Shop AG' } })).toBe('Shop');
-    expect(sparkMerchantName({ ...shown, merchant: { displayName: shown.description } })).toBeUndefined();
-    expect(sparkMerchantName({ ...shown, merchant: { displayName: '' } })).toBeUndefined();
-    expect(sparkMerchantName({ ...shown, merchant: {} })).toBeUndefined();
-    expect(sparkMerchantName({ ...shown, merchant: null })).toBeUndefined();
-  });
 });
 
 describe('PasskeySparkMerchantConfirm', () => {
-  it('shows the bound receiver, the amount in fiat and sats, the fee, the total, the server and the time left', () => {
+  it('shows the bound receiver, the sats first, the fee, the total, the fiat of the invoice text, the server and the time left', () => {
     show();
     expect(screen.getByTestId('passkey-spark-merchant')).toHaveTextContent('Café Paradeplatz - CHF 15.00');
-    expect(screen.getByTestId('passkey-spark-merchant-name')).toHaveTextContent(
-      'Name given by the receiver: Café Paradeplatz',
-    );
-    expect(row('Amount')).toHaveTextContent(/CHF\s15\.00/);
+    // No name of wallet-api's beside the bound receiver (A2).
+    expect(screen.queryByTestId('passkey-spark-merchant-name')).not.toBeInTheDocument();
+    expect(screen.queryByText('Amount', { selector: 'dt' })).not.toBeInTheDocument();
+    expect(row(SPARK_MERCHANT_FIAT)).toHaveTextContent(/CHF\s15\.00/);
+    // The sats are the headline and the first rows; the fiat amount of the bound text follows them.
+    expect(Array.from(document.querySelectorAll('dt')).map((term) => term.textContent)).toEqual([
+      'Amount (sats)',
+      'Fee',
+      'Total',
+      SPARK_MERCHANT_FIAT,
+      'Server',
+    ]);
     expect(row('Amount (sats)')).toHaveTextContent('21000 sats');
     expect(row('Fee')).toHaveTextContent('12 sats');
     expect(row('Total')).toHaveTextContent('21012 sats');
@@ -144,10 +142,10 @@ describe('PasskeySparkMerchantConfirm', () => {
     expect(screen.queryByTestId('passkey-spark-merchant-expired')).not.toBeInTheDocument();
   });
 
-  it('shows neither fiat nor a given name where the payment request names none', () => {
-    show({ fiat: null, merchant: null });
-    expect(screen.queryByText('Amount', { selector: 'dt' })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('passkey-spark-merchant-name')).not.toBeInTheDocument();
+  it('shows neither fiat nor a server where the device verified none', () => {
+    show({ fiat: null, merchant: null, host: '' });
+    expect(screen.queryByText(SPARK_MERCHANT_FIAT, { selector: 'dt' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Server', { selector: 'dt' })).not.toBeInTheDocument();
     expect(row('Amount (sats)')).toHaveTextContent('21000 sats');
   });
 
@@ -223,11 +221,11 @@ describe('PasskeySparkMerchantConfirm', () => {
 });
 
 describe('SparkMerchantStatus', () => {
-  it('says to whom the payment is on its way, with the fiat amount', () => {
+  it('says to whom the payment is on its way, with the fiat amount of the invoice text', () => {
     render(<SparkMerchantStatus shown={shown} paid={false} />);
     expect(screen.getByTestId('passkey-spark-merchant-paying')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Paying Café Paradeplatz - CHF 15.00…');
-    expect(row('Amount')).toHaveTextContent(/CHF\s15\.00/);
+    expect(row(SPARK_MERCHANT_FIAT)).toHaveTextContent(/CHF\s15\.00/);
     expect(screen.queryByText('Fee', { selector: 'dt' })).not.toBeInTheDocument();
   });
 
@@ -237,6 +235,11 @@ describe('SparkMerchantStatus', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Paid to Café Paradeplatz - CHF 15.00');
     expect(row('Amount (sats)')).toHaveTextContent('21000 sats');
     expect(row('Fee')).toHaveTextContent('12 sats');
+    expect(Array.from(document.querySelectorAll('dt')).map((term) => term.textContent)).toEqual([
+      'Amount (sats)',
+      'Fee',
+      SPARK_MERCHANT_FIAT,
+    ]);
   });
 
   it('shows no rows when nothing is named', () => {

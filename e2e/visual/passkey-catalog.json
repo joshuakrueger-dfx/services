@@ -2169,6 +2169,12 @@
       "description": "A payment that would need a swap above 1,000,000 sats is refused before anything is asked, with the sentence of the cap and Back, no Try again"
     },
     {
+      "id": "lightning-signed-before",
+      "source": "src/components/home/wallet/passkey-spark-send.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-signed-before",
+      "description": "The same payment again after this device signed a package of it: nothing is signed, the warning that the earlier payment may still complete, Scan the code again, no Try again"
+    },
+    {
       "id": "lightning-swap-changed",
       "source": "src/components/home/wallet/passkey-spark-send.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-swap-changed",
@@ -2316,7 +2322,7 @@
       "id": "scan-confirm",
       "source": "src/components/home/wallet/passkey-spark-merchant.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-scan-confirm",
-      "description": "Scan to pay: the merchant confirmation with the bound description, fiat and sats, fee, total, server and the time left"
+      "description": "Scan to pay: the merchant confirmation with the bound description, the sats first (amount, fee, total), then the fiat amount the bound invoice text names and the scanned server, and the time left; nothing of wallet-api's offer"
     },
     {
       "id": "scan-confirm-expired",
@@ -2328,13 +2334,13 @@
       "id": "scan-paying",
       "source": "src/components/home/wallet/passkey-spark-send.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-scan-paying",
-      "description": "Scan to pay: the confirmed payment on its way, with the receiver the user confirmed"
+      "description": "Scan to pay: the confirmed payment on its way, with the receiver the user confirmed and the fiat amount of the bound invoice text"
     },
     {
       "id": "scan-paid",
       "source": "src/components/home/wallet/passkey-spark-send.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-scan-paid",
-      "description": "Scan to pay: the paid state with the receiver, the fiat amount, the sats and the fee"
+      "description": "Scan to pay: the paid state with the receiver, the sats, the fee and the fiat amount of the bound invoice text"
     },
     {
       "id": "scan-unreachable",
@@ -2377,6 +2383,12 @@
       "source": "src/components/home/wallet/passkey-spark-open.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-open-list",
       "description": "The unfinished Lightning payments of wallet-api's list: a signed one (Check), a prepared one (Continue, Decline) and one without a request id (Decline only); a payment this device holds no code of offers only the decline and a new scan"
+    },
+    {
+      "id": "lightning-open-signed",
+      "source": "src/components/home/wallet/passkey-spark-open.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-open-signed",
+      "description": "A payment this device signed before that wallet-api lists as unsigned again: decline or scan the code again, with the warning that the earlier payment may still complete; never Continue"
     },
     {
       "id": "lightning-open-none",

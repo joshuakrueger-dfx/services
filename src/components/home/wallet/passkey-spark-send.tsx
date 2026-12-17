@@ -39,7 +39,9 @@ import {
   PasskeySparkOpenSends,
   sparkSendCanBeTakenUp,
   sparkSendDeclineOnly,
+  sparkSendDeviceSigned,
   SPARK_OPEN_SCAN_AGAIN,
+  SPARK_OPEN_SIGNED,
   SPARK_OPEN_UNBOUND,
 } from './passkey-spark-open';
 import { FIELD, LABEL, PILL_OFF, PILL_ON, PRIMARY, QUIET } from './passkey-spark-receive';
@@ -684,11 +686,17 @@ function SparkSendFlow({
     // `unknown`, `pending` and anything the package adds later: not known yet, read again, never paid again.
     const open = result.outcome === 'open' && sparkSendCanBeTakenUp(wallet.sends.open, sending.sendId);
     // An open send this device holds no code of (`declineOnly` in the list): declined, or paid by a new scan.
+    // One of which this device signed a package before (`deviceSigned`): the warning that it may still complete.
     if (result.outcome === 'open' && sparkSendDeclineOnly(wallet.sends.open, sending.sendId)) {
+      const signedHere = sparkSendDeviceSigned(wallet.sends.open, sending.sendId);
       return (
-        <div className="grid gap-3" data-testid="passkey-spark-send-done" data-outcome="unbound">
+        <div
+          className="grid gap-3"
+          data-testid="passkey-spark-send-done"
+          data-outcome={signedHere ? 'signed' : 'unbound'}
+        >
           <p role="status" className="rounded-[16px] bg-[#fcf6e1] p-3 text-sm text-dfxBlue-800">
-            {t(SPARK_OPEN_UNBOUND)}
+            {t(signedHere ? SPARK_OPEN_SIGNED : SPARK_OPEN_UNBOUND)}
           </p>
           <button type="button" className={PRIMARY} onClick={leave}>
             {t(SPARK_OPEN_SCAN_AGAIN)}
@@ -737,6 +745,9 @@ function SparkSendFlow({
     // A payment that needs a swap above the cap fails the same way when it is tried again as it is: the way out is a
     // smaller amount (Back), so the page offers no Try again for it.
     const swapCapped = sending.code === 'spark-swap-too-large';
+    // A payment this device signed before (`spark-send-signed`) is never tried again: only a new scan, with the warning
+    // that the earlier payment may still complete.
+    const signedBefore = sending.code === 'spark-send-signed';
     const again = sending.request;
     // A send of a lookup whose invoice ran out or no longer passed the device's check: a new invoice of the same target
     // (for an invoice the device fetched itself, `''`: the device fetches a new one).
@@ -782,6 +793,10 @@ function SparkSendFlow({
         ) : openSendId !== undefined ? (
           <button type="button" className={PRIMARY} onClick={() => void wallet.followSend(openSendId)}>
             {t('Show the payment that is on its way')}
+          </button>
+        ) : signedBefore ? (
+          <button type="button" className={PRIMARY} onClick={leave}>
+            {t(SPARK_OPEN_SCAN_AGAIN)}
           </button>
         ) : !swapCapped && sending.retryable !== false && sending.request ? (
           <button type="button" className={PRIMARY} onClick={() => void wallet.retrySend()}>
