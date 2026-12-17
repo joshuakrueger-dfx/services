@@ -2301,6 +2301,18 @@
       "description": "Scan to pay: a payment link that has expired, refused"
     },
     {
+      "id": "scan-receiver-offline",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-receiver-offline",
+      "description": "Scan to pay: the Lightning address of a DFX wallet whose wallet is offline (wallet-api's LNURL error, code receiverOffline), nothing paid, Try again"
+    },
+    {
+      "id": "scan-not-available-yet",
+      "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-scan-not-available-yet",
+      "description": "Scan to pay: the Lightning address of a DFX wallet, which cannot be paid yet (wallet-api's LNURL error, code notAvailableYet), nothing paid"
+    },
+    {
       "id": "scan-refused",
       "source": "src/components/home/wallet/passkey-spark-lookup.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-scan-refused",

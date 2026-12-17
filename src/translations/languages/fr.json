@@ -1495,6 +1495,8 @@
     "The receiver's server could not be reached. Nothing was paid. Please try again.": "Le serveur du destinataire n’a pas pu être joint. Rien n’a été payé. Veuillez réessayer.",
     "The receiver's server sent an answer the wallet cannot read. Nothing was paid.": "Le serveur du destinataire a envoyé une réponse que le wallet ne peut pas lire. Rien n’a été payé.",
     "The invoice of the receiver does not match the payment request. Nothing was paid.": "La facture du destinataire ne correspond pas à la demande de paiement. Rien n’a été payé.",
+    "The receiver's wallet is offline right now. Nothing was paid. Please try again later.": "Le wallet du destinataire est hors ligne pour le moment. Rien n’a été payé. Veuillez réessayer plus tard.",
+    "Payments to this Lightning address are not available yet. Nothing was paid.": "Les paiements à cette adresse Lightning ne sont pas encore possibles. Rien n’a été payé.",
     "This payment request cannot be paid. Nothing was paid.": "Cette demande de paiement ne peut pas être payée. Rien n’a été payé.",
     "Get a new invoice": "Obtenir une nouvelle facture",
     "The invoice no longer matches the payment request you saw, or it has run out. Nothing was signed. Get a new invoice.": "La facture ne correspond plus à la demande de paiement que vous avez vue, ou elle a expiré. Rien n’a été signé. Obtenez une nouvelle facture.",
