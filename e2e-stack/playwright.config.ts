@@ -30,8 +30,9 @@ const SPARK_LATENCY_SPECS = /spark-latency\.spec\.ts/;
 const SPARK_PATH_SPECS = /spark-paths\.spec\.ts/;
 const SPARK_LEAF_SPECS = /spark-leaves\.spec\.ts/;
 // The cases of the Lightning set (spark/README.md, "The cases"): each asserts its outcome and prints its steps. Stage
-// 2, scan to pay (spark-scan-to-pay.spec.ts), runs in the same project, after them.
-const SPARK_CASE_SPECS = /spark-(cases|scan-to-pay)\.spec\.ts/;
+// 2, scan to pay (spark-scan-to-pay.spec.ts), and stage 3, the wallet of one passkey from receive to restore
+// (spark-stage3.spec.ts), run in the same project, after them.
+const SPARK_CASE_SPECS = /spark-(cases|scan-to-pay|stage3)\.spec\.ts/;
 
 export default defineConfig({
   testDir: './specs',
