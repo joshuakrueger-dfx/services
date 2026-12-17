@@ -362,6 +362,8 @@ services:
       ALICE_CONFIG: /local/ldk-alice.toml
       ALICE_BASE_URL: spark-ldk-alice:3536
       LIGHTNING_READY_FILE: /local/lightning-ready
+      # The origin her merchant's Lightning address and LNURL-pay name (wallet-api's LNURL_LOCAL_ORIGINS maps it here).
+      MERCHANT_ORIGIN: https://merchant.e2e.test
     volumes:
       - e2e-spark-local:/local:ro
       - e2e-spark-ldk-alice:/data:ro
@@ -390,6 +392,18 @@ services:
       retries: 20
       start_period: 10s
 
+  # The DFX API with its Lightning side on the harness's Lightning node (scan to pay): the image is built with
+  # spark/patches/api-loc-lightning-node.patch (scripts/up.sh), whose LightningClient issues and looks up invoices of
+  # Alice's node through her control service while LOC_LIGHTNING_NODE_URL is set (loc only) instead of its own Spark
+  # wallet. Payment links and Lightning are already switched on for every run (compose.yml, env/api.env); the Spark
+  # run also switches on PayIn and PayInRegistration, the jobs that look up the open Lightning invoices and book a
+  # paid one as the payment's pay-in (LightningInvoiceSubscriber), so the API marks the payment completed. The list
+  # replaces compose.yml's as a whole; change both together.
+  api:
+    environment:
+      LOC_LIGHTNING_NODE_URL: http://spark-alice:8080
+      DISABLED_PROCESSES: "*,!Scorechain,!UserDataRiskStatus,!Buy,!Sell,!SupportDebug,!PaymentLinkPayment,!Lightning,!PaymentAddressPool,!RealUnitCustomerExport,!PayIn,!PayInRegistration"
+
   # wallet-api of the loc app on the local Spark network: regtest, and the identity key of the local SSP, which
   # GET /v1/wallet/config hands to the device. The image is built with spark/patches/wallet-api-loc-spark-on.patch
   # (scripts/up.sh), which switches spark, destinationCheck and paymentConfirmation on in its loc configuration.
@@ -400,6 +414,11 @@ services:
       # The signing operators of the local network (feat/spark-local-operators): scripts/spark.sh reads them from the
       # configuration spark-init wrote. The device pins them; without them it refuses every receive (`policy`).
       SPARK_LOCAL_OPERATORS: ${E2E_SPARK_LOCAL_OPERATORS:-}
+      # Scan to pay (docs/spark-scan-to-pay.md of wallet-api, section 4): the loc host list is empty, plus these pairs
+      # <origin in the link>=<origin to connect to>. The local DFX API writes http://localhost:3000 into its payment
+      # links and is reached as api:3000; the merchant of Alice (Lightning address and plain LNURL-pay) is named
+      # https://merchant.e2e.test and is reached as spark-alice:8080. Every other host is not on the list.
+      LNURL_LOCAL_ORIGINS: ${E2E_LNURL_LOCAL_ORIGINS:-http://localhost:3000=http://api:3000,https://merchant.e2e.test=http://spark-alice:8080}
 
   # Its sync service: the Breez SDK with the proxy signers, built with the configuration of the local network.
   # A station (see above): the image of wallet-api with the supervisor, the same start command below it. The
@@ -421,6 +440,8 @@ services:
       SPARK_SYNC_INTERVAL_SECONDS: "5"
       SPARK_REQUEST_INTERVAL_SECONDS: "1"
       SPARK_SESSION_INTERVAL_SECONDS: "2"
+      # The sync service resolves the LNURL lookups (lnurl-module.ts): the same pairs as wallet-api's.
+      LNURL_LOCAL_ORIGINS: ${E2E_LNURL_LOCAL_ORIGINS:-http://localhost:3000=http://api:3000,https://merchant.e2e.test=http://spark-alice:8080}
     volumes:
       - e2e-spark-out:/spark:ro
     depends_on:

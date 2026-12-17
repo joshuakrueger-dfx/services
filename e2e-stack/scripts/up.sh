@@ -36,8 +36,18 @@ resolve_repo() {
 # E2E_PROJECT) never retag each other's images.
 if [[ -z "${E2E_API_IMAGE:-}" ]]; then
   api_repo="$(resolve_repo "${E2E_API_REPO:-../api}" Dockerfile 'the DFX API' E2E_API_REPO)"
+  api_context="$api_repo"
+  if spark_enabled; then
+    # The Spark run gives the API's Lightning side a Lightning node of the harness (scan to pay): a patch of the
+    # harness on a copy of the checkout, never a change of the checkout or of a branch of the DFX API.
+    api_context="$(spark_patched_context "$api_repo" api-loc-lightning-node.patch)"
+    log_info "DFX API for the Spark run: ${api_repo} with spark/patches/api-loc-lightning-node.patch"
+  fi
   log_info "Building API image dfx-api:${E2E_PROJECT} from ${api_repo} ..."
-  docker build -t "dfx-api:${E2E_PROJECT}" --build-arg GIT_COMMIT=e2e-stack "$api_repo"
+  docker build -t "dfx-api:${E2E_PROJECT}" --build-arg GIT_COMMIT=e2e-stack "$api_context"
+  if spark_enabled; then
+    rm -rf "$api_context"
+  fi
   # Export so the probe below (and compose.yml's ${E2E_API_IMAGE}) always see a concrete tag.
   export E2E_API_IMAGE="dfx-api:${E2E_PROJECT}"
 fi

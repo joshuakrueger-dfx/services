@@ -65,15 +65,21 @@ spark_write_env() { # generated env file
 # payment confirmation on in its loc configuration. The patch is applied to the copy only: no branch of wallet-api
 # carries it (switching Spark on there is the owner's own configuration change). Prints the directory.
 spark_wallet_api_context() { # checkout
-  local source="$1" target
-  target="$(mktemp -d "${TMPDIR:-/tmp}/dfx-e2e-wallet-api.XXXXXX")"
+  spark_patched_context "$1" wallet-api-loc-spark-on.patch
+}
+
+# A copy of a checkout (its HEAD) with one patch of spark/patches/ applied, for an image of the Spark run only; the
+# checkout and every branch stay as they are. Prints the directory.
+spark_patched_context() { # checkout patch-file-name
+  local source="$1" patch="$2" target
+  target="$(mktemp -d "${TMPDIR:-/tmp}/dfx-e2e-patched.XXXXXX")"
   if git -C "$source" rev-parse --git-dir > /dev/null 2>&1; then
     git -C "$source" archive HEAD | tar -x -C "$target"
   else
     tar -c -C "$source" --exclude=./node_modules --exclude=./dist --exclude=./.git . | tar -x -C "$target"
   fi
-  if ! patch -s -p1 -d "$target" < "$SPARK_STACK_DIR/patches/wallet-api-loc-spark-on.patch" >&2; then
-    log_error "spark/patches/wallet-api-loc-spark-on.patch does not apply to ${source}."
+  if ! patch -s -p1 -d "$target" < "$SPARK_STACK_DIR/patches/${patch}" >&2; then
+    log_error "spark/patches/${patch} does not apply to ${source}."
     exit 1
   fi
   printf '%s\n' "$target"
