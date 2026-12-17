@@ -65,7 +65,8 @@ const scanToPayKeys = [
 ];
 
 it('translates every text of scan to pay in German, French and Italian', () => {
-  expect(new Set(scanToPayKeys).size).toBe(31);
+  // 33 since the two sentences of an own Lightning address of a DFX wallet (receiverOffline, notAvailableYet).
+  expect(new Set(scanToPayKeys).size).toBe(33);
   for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
     const home = messages as Record<string, string>;
     for (const key of scanToPayKeys) {
