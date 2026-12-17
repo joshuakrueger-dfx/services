@@ -1,10 +1,12 @@
-import { useState, type JSX } from 'react';
+import type { WalletSparkAmountFiat, WalletSparkReceive } from '@dfx.swiss/core';
+import { useWalletApi } from '@dfx.swiss/react';
+import { useEffect, useState, type JSX } from 'react';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { useClipboard } from '../../../hooks/clipboard.hook';
 import { QrBasic } from '../../payment/qr-code';
 import { parseSats, shortMiddle } from './passkey-bitcoin';
 import { PASSKEY_ERROR_FALLBACK } from './passkey-error-text';
-import type { WalletCurrency } from './passkey-price';
+import { fiatKey, formatWalletAmount, type WalletCurrency } from './passkey-price';
 import { PasskeySparkBalance, sparkStatusText, usePasskeySpark } from './passkey-spark';
 import { DangerNotice, RECEIVE_TILE, TILE_ICON } from './passkey-transfer';
 
@@ -60,6 +62,57 @@ export function invoiceAmount(input: string): { sats?: number; valid: boolean } 
   return sats === undefined ? { valid: false } : { sats: Number(sats), valid: true };
 }
 
+export type SparkReceiveUnit = 'sats' | 'fiat';
+
+// The amount of the invoice as the package takes it (`receive` of useSparkWallet): whole sats as typed, or a fiat
+// amount in the display currency as typed, which wallet-api converts and the device checks; an empty field asks for
+// an invoice without an amount. Whether a fiat amount is well formed and can be received is not decided here: a
+// malformed one comes back as the failure of the receive.
+export function invoiceEntered(
+  unit: SparkReceiveUnit,
+  input: string,
+  currency: WalletCurrency,
+): { amount?: number | WalletSparkAmountFiat; valid: boolean } {
+  if (unit === 'sats') {
+    const { sats, valid } = invoiceAmount(input);
+    return sats === undefined ? { valid } : { amount: sats, valid };
+  }
+  const amount = input.trim();
+  return amount === '' ? { valid: true } : { amount: { amount, currency: fiatKey(currency) }, valid: true };
+}
+
+// What wallet-api answered for an invoice asked for in fiat: the amount as entered and the price of one bitcoin its
+// sats were converted with. The app shows both next to the sats; it converts nothing.
+export const SPARK_RECEIVE_FIAT_AMOUNT = '{{amount}} {{currency}}';
+export const SPARK_RECEIVE_RATE = '1 BTC = {{price}} {{currency}}';
+
+function ReceiveAmount({ receive }: { receive: WalletSparkReceive }): JSX.Element | null {
+  const { translate, locale } = useSettingsContext();
+  const t = (key: string, values?: Record<string, string>) => translate('screens/home', key, values);
+  if (receive.amountSats === null) return null;
+  const { amountFiat, rate } = receive;
+  return (
+    <div className="grid justify-items-center" data-testid="passkey-spark-receive-amount-block">
+      <p className="text-base font-semibold text-dfxBlue-800" data-testid="passkey-spark-receive-amount">
+        {receive.amountSats} {t('sats')}
+      </p>
+      {amountFiat ? (
+        <p className="text-sm leading-[1.43] text-dfxBlue-800" data-testid="passkey-spark-receive-fiat">
+          {t(SPARK_RECEIVE_FIAT_AMOUNT, { amount: amountFiat.amount, currency: amountFiat.currency.toUpperCase() })}
+        </p>
+      ) : null}
+      {amountFiat && rate ? (
+        <p className="text-sm leading-[1.43] text-dfxBlue-400" data-testid="passkey-spark-receive-rate">
+          {t(SPARK_RECEIVE_RATE, {
+            price: formatWalletAmount(rate.price, locale),
+            currency: String(rate.currency).toUpperCase(),
+          })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 // What wallet-api says about the invoice on screen, read by the package while it follows the receive: when it runs
 // out, that it was paid and when, or that it ran out unpaid. The app reads no invoice itself.
 export const SPARK_RECEIVE_EXPIRES = 'Expires {{time}}';
@@ -71,9 +124,27 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
   const { translate, locale } = useSettingsContext();
   const { copy, isCopying } = useClipboard();
   const spark = usePasskeySpark();
+  const { getPrices } = useWalletApi();
   const [method, setMethod] = useState<SparkReceiveMethod>('bolt11');
+  const [unit, setUnit] = useState<SparkReceiveUnit>('sats');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
+  // An amount in fiat is offered, as on the send page, while wallet-api has a price of the display currency.
+  const [fiatOffered, setFiatOffered] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    getPrices().then(
+      (prices) => {
+        if (current) setFiatOffered(typeof prices?.bitcoin?.[fiatKey(currency)] === 'number');
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [currency]);
+
   if (!spark) return null;
   const t = (key: string, values?: Record<string, string>) => translate('screens/home', key, values);
   const time = (iso: string) => new Date(iso).toLocaleString(locale);
@@ -90,7 +161,8 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
   // Only the answer to the method on screen is shown.
   const receiving =
     wallet.receiving.status !== 'idle' && wallet.receiving.request.method === method ? wallet.receiving : undefined;
-  const requested = invoiceAmount(amount);
+  const usedUnit: SparkReceiveUnit = fiatOffered ? unit : 'sats';
+  const requested = invoiceEntered(usedUnit, amount, currency);
   const share = (navigator as Partial<Pick<Navigator, 'share'>>).share;
 
   function choose(next: SparkReceiveMethod): void {
@@ -103,18 +175,36 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
 
   function createInvoice(): void {
     const text = description.trim();
-    void wallet.receive('bolt11', requested.sats, text === '' ? undefined : text);
+    void wallet.receive('bolt11', requested.amount, text === '' ? undefined : text);
   }
 
   let body: JSX.Element;
   if (receiving === undefined && method === 'bolt11') {
     body = (
       <div className="grid gap-3" data-testid="passkey-spark-invoice-form">
+        {fiatOffered ? (
+          <div className="flex items-center justify-center gap-2" data-testid="passkey-spark-receive-unit">
+            {(['sats', 'fiat'] as SparkReceiveUnit[]).map((item) => (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={usedUnit === item}
+                onClick={() => {
+                  setUnit(item);
+                  setAmount('');
+                }}
+                className={usedUnit === item ? PILL_ON : PILL_OFF}
+              >
+                {item === 'sats' ? t('sats') : currency}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <label className={LABEL}>
-          {t('Amount (sats)')}
+          {usedUnit === 'sats' ? t('Amount (sats)') : t('Amount ({{currency}})', { currency })}
           <input
             type="text"
-            inputMode="numeric"
+            inputMode={usedUnit === 'sats' ? 'numeric' : 'decimal'}
             value={amount}
             placeholder={t('Optional')}
             onChange={(event) => setAmount(event.target.value)}
@@ -152,7 +242,9 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
           <button
             type="button"
             className={PRIMARY}
-            onClick={() => void wallet.receive(request.method, request.amountSats, request.description)}
+            onClick={() =>
+              void wallet.receive(request.method, request.amountFiat ?? request.amountSats, request.description)
+            }
           >
             {t('Try again')}
           </button>
@@ -177,11 +269,7 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
           <p role="status" className="text-center text-base font-semibold text-dfxBlue-800">
             {t(paid === true ? SPARK_RECEIVE_PAID : SPARK_RECEIVE_EXPIRED)}
           </p>
-          {receive.amountSats !== null ? (
-            <p className="text-base font-semibold text-dfxBlue-800" data-testid="passkey-spark-receive-amount">
-              {receive.amountSats} {t('sats')}
-            </p>
-          ) : null}
+          <ReceiveAmount receive={receive} />
           {receive.description ? (
             <p className="max-w-full break-words text-center text-sm text-dfxBlue-800">{receive.description}</p>
           ) : null}
@@ -204,11 +292,7 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
           <div className="aspect-square w-[200px] max-w-full rounded-[12px] bg-white p-[10px]">
             <QrBasic data={paymentRequest} frame={false} />
           </div>
-          {receive.amountSats !== null ? (
-            <p className="text-base font-semibold text-dfxBlue-800" data-testid="passkey-spark-receive-amount">
-              {receive.amountSats} {t('sats')}
-            </p>
-          ) : null}
+          <ReceiveAmount receive={receive} />
           {receive.description ? (
             <p className="max-w-full break-words text-center text-sm text-dfxBlue-800">{receive.description}</p>
           ) : null}

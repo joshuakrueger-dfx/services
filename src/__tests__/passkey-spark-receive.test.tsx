@@ -1,6 +1,10 @@
 const mockUsePasskeySpark = jest.fn();
 const mockCopy = jest.fn();
 let mockIsCopying = false;
+// wallet-api's current prices (`GET prices`): no price by default, so the form offers sats only.
+const mockGetPrices = jest.fn();
+
+jest.mock('@dfx.swiss/react', () => ({ useWalletApi: () => ({ getPrices: mockGetPrices }) }));
 
 // The scope and the balance row have their own tests (passkey-spark.test.tsx). Here the session only runs or does not.
 jest.mock('../components/home/wallet/passkey-spark', () => ({
@@ -38,10 +42,11 @@ jest.mock('../components/home/wallet/passkey-transfer', () => ({
   ),
 }));
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { PasskeySpark } from '../components/home/wallet/passkey-spark';
 import PasskeySparkReceive, {
   invoiceAmount,
+  invoiceEntered,
   SPARK_RECEIVE_EXPIRED,
   SPARK_RECEIVE_PAID,
   SPARK_RECEIVE_TEXTS,
@@ -113,6 +118,8 @@ let shareDescriptor: PropertyDescriptor | undefined;
 
 beforeEach(() => {
   mockIsCopying = false;
+  // The prices stay on their way: the sats-only tests see no update after their render.
+  mockGetPrices.mockReturnValue(new Promise(() => undefined));
   receive.mockResolvedValue(undefined);
   shareDescriptor = Object.getOwnPropertyDescriptor(navigator, 'share');
   Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
@@ -138,6 +145,173 @@ describe('invoiceAmount', () => {
 
   it.each(['1.5', '-1', '1e3', 'abc', '1 000', "1'000"])('does not send %s', (input) => {
     expect(invoiceAmount(input)).toEqual({ valid: false });
+  });
+});
+
+describe('invoiceEntered', () => {
+  it('takes whole sats, or none, in sats', () => {
+    expect(invoiceEntered('sats', '1000', 'EUR')).toEqual({ amount: 1000, valid: true });
+    expect(invoiceEntered('sats', ' ', 'EUR')).toEqual({ valid: true });
+    expect(invoiceEntered('sats', '1.5', 'EUR')).toEqual({ valid: false });
+  });
+
+  it('takes a fiat amount as typed in the display currency, for wallet-api to convert', () => {
+    expect(invoiceEntered('fiat', ' 10.50 ', 'CHF')).toEqual({
+      amount: { amount: '10.50', currency: 'chf' },
+      valid: true,
+    });
+    // Whether it is an amount wallet-api takes is not decided here.
+    expect(invoiceEntered('fiat', '10,5', 'USD')).toEqual({ amount: { amount: '10,5', currency: 'usd' }, valid: true });
+    expect(invoiceEntered('fiat', '', 'EUR')).toEqual({ valid: true });
+  });
+});
+
+describe('PasskeySparkReceive in fiat', () => {
+  // wallet-api has a price of the display currency: the form offers the amount in fiat as well.
+  beforeEach(() => mockGetPrices.mockResolvedValue({ bitcoin: { eur: 70000 } }));
+
+  it('offers sats and the display currency, and sends an amount in fiat as typed', async () => {
+    show(spark());
+    // The prices arrive: the form offers the display currency.
+    await act(async () => undefined);
+    fireEvent.click(pill('EUR'));
+
+    expect(pill('EUR')).toHaveAttribute('aria-pressed', 'true');
+    expect(pill('sats')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.change(screen.getByLabelText('Amount (EUR)'), { target: { value: '10.50' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Coffee' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create invoice' }));
+    expect(receive).toHaveBeenCalledWith('bolt11', { amount: '10.50', currency: 'eur' }, 'Coffee');
+  });
+
+  it('clears the amount when the unit changes, and asks in sats again', async () => {
+    show(spark());
+    // The prices arrive: the form offers the display currency.
+    await act(async () => undefined);
+    fireEvent.click(pill('EUR'));
+    fireEvent.change(screen.getByLabelText('Amount (EUR)'), { target: { value: '10.50' } });
+    fireEvent.click(pill('sats'));
+
+    expect(screen.getByLabelText('Amount (sats)')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '21' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create invoice' }));
+    expect(receive).toHaveBeenCalledWith('bolt11', 21, undefined);
+  });
+
+  it('offers no fiat without a price of the display currency, and none when the prices cannot be read', async () => {
+    mockGetPrices.mockResolvedValue({ bitcoin: { chf: 65000 } });
+    const { unmount } = show(spark());
+    await act(async () => undefined);
+    expect(mockGetPrices).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('passkey-spark-receive-unit')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Amount (sats)')).toBeInTheDocument();
+    unmount();
+
+    mockGetPrices.mockRejectedValue(new Error('offline'));
+    show(spark());
+    await act(async () => undefined);
+    expect(screen.queryByTestId('passkey-spark-receive-unit')).not.toBeInTheDocument();
+  });
+
+  it('takes the prices of the current display currency, not a late answer for the one before', async () => {
+    let first!: (prices: unknown) => void;
+    mockGetPrices
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockResolvedValueOnce({ bitcoin: { chf: 65000 } });
+    mockUsePasskeySpark.mockReturnValue(spark());
+    const { rerender } = render(<PasskeySparkReceive currency="EUR" />);
+    rerender(<PasskeySparkReceive currency="CHF" />);
+    await act(async () => undefined);
+    expect(pill('CHF')).toHaveAttribute('aria-pressed', 'false');
+    // The answer for EUR comes last and names no CHF price: it changes nothing.
+    await act(async () => first({}));
+    expect(pill('CHF')).toBeInTheDocument();
+  });
+
+  it('asks in sats again when the display currency changes to one without a price', async () => {
+    mockGetPrices.mockResolvedValueOnce({ bitcoin: { eur: 70000 } }).mockResolvedValueOnce({ bitcoin: {} });
+    mockUsePasskeySpark.mockReturnValue(spark());
+    const { rerender } = render(<PasskeySparkReceive currency="EUR" />);
+    await act(async () => undefined);
+    fireEvent.click(pill('EUR'));
+    expect(screen.getByLabelText('Amount (EUR)')).toBeInTheDocument();
+    rerender(<PasskeySparkReceive currency="USD" />);
+    await act(async () => undefined);
+
+    expect(screen.queryByTestId('passkey-spark-receive-unit')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '21' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create invoice' }));
+    expect(receive).toHaveBeenCalledWith('bolt11', 21, undefined);
+  });
+
+  it('ignores prices that arrive after the view is gone', async () => {
+    let answer!: (prices: unknown) => void;
+    mockGetPrices.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { unmount } = show(spark());
+    unmount();
+    // React would warn about an update of an unmounted view; the answer must change nothing.
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await act(async () => answer({ bitcoin: { eur: 70000 } }));
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+    expect(mockGetPrices).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PasskeySparkReceive: an invoice asked for in fiat', () => {
+  it("shows the invoice's sats with the fiat amount and the price wallet-api converted it with", () => {
+    show(
+      spark(
+        ready('bolt11', {
+          amountSats: 15000,
+          amountFiat: { amount: '10.50', currency: 'eur' },
+          rate: { currency: 'eur', price: 70000, time: '2026-12-01T10:00:00.000Z' },
+        }),
+      ),
+    );
+
+    expect(screen.getByTestId('passkey-spark-receive-amount')).toHaveTextContent('15000 sats');
+    expect(screen.getByTestId('passkey-spark-receive-fiat')).toHaveTextContent('10.50 EUR');
+    expect(screen.getByTestId('passkey-spark-receive-rate')).toHaveTextContent('1 BTC = 70,000.00 EUR');
+  });
+
+  it('shows the fiat amount without a price line when wallet-api names no price', () => {
+    show(spark(ready('bolt11', { amountSats: 15000, amountFiat: { amount: '10.50', currency: 'eur' }, rate: null })));
+
+    expect(screen.getByTestId('passkey-spark-receive-fiat')).toHaveTextContent('10.50 EUR');
+    expect(screen.queryByTestId('passkey-spark-receive-rate')).not.toBeInTheDocument();
+  });
+
+  it('shows no price for an invoice in sats, whatever else the answer carries', () => {
+    const rate = { currency: 'eur', price: 70000, time: '2026-12-01T10:00:00.000Z' };
+    show(spark(ready('bolt11', { amountSats: 15000, amountFiat: null, rate })));
+
+    expect(screen.getByTestId('passkey-spark-receive-amount')).toHaveTextContent('15000 sats');
+    expect(screen.queryByTestId('passkey-spark-receive-fiat')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('passkey-spark-receive-rate')).not.toBeInTheDocument();
+  });
+
+  it('shows the fiat amount of a paid invoice as well', () => {
+    show(
+      spark(
+        ready(
+          'bolt11',
+          { amountSats: 15000, amountFiat: { amount: '10.50', currency: 'eur' } },
+          { paid: true, paidAt: PAID_AT },
+        ),
+      ),
+    );
+
+    expect(screen.getByTestId('passkey-spark-receive-paid')).toBeInTheDocument();
+    expect(screen.getByTestId('passkey-spark-receive-fiat')).toHaveTextContent('10.50 EUR');
+  });
+
+  it('asks again in fiat after a failure', () => {
+    const request = { method: 'bolt11' as const, amountFiat: { amount: '10.50', currency: 'eur' as const } };
+    show(spark({ status: 'failed', request, code: 'PricesNotSynced' } as Receiving));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(receive).toHaveBeenCalledWith('bolt11', { amount: '10.50', currency: 'eur' }, undefined);
   });
 });
 

@@ -2475,6 +2475,18 @@
       "description": "Invoice form with an amount that is not a whole number of sats: Create invoice disabled"
     },
     {
+      "id": "spark-receive-form-fiat",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-form-fiat",
+      "description": "Invoice form with the amount in the display currency (offered while wallet-api has a price of it)"
+    },
+    {
+      "id": "spark-receive-invoice-fiat-ready",
+      "source": "src/components/home/wallet/passkey-spark-receive.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-fiat-ready",
+      "description": "Invoice asked for in fiat: QR code with wallet-api's converted sats, the amount as entered and the price"
+    },
+    {
       "id": "spark-receive-invoice-pending",
       "source": "src/components/home/wallet/passkey-spark-receive.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-invoice-pending",

@@ -1449,6 +1449,8 @@
     "No Lightning payments yet.": "Aucun paiement Lightning pour l'instant.",
     "The Lightning payments could not be updated.": "Les paiements Lightning n'ont pas pu être mis à jour.",
     "Expires {{time}}": "Expire le {{time}}",
+    "{{amount}} {{currency}}": "{{amount}} {{currency}}",
+    "1 BTC = {{price}} {{currency}}": "1 BTC = {{price}} {{currency}}",
     "Payment received": "Paiement reçu",
     "Received {{time}}": "Reçu le {{time}}",
     "This invoice has expired.": "Cette facture a expiré.",

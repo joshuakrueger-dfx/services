@@ -2172,16 +2172,26 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
           mayPayAgain: notPaid,
         };
       },
-      receive: (request: { method: string; amountSats?: number; description?: string }) => {
+      receive: (request: {
+        method: string;
+        amountSats?: number;
+        amountFiat?: { amount: string; currency: string };
+        description?: string;
+      }) => {
         if (spark.receive === 'hold') return new Promise(() => undefined);
         if (spark.receive === 'retryable' || spark.receive === 'final') {
           return Promise.reject(refusal(spark.receive === 'retryable'));
         }
         const bolt11 = request.method === 'bolt11';
+        // An invoice asked for in fiat: wallet-api's converted sats (10.50 CHF at the placeholder price, rounded up),
+        // the amount as entered and the price.
+        const fiat = request.amountFiat;
         lastReceive = {
           id: '5d0c7a52-7a0f-4a0e-9c53-2f1d8e3b6a11',
           method: request.method,
-          amountSats: request.amountSats ?? null,
+          amountSats: fiat ? 14480 : (request.amountSats ?? null),
+          amountFiat: fiat ? { amount: '10.50', currency: fiat.currency } : null,
+          rate: fiat ? { currency: fiat.currency, price: 72514.31, time: '2026-12-01T10:00:00.000Z' } : null,
           description: request.description ?? null,
           status: 'ready',
           paymentRequest: bolt11 ? invoice : address,
@@ -2236,8 +2246,8 @@ async function openSparkWallet(page: Page, fixture: SparkFixture, options: DeskR
 }
 
 // Receive, then the Lightning family: the Spark receive view with its two methods.
-async function openSparkReceive(page: Page, fixture: SparkFixture): Promise<Locator> {
-  await openSparkWallet(page, fixture);
+async function openSparkReceive(page: Page, fixture: SparkFixture, options: DeskRouteOptions = {}): Promise<Locator> {
+  await openSparkWallet(page, fixture, options);
   await page.getByRole('button', { name: 'Receive', exact: true }).click();
   await region(page, 'Receive').getByRole('button', { name: 'Lightning', exact: true }).click();
   const receive = page.getByTestId('passkey-spark-receive');
@@ -2415,6 +2425,19 @@ test.describe('Passkey Spark states', () => {
     await expect(page.getByTestId('passkey-spark-receive-amount')).toHaveText('21000 sats');
     await expect(page.getByTestId('passkey-spark-receive-expiry')).toContainText('Expires');
     await shot(page, 'passkey-spark-receive-invoice-ready.png');
+  });
+
+  test('asks for the invoice in fiat and shows its sats with the amount and the price', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, receive: 'ready' }, { prices: true });
+    await receive.getByRole('button', { name: 'CHF', exact: true }).click();
+    await receive.getByLabel('Amount (CHF)').fill('10.50');
+    await receive.getByLabel('Description').fill('Coffee');
+    await shot(page, 'passkey-spark-receive-form-fiat.png');
+    await receive.getByRole('button', { name: 'Create invoice', exact: true }).click();
+    await expect(page.getByTestId('passkey-spark-receive-amount')).toHaveText('14480 sats');
+    await expect(page.getByTestId('passkey-spark-receive-fiat')).toHaveText('10.50 CHF');
+    await expect(page.getByTestId('passkey-spark-receive-rate')).toHaveText('1 BTC = 72,514.31 CHF');
+    await shot(page, 'passkey-spark-receive-invoice-fiat-ready.png');
   });
 
   test('shows the paid invoice with the time of its payment, without its QR code', async ({ page }) => {

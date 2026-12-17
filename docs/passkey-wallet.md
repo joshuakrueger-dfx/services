@@ -329,7 +329,12 @@ could not be started for this wallet.** Ohne das Feld gelten die fest eingebaute
 Auf **Receive** steht neben Bitcoin die Wahl **Lightning**. Sie bietet **Lightning invoice** und **Spark address**:
 
 - **Lightning invoice**: Betrag in Sats und Beschreibung sind freiwillig. **Create invoice** bleibt deaktiviert,
-  solange der Betrag keine ganze Zahl ist; ob ein Betrag empfangen werden kann, entscheidet wallet-api. Während
+  solange der Betrag keine ganze Zahl ist; ob ein Betrag empfangen werden kann, entscheidet wallet-api. Hat wallet-api
+  einen Preis der Anzeigewährung (`GET /v1/wallet/prices`), steht über dem Feld die Wahl **sats** oder die Währung
+  (wie beim Senden); ein Betrag in der Währung geht so, wie er getippt ist, als `amountFiat` an wallet-api, die ihn mit
+  ihrem aktuellen Preis einmal in Sats umrechnet. Das Gerät zeigt die Rechnung nur, wenn die Antwort den getippten
+  Betrag, einen Preis dieser Währung und dazu passende Sats nennt und die Rechnung genau diese Sats verlangt; die
+  Rechnung zeigt dann die Sats, den Betrag und **1 BTC = …**. Die App rechnet nichts um. Während
   wallet-api die Rechnung erstellt, steht **Creating the invoice…**, danach der QR-Code der Rechnung mit Betrag,
   Beschreibung, **Copy**, **Share** (wenn der Browser teilen kann) und **New invoice**. Lehnt wallet-api ab, steht
   **The invoice could not be created** mit dem Satz von wallet-api (`userMessage`); **Try again** fragt dieselbe
