@@ -29,8 +29,9 @@ const SPARK_CONTROL_SPECS = /spark-controls\.spec\.ts/;
 const SPARK_LATENCY_SPECS = /spark-latency\.spec\.ts/;
 const SPARK_PATH_SPECS = /spark-paths\.spec\.ts/;
 const SPARK_LEAF_SPECS = /spark-leaves\.spec\.ts/;
-// The cases of the Lightning set (spark/README.md, "The cases"): each asserts its outcome and prints its steps.
-const SPARK_CASE_SPECS = /spark-cases\.spec\.ts/;
+// The cases of the Lightning set (spark/README.md, "The cases"): each asserts its outcome and prints its steps. Stage
+// 2, scan to pay (spark-scan-to-pay.spec.ts), runs in the same project, after them.
+const SPARK_CASE_SPECS = /spark-(cases|scan-to-pay)\.spec\.ts/;
 
 export default defineConfig({
   testDir: './specs',
@@ -146,6 +147,9 @@ export default defineConfig({
             name: 'spark-cases',
             use: { ...devices['Desktop Chrome'] },
             testMatch: SPARK_CASE_SPECS,
+            // Scan to pay prices a payment link in the DFX API, which needs the fresh price rules (and the rest of the
+            // master data) the setup project seeds, as for the default run.
+            dependencies: ['setup'],
             timeout: 900_000,
             expect: { timeout: 30_000 },
           },
