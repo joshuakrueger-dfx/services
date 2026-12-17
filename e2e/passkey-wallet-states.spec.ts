@@ -1121,6 +1121,9 @@ test.describe('Passkey business history', () => {
   test('lists a Lightning payment in the same history and shows what wallet-api names of it', async ({ page }) => {
     await openBusinessWallet(page);
     const row = page.getByRole('button', { name: /Received/ }).filter({ hasText: '0.00021' });
+    // The home shows the newest entries first; the Lightning payment is older and comes with "Show more".
+    const more = page.getByRole('button', { name: 'Show more', exact: true });
+    while ((await row.count()) === 0 && (await more.count()) > 0) await more.click();
     await row.scrollIntoViewIfNeeded();
     await expect(row).toBeVisible();
     await shot(page, 'passkey-business-history-lightning.png');
@@ -2827,7 +2830,8 @@ test.describe('Passkey send destination states', () => {
     });
     await enterDestination(page, `bitcoin:${SEND_DESTINATION}?amount=0.0001`, 'Bitcoin address');
     const amount = page.getByTestId('passkey-send-amount');
-    await expect(amount.getByLabel('Amount (sats)')).toHaveValue('10000');
+    // The amount opens in BTC (walletBtcAmount, on in test.json): the 10000 sats of the code are 0.0001 BTC.
+    await expect(amount.getByLabel('Amount (BTC)')).toHaveValue('0.0001');
     await expect(page.getByTestId('passkey-send-amount-from-code')).toBeVisible();
     await shot(page, 'passkey-send-amount-from-code.png');
   });
