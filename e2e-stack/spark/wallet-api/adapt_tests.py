@@ -151,6 +151,28 @@ EDITS = {
     "test/spark/spark-destination.spec.ts#scan": [
         ("  BOLT11_SPEC_INVALID,\n  bech32String,\n", "  BOLT11_SPEC_INVALID,\n  SPEC_PAYMENT_HASH,\n  bech32String,\n"),
     ],
+    # The network branch's test names the network type; on the stage-3 stack (ca221be5) the file took the stack's
+    # imports, which lack it.
+    "test/spark/spark-service.spec.ts#stage3": [
+        (
+            "import type { PaymentRow, SparkStore } from '../../src/spark/spark.store';\n",
+            "import type { SparkNetwork } from '../../src/spark/spark-network';\n"
+            "import type { PaymentRow, SparkStore } from '../../src/spark/spark.store';\n",
+        ),
+    ],
+    # The Lightning address service of the stage-3 stack takes the network setting (resolve_scan_to_pay.py).
+    "test/lightning-address/lightning-address.service.spec.ts": [
+        (
+            "new LightningAddressService(store as unknown as LightningAddressStore, config as unknown as ConfigService),",
+            "new LightningAddressService(\n      store as unknown as LightningAddressStore,\n"
+            "      config as unknown as ConfigService,\n      new SparkNetworkSetting('mainnet'),\n    ),",
+        ),
+        (
+            "import type { LightningAddressStore } from '../../src/lightning-address/lightning-address.store';\n",
+            "import type { LightningAddressStore } from '../../src/lightning-address/lightning-address.store';\n"
+            "import { SparkNetworkSetting } from '../../src/spark/spark-network';\n",
+        ),
+    ],
     # The send of a lookup (6b66091d) builds the service with a clock: the network goes before it.
     "test/spark/spark-send-lookup.spec.ts": [
         (

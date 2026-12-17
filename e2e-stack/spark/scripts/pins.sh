@@ -17,14 +17,21 @@ WALLET_API_BASE="${WALLET_API_BASE:-f1fe45e9}"
 # Scan to pay is the stack on 12395dd2: its docs eb18ed05, feat/spark-scan-to-pay-lnurl 85694776,
 # feat/spark-scan-to-pay-lookup-table c3dd2abe and feat/spark-scan-to-pay-send 6b66091d, taken at
 # fix/spark-scan-to-pay-host-refusal 9e79a82f (on 6b66091d: a host that is not listed is refused with the reason
-# hostNotAllowed and its sentence); its head is merged in the place of 12395dd2.
-WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 9e79a82f 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045 0502198a c455b8cb}"
+# hostNotAllowed and its sentence). Stage 3 is the stack on 9e79a82f: feat/spark-lightning-receive 341cc7bd,
+# feat/spark-lightning-history a48bb5a9, feat/spark-sync-fiat-rates-2 730eebf1, feat/spark-portfolio-lightning
+# f4345802, feat/spark-lightning-address-storage db4a3ed8, feat/spark-lightning-address-lnurl fd91e001 and
+# feat/spark-destination-bip21-lnurl ca221be5; its head is merged in the place of 12395dd2. The stack carries ports of
+# feat/spark-receive-paid-balance-fiat 0502198a (its 0026677) and feat/spark-payments-contract c455b8cb (its 8cd59c5),
+# so those two are no longer merged on their own.
+WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 ca221be5 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045}"
 
-# packages: feat/wallet-spark-scan-to-pay-check c89f0bfa (the device's check of LNURL offers), on 47dc3c43, on
+# packages: feat/wallet-lightning-address dfff29bc, on feat/wallet-history-spark-entry 0231f3f3, on
+# feat/wallet-spark-receive-fiat 270564df, on feat/wallet-spark-scan-to-pay-check c89f0bfa (the device's check of LNURL
+# offers), on 47dc3c43, on
 # fix/wallet-spark-held-leaf-return 1e69e381 (on fix/wallet-spark-renewal-zero 44a8dac4, on
 # fix/wallet-spark-receive-answer-bound 8e1d0c0a).
 PACKAGES_URL="${PACKAGES_URL:-https://github.com/joshuakrueger-dfx/packages.git}"
-PACKAGES_COMMIT="${PACKAGES_COMMIT:-c89f0bfa}"
+PACKAGES_COMMIT="${PACKAGES_COMMIT:-dfff29bc}"
 
 FRONT_API_URL="${FRONT_API_URL:-https://github.com/DFXswiss/front-api.git}"
 

@@ -155,9 +155,117 @@ def network():
         "    const now = deps.now ?? Date.now;\n    const network = readSparkNetwork(env, config.environment);\n",
     )
     replace(path, "resolveLookup(getJson, row, now())", "resolveLookup(getJson, row, now(), network)")
+    stage3_network()
     subprocess.run(["git", "-C", ROOT, "add", "-A"], check=True)
     print("   scan to pay, the configured network: destination, send of a lookup, LNURL resolver")
 
+
+def exists(path):
+    try:
+        read(path)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def stage3_network():
+    """The stage-3 stack (ca221be5) read the network the same way; like every other reader it takes the configured one."""
+    # The Lightning address decodes the account's stored Spark address on the deployment's network.
+    path = "src/lightning-address/lightning-address.service.ts"
+    if exists(path):
+        replace(
+            path,
+            "import { SPARK_SESSION_LIVE_SECONDS } from '../spark/spark-session';\n",
+            "import { SparkNetworkSetting } from '../spark/spark-network';\n"
+            "import { SPARK_SESSION_LIVE_SECONDS } from '../spark/spark-session';\n",
+        )
+        replace(
+            path,
+            "    private readonly config: ConfigService,\n  ) {}",
+            "    private readonly config: ConfigService,\n    private readonly spark: SparkNetworkSetting,\n  ) {}",
+        )
+        replace(
+            path,
+            "decodeSparkAddress(await this.store.storedSparkAddress(accountId))",
+            "decodeSparkAddress(await this.store.storedSparkAddress(accountId), this.spark.network)",
+        )
+    # SparkService names the network type the network branch brought; the stack's imports took its place.
+    path = "src/spark/spark.service.ts"
+    if "SparkNetwork" in read(path) and "from './spark-network'" not in read(path):
+        replace(
+            path,
+            "import { SPARK_SESSION_LIVE_SECONDS } from './spark-session';\n",
+            "import type { SparkNetwork } from './spark-network';\nimport { SPARK_SESSION_LIVE_SECONDS } from './spark-session';\n",
+        )
+    # The portfolio's Spark holding is a test value on every network but mainnet: the configured one (SPARK_NETWORK
+    # of the sync service), read once with the job's configuration.
+    path = "src/sync/spark/spark-portfolio-source.ts"
+    if exists(path):
+        replace(
+            path,
+            "import { sparkNetwork } from '../../spark/spark-network';",
+            "import type { SparkNetwork } from '../../spark/spark-network';",
+        )
+        replace(
+            path,
+            "export async function sparkHoldings(db: Queryable, walletAccountId: string): Promise<HoldingInput[]> {",
+            "export async function sparkHoldings(\n  db: Queryable,\n  walletAccountId: string,\n"
+            "  network: SparkNetwork = 'mainnet',\n): Promise<HoldingInput[]> {",
+        )
+        replace(path, "testValue: sparkNetwork().name !== 'mainnet',", "testValue: network !== 'mainnet',")
+        path = "src/sync/portfolio/portfolio.module.ts"
+        replace(
+            path,
+            "import { readWalletFeatures } from '../../config/wallet-features';\n",
+            "import { readWalletFeatures } from '../../config/wallet-features';\n"
+            "import { SparkNetwork, readSparkNetwork } from '../../spark/spark-network';\n",
+        )
+        replace(path, "  spark?: boolean;\n", "  spark?: boolean;\n  /** The Spark network of the deployment (`SPARK_NETWORK`). */\n  sparkNetwork?: SparkNetwork;\n")
+        replace(
+            path,
+            "    spark: spark(environment),\n  };",
+            "    spark: spark(environment),\n"
+            "    ...(spark(environment) ? { sparkNetwork: readSparkNetwork(env, environment) } : {}),\n  };",
+        )
+        replace(
+            path,
+            "sparkHoldings(tx, account)",
+            "sparkHoldings(tx, account, config.sparkNetwork)",
+        )
+
+
+WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+         "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
+
+
+def feature_count_title():
+    """test/wallet-features.spec.ts after feat/payment-passkey-confirmation-2 (91d45045): both sides add one feature
+    (lightningAddress on the stage-3 stack, paymentConfirmation there), and resolve_union.py keeps both titles of the
+    test that counts them; one title stays, with the count of the merged list."""
+    path = "test/wallet-features.spec.ts"
+    try:
+        text = read(path)
+    except FileNotFoundError:
+        return
+    titles = re.findall(r"  it\('knows exactly the (\w+) wallet features, in alphabetical order', \(\) => \{\n", text)
+    if len(titles) < 2:
+        return
+    listed = re.search(r"expect\(\[\.\.\.WALLET_FEATURES\]\)\.toEqual\(\[(.*?)\]\);", text, re.S)
+    count = len(re.findall(r"'[A-Za-z]+'", listed.group(1)))
+    first = True
+
+    def one(match):
+        nonlocal first
+        keep = first
+        first = False
+        return f"  it('knows exactly the {WORDS[count]} wallet features, in alphabetical order', () => {{\n" if keep else ""
+
+    write(path, re.sub(r"  it\('knows exactly the \w+ wallet features, in alphabetical order', \(\) => \{\n", one, text))
+    subprocess.run(["git", "-C", ROOT, "add", path], check=True)
+    print(f"   one title of the feature count ({WORDS[count]}): {path}")
+
+
+feature_count_title()
 
 if sys.argv[2:] == ["network"]:
     network()
