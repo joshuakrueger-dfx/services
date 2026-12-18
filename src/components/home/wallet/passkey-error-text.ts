@@ -439,6 +439,9 @@ export const WALLET_PACKAGE_ERROR_TEXTS: Readonly<Record<string, string | null>>
   'insufficient-funds': PASSKEY_ERROR_FUNDS,
   'invalid-address': PASSKEY_ERROR_DESTINATION,
   'invalid-amount': PASSKEY_ERROR_AMOUNT,
+  // The derivation of the wallet's own Lightning address (DFXswiss/packages#363) refused a domain or identity key: the
+  // session answers the address as failed, so no screen of a payment shows it; the general sentence where one would.
+  'invalid-lightning-address': null,
   'invalid-bolt11': PASSKEY_ERROR_DESTINATION,
   'invalid-derivation-path': null,
   'invalid-endpoint': null,

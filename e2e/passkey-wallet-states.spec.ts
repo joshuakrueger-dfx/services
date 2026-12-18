@@ -2025,6 +2025,9 @@ interface SparkFixture {
   // that older ones may follow, whose next page never answers ('more'), a read that never answers ('hold') or fails
   // ('fails'); absent, wallet-api lists none.
   payments?: 'list' | 'more' | 'hold' | 'fails';
+  // The wallet's own Lightning address as the device session answers it (`lightningAddress()` of the package with
+  // DFXswiss/packages#363; the registered one only when it equals the device's own derivation).
+  address?: { status: 'pending' } | { status: 'registered'; address: string } | { status: 'failed'; errorCode: string };
 }
 
 const SPARK_FAMILIES = { families: { bitcoin: true, evm: false, spark: true }, sparkNetwork: 'regtest' };
@@ -2051,6 +2054,9 @@ async function installSpark(page: Page, fixture: SparkFixture): Promise<void> {
     const session = {
       sessionState: { status: spark.status, attempt: 0, ...(spark.stopReason ? { error: spark.stopReason } : {}) },
       on: () => () => undefined,
+      // The wallet's own Lightning address (official DFX design, DFXswiss/packages#363): the state the device session
+      // answers; absent, the session has none (a package without it).
+      ...(spark.address ? { lightningAddress: () => Promise.resolve(spark.address) } : {}),
       state: () =>
         spark.stateFails
           ? Promise.reject(Object.assign(new Error('unavailable'), { statusCode: 503, code: 'ServiceUnavailable' }))
@@ -2533,6 +2539,55 @@ test.describe('Passkey Spark states', () => {
     await receive.getByLabel('Amount (sats)').fill('1.5');
     await expect(receive.getByRole('button', { name: 'Create invoice', exact: true })).toBeDisabled();
     await shot(page, 'passkey-spark-receive-amount-invalid.png');
+  });
+
+  // The wallet's own Lightning address of the official DFX design (wallet-api docs/lightning-address.md of
+  // DFXswiss/wallet-api#199, DFXswiss/packages#363): what the device session answers, as a third method of Receive.
+  const OWN_ADDRESS = '0123456789abcdef@dfx.swiss';
+
+  test('shows the registered Lightning address on Receive with QR code, Copy and the hint that it works while closed', async ({
+    page,
+  }) => {
+    const receive = await openSparkReceive(page, {
+      ...SPARK_RUNNING,
+      address: { status: 'registered', address: OWN_ADDRESS },
+    });
+    await receive.getByRole('button', { name: 'Lightning address', exact: true }).click();
+    await expect(page.getByTestId('passkey-lightning-address-value')).toHaveText(OWN_ADDRESS);
+    await expect(receive.getByRole('button', { name: 'Copy address' })).toBeVisible();
+    await expect(receive).toContainText('Anyone can pay this address, also while your wallet is closed.');
+    await shot(page, 'passkey-spark-receive-lightning-address.png');
+  });
+
+  test('says on Receive that the Lightning address is being set up, without a name', async ({ page }) => {
+    const receive = await openSparkReceive(page, { ...SPARK_RUNNING, address: { status: 'pending' } });
+    await receive.getByRole('button', { name: 'Lightning address', exact: true }).click();
+    await expect(page.getByTestId('passkey-lightning-address-pending')).toContainText(
+      'Your Lightning address is being set up.',
+    );
+    await shot(page, 'passkey-spark-receive-lightning-address-pending.png');
+  });
+
+  test('says on Receive that the Lightning address is not available, without the code', async ({ page }) => {
+    const receive = await openSparkReceive(page, {
+      ...SPARK_RUNNING,
+      address: { status: 'failed', errorCode: 'sign-timeout' },
+    });
+    await receive.getByRole('button', { name: 'Lightning address', exact: true }).click();
+    const failed = page.getByTestId('passkey-lightning-address-failed');
+    await expect(failed).toHaveAttribute('data-code', 'sign-timeout');
+    await expect(failed).toContainText('Your Lightning address is not available right now.');
+    await shot(page, 'passkey-spark-receive-lightning-address-failed.png');
+  });
+
+  test('shows the registered Lightning address in the settings with Copy', async ({ page }) => {
+    await openSparkWallet(page, { ...SPARK_RUNNING, address: { status: 'registered', address: OWN_ADDRESS } });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const row = page.getByTestId('passkey-lightning-address-settings');
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toContainText(OWN_ADDRESS);
+    await expect(page.getByRole('heading', { name: 'Lightning address' })).toBeVisible();
+    await shot(page, 'passkey-settings-lightning-address.png');
   });
 
   test('says that the invoice is being created', async ({ page }) => {

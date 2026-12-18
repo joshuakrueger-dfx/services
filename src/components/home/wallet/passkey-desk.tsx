@@ -54,6 +54,7 @@ import { passkeyExitGuideUrl } from './passkey-help-links';
 import { PASSKEY_NOW_ONLY_ONE, passkeyLastCredential, passkeyMessage, walletEnvForHost } from './passkey-host';
 import { walletAnswerText } from './passkey-submit';
 import { PASSKEY_LOCKED, PASSKEY_PAYMENT_IN_FLIGHT, passkeyResubmit, passkeySend } from './passkey-payment';
+import { PasskeyLightningAddressGroup } from './passkey-lightning-address';
 import PasskeyPaymentConfirmation from './passkey-payment-confirmation';
 import {
   FEATURE_DISABLED,
@@ -1797,6 +1798,10 @@ export default function PasskeyDesk({
           onRevoke={openRevoke}
           paymentConfirmation={
             open.paymentConfirmation ? <PasskeyPaymentConfirmation control={open.paymentConfirmation} /> : undefined
+          }
+          // The wallet's own Lightning address (switch walletLightningAddress), as the Spark scope around the sheet has it.
+          lightningAddress={
+            FeatureFlags.walletLightningAddress ? (classes) => <PasskeyLightningAddressGroup {...classes} /> : undefined
           }
           // The bottom Close of the sheet closes the sheet, like its header button; it does not leave the wallet.
           onCancel={requestCloseSheet}

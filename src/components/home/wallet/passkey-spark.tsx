@@ -5,8 +5,10 @@ import type { SparkWalletInterface } from '@dfx.swiss/react';
 import type { KeyRing } from '@dfx.swiss/wallet';
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type JSX,
@@ -55,7 +57,45 @@ export function sparkOn(config: SparkSessionConfig | undefined): boolean {
 // of a third-party Lightning address or LNURL-pay (passkey-spark-device-lnurl.tsx, owner decision D2).
 export type PasskeySpark =
   | { status: 'unavailable' }
-  | { status: 'open'; wallet: SparkWalletInterface; lookups?: SparkLookups; deviceLnurl?: SparkLnurlDevice };
+  | {
+      status: 'open';
+      wallet: SparkWalletInterface;
+      lookups?: SparkLookups;
+      deviceLnurl?: SparkLnurlDevice;
+      lightningAddress?: PasskeyLightningAddress;
+    };
+
+// The wallet's own Lightning address of the official DFX design (wallet-api docs/lightning-address.md of
+// DFXswiss/wallet-api#199): the state the device session answers (`SparkDeviceSession.lightningAddress()` of
+// @dfx.swiss/wallet, DFXswiss/packages#363), which shows a registered address only when it equals the device's own
+// derivation, and never a name before wallet-api registered it. `loading` until the first answer. `read` asks the
+// session again. Absent while the switch walletLightningAddress is off or the session cannot answer it.
+export type SparkLightningAddressView =
+  | { status: 'loading' }
+  | { status: 'off' }
+  | { status: 'pending' }
+  | { status: 'registered'; address: string }
+  | { status: 'failed'; errorCode: string };
+
+export interface PasskeyLightningAddress {
+  state: SparkLightningAddressView;
+  read: () => void;
+}
+
+// What of the device session this file uses for the address: the read and its event (SparkDeviceSession of
+// @dfx.swiss/wallet with DFXswiss/packages#363). A session without them has no address.
+interface LightningAddressSource {
+  lightningAddress: () => Promise<SparkLightningAddressView>;
+  on: (event: 'lightningAddress', listener: (state: SparkLightningAddressView) => void) => () => void;
+}
+
+// The code of a read that failed on this device (no answer of wallet-api, the session not running).
+export const LIGHTNING_ADDRESS_READ_FAILED = 'read-failed';
+
+function addressSource(session: SparkWalletSession | undefined): LightningAddressSource | undefined {
+  const source = session as Partial<LightningAddressSource> | undefined;
+  return typeof source?.lightningAddress === 'function' ? (source as LightningAddressSource) : undefined;
+}
 
 const SparkContext = createContext<PasskeySpark | undefined>(undefined);
 
@@ -227,6 +267,39 @@ function SparkLink({
   // The lookup routes of scan to pay, with the session of this wallet (GET and POST /v1/wallet/lnurl/lookups).
   const { createLnurlLookup, getLnurlLookup, renewLnurlLookup } = useWalletApi(token);
 
+  // The wallet's own Lightning address (switch walletLightningAddress): asked of the device session whenever it runs,
+  // so a restored wallet (a new session with the same passkey) gets it back, and again on `read`; the session's event
+  // brings every change. The app decides nothing about it: it shows what the session answers.
+  const source = FeatureFlags.walletLightningAddress ? addressSource(session) : undefined;
+  const running = wallet.session.status === 'running';
+  // The answer is kept with the session it came from: a new session (another wallet, a restore) starts at `loading`
+  // and never shows the address of the session before it.
+  const [address, setAddress] = useState<{ source: LightningAddressSource; state: SparkLightningAddressView }>();
+  const [readRound, setReadRound] = useState(0);
+  const readAddress = useCallback(() => setReadRound((round) => round + 1), []);
+  useEffect(() => {
+    if (!source) return undefined;
+    let current = true;
+    const take = (state: SparkLightningAddressView): void => {
+      if (current) setAddress({ source, state });
+    };
+    const off = source.on('lightningAddress', take);
+    if (running) {
+      source.lightningAddress().then(take, () => take({ status: 'failed', errorCode: LIGHTNING_ADDRESS_READ_FAILED }));
+    }
+    return () => {
+      current = false;
+      off();
+    };
+  }, [source, running, readRound]);
+  const lightningAddress = useMemo<PasskeyLightningAddress | undefined>(
+    () =>
+      source
+        ? { state: address?.source === source ? address.state : { status: 'loading' }, read: readAddress }
+        : undefined,
+    [source, address, readAddress],
+  );
+
   useEffect(() => {
     onChange(
       unavailable
@@ -236,9 +309,10 @@ function SparkLink({
             wallet,
             lookups: { createLnurlLookup, getLnurlLookup, renewLnurlLookup },
             ...(deviceLnurl ? { deviceLnurl } : {}),
+            ...(lightningAddress ? { lightningAddress } : {}),
           },
     );
-  }, [wallet, unavailable, createLnurlLookup, getLnurlLookup, renewLnurlLookup, deviceLnurl]);
+  }, [wallet, unavailable, createLnurlLookup, getLnurlLookup, renewLnurlLookup, deviceLnurl, lightningAddress]);
   useEffect(() => () => onChange(undefined), []);
 
   return null;

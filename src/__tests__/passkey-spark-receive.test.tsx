@@ -633,3 +633,68 @@ describe('PasskeySparkReceive', () => {
     expect(screen.queryByTestId('qr')).not.toBeInTheDocument();
   });
 });
+
+// The wallet's own Lightning address of the official DFX design (passkey-lightning-address.tsx has its own tests).
+describe('PasskeySparkReceive with the Lightning address', () => {
+  const ADDRESS = '0123456789abcdef@dfx.swiss';
+  const read = jest.fn();
+
+  function withAddress(state: Record<string, unknown> | undefined, receiving?: Receiving): PasskeySpark {
+    return { ...spark(receiving), ...(state ? { lightningAddress: { state, read } } : {}) } as PasskeySpark;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    receive.mockResolvedValue(undefined);
+  });
+
+  it.each([
+    ['without an address of the session', undefined],
+    ['while the session answers off', { status: 'off' }],
+  ])('offers no address %s', (_label, state) => {
+    show(withAddress(state));
+    expect(screen.queryByRole('button', { name: 'Lightning address' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(1);
+  });
+
+  it('offers the address as a third method and shows it from the session, asking wallet-api for nothing', () => {
+    show(withAddress({ status: 'registered', address: ADDRESS }));
+    const address = pill('Lightning address');
+    expect(address).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(address);
+    expect(address).toHaveAttribute('aria-pressed', 'true');
+    expect(resetReceive).toHaveBeenCalledTimes(1);
+    expect(receive).not.toHaveBeenCalled();
+    expect(screen.getByTestId('qr')).toHaveAttribute('data-value', ADDRESS);
+    expect(screen.getByTestId('passkey-lightning-address-value')).toHaveTextContent(ADDRESS);
+    expect(screen.queryByTestId('passkey-spark-invoice-form')).not.toBeInTheDocument();
+    // Choosing it again changes nothing.
+    fireEvent.click(address);
+    expect(resetReceive).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no invoice answer on the address', () => {
+    show(withAddress({ status: 'pending' }, ready('bolt11')));
+    fireEvent.click(pill('Lightning address'));
+    expect(screen.getByTestId('passkey-lightning-address-pending')).toBeInTheDocument();
+    expect(screen.queryByTestId('qr')).not.toBeInTheDocument();
+  });
+
+  it('shows the invoice again when the address goes off while it is chosen, and keeps the invoice once chosen', () => {
+    const view = show(withAddress({ status: 'registered', address: ADDRESS }));
+    fireEvent.click(pill('Lightning address'));
+
+    mockUsePasskeySpark.mockReturnValue(withAddress({ status: 'off' }));
+    view.rerender(<PasskeySparkReceive currency="EUR" />);
+    expect(screen.getByTestId('passkey-spark-invoice-form')).toBeInTheDocument();
+    expect(pill('Lightning invoice')).toHaveAttribute('aria-pressed', 'true');
+    // The invoice is chosen now: it stays when the address comes back, without a reset.
+    fireEvent.click(pill('Lightning invoice'));
+    expect(resetReceive).toHaveBeenCalledTimes(1);
+
+    mockUsePasskeySpark.mockReturnValue(withAddress({ status: 'registered', address: ADDRESS }));
+    view.rerender(<PasskeySparkReceive currency="EUR" />);
+    expect(pill('Lightning address')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('passkey-spark-invoice-form')).toBeInTheDocument();
+  });
+});

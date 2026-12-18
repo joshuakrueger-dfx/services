@@ -1983,6 +1983,12 @@
       "description": "The passkey was not confirmed: the setting is unchanged (also the place of wallet-api's sentence for a refused change)"
     },
     {
+      "id": "settings-lightning-address",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-settings-lightning-address",
+      "description": "Settings, group Lightning address: the wallet's own registered address with Copy"
+    },
+    {
       "id": "send-passkey-prompt",
       "source": "src/components/home/wallet/passkey-transfer.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-send-passkey-prompt",
@@ -2539,6 +2545,24 @@
       "source": "src/components/home/wallet/passkey-spark-receive.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-form",
       "description": "Receive, family Lightning: the invoice form with optional amount and description, below the Lightning balance"
+    },
+    {
+      "id": "spark-receive-lightning-address",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-lightning-address",
+      "description": "Receive, Lightning address: the wallet's own address of the official DFX design as QR code with Copy and the hint that it can be paid while the wallet is closed"
+    },
+    {
+      "id": "spark-receive-lightning-address-pending",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-lightning-address-pending",
+      "description": "Receive, Lightning address: being set up, no name shown yet"
+    },
+    {
+      "id": "spark-receive-lightning-address-failed",
+      "source": "src/components/home/wallet/passkey-lightning-address.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-spark-receive-lightning-address-failed",
+      "description": "Receive, Lightning address: not available right now (the code only for the diagnostic), invoices and the Spark address keep working"
     },
     {
       "id": "spark-receive-amount-invalid",

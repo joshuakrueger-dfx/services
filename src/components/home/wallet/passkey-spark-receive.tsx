@@ -8,6 +8,10 @@ import { parseSats, shortMiddle } from './passkey-bitcoin';
 import { PASSKEY_ERROR_FALLBACK } from './passkey-error-text';
 import { fiatKey, formatWalletAmount, type WalletCurrency } from './passkey-price';
 import { PasskeySparkBalance, sparkStatusText, usePasskeySpark } from './passkey-spark';
+import PasskeyLightningAddress, {
+  LIGHTNING_ADDRESS_TITLE,
+  useShownLightningAddress,
+} from './passkey-lightning-address';
 import { DangerNotice, RECEIVE_TILE, TILE_ICON } from './passkey-transfer';
 
 // Receiving over Lightning and Spark: the user asks for a Lightning invoice (BOLT11) or the wallet's Spark address,
@@ -124,8 +128,12 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
   const { translate, locale } = useSettingsContext();
   const { copy, isCopying } = useClipboard();
   const spark = usePasskeySpark();
+  // The wallet's own Lightning address, a third method while the device session states one (not `off`).
+  const ownAddress = useShownLightningAddress();
   const { getPrices } = useWalletApi();
-  const [method, setMethod] = useState<SparkReceiveMethod>('bolt11');
+  const [chosen, setMethod] = useState<SparkReceiveMethod | 'lightningAddress'>('bolt11');
+  // The address chosen while the session answers it `off` (or no more) shows the invoice again, never an empty screen.
+  const method = chosen === 'lightningAddress' && !ownAddress ? 'bolt11' : chosen;
   const [unit, setUnit] = useState<SparkReceiveUnit>('sats');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
@@ -157,7 +165,7 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
     );
   }
   const { wallet } = spark;
-  const texts = SPARK_RECEIVE_TEXTS[method];
+  const texts = SPARK_RECEIVE_TEXTS[method === 'lightningAddress' ? 'bolt11' : method];
   // Only the answer to the method on screen is shown.
   const receiving =
     wallet.receiving.status !== 'idle' && wallet.receiving.request.method === method ? wallet.receiving : undefined;
@@ -165,8 +173,12 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
   const requested = invoiceEntered(usedUnit, amount, currency);
   const share = (navigator as Partial<Pick<Navigator, 'share'>>).share;
 
-  function choose(next: SparkReceiveMethod): void {
-    if (next === method) return;
+  function choose(next: SparkReceiveMethod | 'lightningAddress'): void {
+    // The method on screen stays as it is; it only becomes the chosen one (after the address fell back to it).
+    if (next === method) {
+      setMethod(next);
+      return;
+    }
     wallet.resetReceive();
     setMethod(next);
     // The Spark address has nothing to enter: choosing it asks wallet-api for it.
@@ -179,7 +191,10 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
   }
 
   let body: JSX.Element;
-  if (receiving === undefined && method === 'bolt11') {
+  if (method === 'lightningAddress') {
+    // Nothing is asked of wallet-api here: the address is the session's (passkey-lightning-address.tsx).
+    body = <PasskeyLightningAddress place="receive" />;
+  } else if (receiving === undefined && method === 'bolt11') {
     body = (
       <div className="grid gap-3" data-testid="passkey-spark-invoice-form">
         {fiatOffered ? (
@@ -375,6 +390,16 @@ export default function PasskeySparkReceive({ currency }: { currency: WalletCurr
             {t(SPARK_RECEIVE_TEXTS[item].label)}
           </button>
         ))}
+        {ownAddress ? (
+          <button
+            type="button"
+            aria-pressed={method === 'lightningAddress'}
+            onClick={() => choose('lightningAddress')}
+            className={method === 'lightningAddress' ? PILL_ON : PILL_OFF}
+          >
+            {t(LIGHTNING_ADDRESS_TITLE)}
+          </button>
+        ) : null}
       </div>
       <PasskeySparkBalance currency={currency} />
       {body}

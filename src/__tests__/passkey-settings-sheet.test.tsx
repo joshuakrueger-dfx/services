@@ -62,6 +62,19 @@ describe('PasskeySettingsSheet', () => {
     expect(props.onSignOut).toHaveBeenCalledTimes(1);
   });
 
+  it("draws the wallet's Lightning address with the sheet's group and card classes before Payments, and nothing without it", () => {
+    const lightningAddress = jest.fn(({ group, card }: { group: string; card: string }) => (
+      <div data-testid="address-group" data-group={group} data-card={card} />
+    ));
+    renderSheet({ lightningAddress, paymentConfirmation: <div data-testid="payment-row" /> });
+    const drawn = screen.getByTestId('address-group');
+    const payments = screen.getByRole('heading', { name: 'Payments' });
+    // The classes of the sheet's own groups and cards, so the address looks like every other group.
+    expect(drawn.dataset.group).toBe(payments.className);
+    expect(drawn.dataset.card).toBe((payments.nextElementSibling as HTMLElement).className);
+    expect(drawn.compareDocumentPosition(payments) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('disables Sign out while the wallet is busy', () => {
     renderSheet({ busy: true });
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeDisabled();

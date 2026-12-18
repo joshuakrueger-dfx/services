@@ -146,6 +146,7 @@ describe('exactFeatureFlags', () => {
       complianceCustomerBankData: true,
       walletSpark: false,
       walletPaymentConfirmation: true,
+      walletLightningAddress: false,
     };
 
     expect(exactFeatureFlags(config)).toBe(config);
@@ -186,6 +187,7 @@ describe('checkedFeatureFlags', () => {
       complianceCustomerBankData: false,
       walletSpark: true,
       walletPaymentConfirmation: false,
+      walletLightningAddress: true,
     };
     const flags = checkedFeatureFlags('test', config);
 
@@ -221,6 +223,7 @@ describe('checkedFeatureFlags', () => {
       complianceCustomerBankData: false,
       walletSpark: true,
       walletPaymentConfirmation: false,
+      walletLightningAddress: true,
     });
     expect(flags).not.toBe(config);
   });

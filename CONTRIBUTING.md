@@ -474,6 +474,16 @@ switch off, never on: `window.__dfxHandbookPortfolioOff` (`passkey-desk.tsx`) sw
   nothing.
   Paying a Lightning invoice or a Spark address from the send page needs this switch and the spark family too; without
   them the page shows such a destination as unsupported and starts nothing.
+- `walletLightningAddress` (the wallet's own Lightning address of the official DFX design, wallet-api
+  `docs/lightning-address.md` of DFXswiss/wallet-api#199, read through `SparkDeviceSession.lightningAddress()` of
+  DFXswiss/packages#363): on in `dev`, `loc` and `test`, off in `stg` and `prd`. It needs `walletSpark` and the spark
+  family as well. While it is off, or the session has no `lightningAddress()` (a package without #363), the Spark scope
+  hands no address, Receive offers no third method and the settings show no group Lightning address; nothing is read.
+  The app decides nothing about the address: it shows the state the device session answers (`off` hides it,
+  `pending`, `registered`, `failed`), asks it whenever the session runs and on `read`, takes every `lightningAddress`
+  event, and never shows the address of a session before (another wallet, a restore). `src/__tests__/passkey-spark.test.tsx`,
+  `passkey-spark-receive.test.tsx`, `passkey-lightning-address.test.tsx` and `passkey-desk.test.tsx` test both
+  positions.
 - `walletPaymentConfirmation` (the account setting "Passkey before every payment" in the passkey wallet's settings,
   and the passkey that the package asks before a payment is signed): it takes effect only while wallet-api reports
   its own feature (`features.paymentConfirmation` of `GET /v1/wallet/config`).

@@ -51,7 +51,10 @@ import {
   sparkOn,
   sparkStatusText,
   usePasskeySpark,
+  LIGHTNING_ADDRESS_READ_FAILED,
+  type PasskeyLightningAddress,
   type PasskeySpark,
+  type SparkLightningAddressView,
 } from '../components/home/wallet/passkey-spark';
 import { FeatureFlags } from '../config/feature-flags';
 
@@ -736,6 +739,200 @@ describe('PasskeySparkScope', () => {
       expect((seen as Extract<PasskeySpark, { status: 'open' }>).deviceLnurl).toBe(mockDeviceLnurl);
       delete window.__dfxHandbookSparkLnurl;
     });
+  });
+});
+
+// The wallet's own Lightning address of the official DFX design (DFXswiss/wallet-api#199, DFXswiss/packages#363): the
+// app shows what the device session answers and decides nothing itself.
+describe('PasskeySparkScope with the Lightning address', () => {
+  type AddressListener = (state: SparkLightningAddressView) => void;
+  interface AddressDevice extends Device {
+    lightningAddress: jest.Mock;
+    on: jest.Mock;
+    off: jest.Mock;
+    emit: (state: SparkLightningAddressView) => void;
+  }
+
+  const REGISTERED: SparkLightningAddressView = { status: 'registered', address: '0123456789abcdef@dfx.swiss' };
+  const addressDefault = FeatureFlags.walletLightningAddress;
+
+  function addressDevice(answer: () => Promise<SparkLightningAddressView> = () => Promise.resolve(REGISTERED)) {
+    const listeners: AddressListener[] = [];
+    const off = jest.fn();
+    const session: AddressDevice = {
+      ...device(),
+      lightningAddress: jest.fn(answer),
+      off,
+      on: jest.fn((event: string, listener: AddressListener) => {
+        if (event === 'lightningAddress') listeners.push(listener);
+        return () => {
+          off(event);
+          listeners.splice(listeners.indexOf(listener), 1);
+        };
+      }),
+      emit: (state) => listeners.forEach((listener) => listener(state)),
+    };
+    return session;
+  }
+
+  function address(): PasskeyLightningAddress | undefined {
+    return (seen as Extract<PasskeySpark, { status: 'open' }> | undefined)?.lightningAddress;
+  }
+
+  beforeEach(() => {
+    FeatureFlags.walletLightningAddress = true;
+  });
+
+  afterAll(() => {
+    FeatureFlags.walletLightningAddress = addressDefault;
+  });
+
+  it('asks the running session for the address and hands its answer to the desk', async () => {
+    const session = addressDevice();
+    mockSparkSession.mockReturnValue(session);
+    render(scope(passkey(), SPARK_ON));
+    expect(address()?.state).toEqual({ status: 'loading' });
+    await settle();
+
+    expect(session.on).toHaveBeenCalledWith('lightningAddress', expect.any(Function));
+    expect(session.lightningAddress).toHaveBeenCalledTimes(1);
+    expect(address()?.state).toEqual(REGISTERED);
+  });
+
+  it('waits until the session runs before it asks, and takes every change the session announces', async () => {
+    const session = addressDevice(() => Promise.resolve({ status: 'pending' }));
+    mockSparkSession.mockReturnValue(session);
+    mockUseSparkWallet.mockReturnValue(walletState({ session: { status: 'connecting' } }));
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(session.lightningAddress).not.toHaveBeenCalled();
+    expect(address()?.state).toEqual({ status: 'loading' });
+
+    // The event comes also while the session is not running yet.
+    act(() => session.emit({ status: 'off' }));
+    expect(address()?.state).toEqual({ status: 'off' });
+
+    mockUseSparkWallet.mockReturnValue(walletState());
+    view.rerender(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(session.lightningAddress).toHaveBeenCalledTimes(1);
+    expect(address()?.state).toEqual({ status: 'pending' });
+
+    act(() => session.emit(REGISTERED));
+    expect(address()?.state).toEqual(REGISTERED);
+  });
+
+  it('asks again on read', async () => {
+    let answer: SparkLightningAddressView = { status: 'pending' };
+    const session = addressDevice(() => Promise.resolve(answer));
+    mockSparkSession.mockReturnValue(session);
+    render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(address()?.state).toEqual({ status: 'pending' });
+
+    answer = REGISTERED;
+    act(() => address()?.read());
+    await settle();
+    expect(session.lightningAddress).toHaveBeenCalledTimes(2);
+    expect(address()?.state).toEqual(REGISTERED);
+    // The listener of the round before is given back.
+    expect(session.off).toHaveBeenCalledTimes(1);
+  });
+
+  it('names a read that failed on this device with its own code', async () => {
+    const session = addressDevice(() => Promise.reject(new Error('offline')));
+    mockSparkSession.mockReturnValue(session);
+    render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(address()?.state).toEqual({ status: 'failed', errorCode: LIGHTNING_ADDRESS_READ_FAILED });
+    expect(LIGHTNING_ADDRESS_READ_FAILED).toBe('read-failed');
+  });
+
+  it('keeps the newer answer when the answer of an earlier read comes late', async () => {
+    let finishFirst: (state: SparkLightningAddressView) => void = () => undefined;
+    let failSecond: (failure: unknown) => void = () => undefined;
+    const session = addressDevice();
+    session.lightningAddress
+      .mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (failSecond = reject)))
+      .mockImplementationOnce(() => Promise.resolve(REGISTERED));
+    mockSparkSession.mockReturnValue(session);
+    render(scope(passkey(), SPARK_ON));
+    await settle();
+    act(() => address()?.read());
+    act(() => address()?.read());
+    await settle();
+    expect(session.lightningAddress).toHaveBeenCalledTimes(3);
+    expect(address()?.state).toEqual(REGISTERED);
+
+    // The earlier reads answer only now, with states that are no longer true: they change nothing.
+    await act(async () => finishFirst({ status: 'pending' }));
+    await act(async () => failSecond(new Error('late')));
+    expect(address()?.state).toEqual(REGISTERED);
+  });
+
+  it('drops answers and events that come after the session was closed', async () => {
+    let finish: (state: SparkLightningAddressView) => void = () => undefined;
+    let fail: (failure: unknown) => void = () => undefined;
+    const session = addressDevice(
+      () =>
+        new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        }),
+    );
+    mockSparkSession.mockReturnValue(session);
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+    view.rerender(scope(passkey({ keys: undefined }), SPARK_ON));
+    await settle();
+    expect(session.off).toHaveBeenCalledWith('lightningAddress');
+
+    await act(async () => finish(REGISTERED));
+    await act(async () => fail(new Error('late')));
+    expect(seen).toBeUndefined();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('never shows the address of the session before: a new session (another wallet, a restore) starts at loading', async () => {
+    const first = addressDevice();
+    let finish: (state: SparkLightningAddressView) => void = () => undefined;
+    const second = addressDevice(() => new Promise((resolve) => (finish = resolve)));
+    mockSparkSession.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(address()?.state).toEqual(REGISTERED);
+
+    view.rerender(scope(passkey({ token: 'restored-token' }), SPARK_ON));
+    await settle();
+    expect(second.lightningAddress).toHaveBeenCalledTimes(1);
+    expect(address()?.state).toEqual({ status: 'loading' });
+
+    // The restored wallet's session derives the same name from the same passkey and answers it again.
+    await act(async () => finish(REGISTERED));
+    expect(address()?.state).toEqual(REGISTERED);
+  });
+
+  it('hands no address while the switch is off or the session cannot answer it', async () => {
+    FeatureFlags.walletLightningAddress = false;
+    const session = addressDevice();
+    mockSparkSession.mockReturnValue(session);
+    const view = render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(seen).toMatchObject({ status: 'open' });
+    expect(address()).toBeUndefined();
+    expect(session.on).not.toHaveBeenCalled();
+    expect(session.lightningAddress).not.toHaveBeenCalled();
+    view.unmount();
+
+    FeatureFlags.walletLightningAddress = true;
+    mockSparkSession.mockReturnValue(device());
+    render(scope(passkey(), SPARK_ON));
+    await settle();
+    expect(seen).toMatchObject({ status: 'open' });
+    expect(address()).toBeUndefined();
   });
 });
 
