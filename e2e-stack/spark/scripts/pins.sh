@@ -31,12 +31,14 @@ WALLET_API_BASE="${WALLET_API_BASE:-f1fe45e9}"
 # so those two are no longer merged on their own.
 WALLET_API_MERGES="${WALLET_API_MERGES:-7b5c6cf6 c61d93e0 abe0dfc2 90b31acf f51b5504 2c3cc4ba 57b96881 91d45045}"
 
-# packages: fix/wallet-spark-direct-check-before-swap 40a10dff, on integration/lightning-address-official b9716501 (on
-# e9558a4d, dd055b02, 9ebd8a64, 07e473e9, on feat/wallet-history-spark-entry 0231f3f3; with DFX packages pull request
-# #363 applied locally): the device fetches the DFX invoice itself (D1), also before the leaf swap of a payment link
-# (the fix), and the pay request and invoice of a third-party server (D2).
+# packages: fix/wallet-spark-scanned-destination-binding 2c8fde46, on fix/wallet-spark-direct-check-before-swap
+# 40a10dff, on integration/lightning-address-official b9716501 (on e9558a4d, dd055b02, 9ebd8a64, 07e473e9, on
+# feat/wallet-history-spark-entry 0231f3f3; with DFX packages pull request #363 applied locally): the device fetches the
+# DFX invoice itself (D1), also before the leaf swap of a payment link, and the pay request and invoice of a third-party
+# server (D2); it pays only the destination it read in the scanned text, binds every send to an input it holds and a
+# resumed send to its own record, and never signs a payment it signed before (security reviews A1 to A3).
 PACKAGES_URL="${PACKAGES_URL:-https://github.com/joshuakrueger-dfx/packages.git}"
-PACKAGES_COMMIT="${PACKAGES_COMMIT:-40a10dff}"
+PACKAGES_COMMIT="${PACKAGES_COMMIT:-2c8fde46}"
 
 FRONT_API_URL="${FRONT_API_URL:-https://github.com/DFXswiss/front-api.git}"
 

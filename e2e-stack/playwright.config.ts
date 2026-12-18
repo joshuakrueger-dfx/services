@@ -32,8 +32,9 @@ const SPARK_LEAF_SPECS = /spark-leaves\.spec\.ts/;
 // The cases of the Lightning set (spark/README.md, "The cases"): each asserts its outcome and prints its steps. Stage
 // 2, scan to pay (spark-scan-to-pay.spec.ts), and stage 3, the wallet of one passkey from receive to restore
 // (spark-stage3.spec.ts), and the swap the user was shown (spark-swap-kept.spec.ts) run in the same project, after
-// them.
-const SPARK_CASE_SPECS = /spark-(cases|scan-to-pay|stage3|swap-kept|decisions)\.spec\.ts/;
+// them, with the owner decisions (spark-decisions.spec.ts) and the device's binding of every payment to what it holds
+// (spark-binding.spec.ts).
+const SPARK_CASE_SPECS = /spark-(cases|scan-to-pay|stage3|swap-kept|decisions|binding)\.spec\.ts/;
 
 export default defineConfig({
   testDir: './specs',
