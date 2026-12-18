@@ -579,6 +579,55 @@ IndexedDB through the page.
 
 ## Measured
 
+### The project `spark-cases` with the device's binding and records, twice from a clean state (`-11`)
+
+2026-12-18, one work VM (8 CPU, 16 GiB and 16 GiB of swap, arm64). Each run is `scripts/run.sh --project=spark-cases`
+with `E2E_SPARK=1` on removed volumes: setup, the binding cases, stage 1, the swap cases, the decisions, stage 2,
+stage 3. The app `7b0b97e3` (`fix/passkey-wallet-scanned-destination-binding`, on `8ec652ed`), packages `2c8fde46`
+(`fix/wallet-spark-scanned-destination-binding`, on `40a10dff`), the wallet-api integration of `scripts/pins.sh`
+unchanged (head `f89eef5`, tree `57405cb3`, the two decision lines alone are `integration/spark-decisions`
+`1405336d`), the loc patch with Spark on. Both runs on this branch at `31a59c2f`; nothing changed between them.
+
+| Run | Binding (a)-(d) | Stage 1  | Swap cases | Decisions D1, D2 | Stage 2 (D3 included) | Stage 3 (G1, address) | `run.sh`    |
+| --- | --------------- | -------- | ---------- | ---------------- | --------------------- | --------------------- | ----------- |
+| 1   | 6 of 6          | 15 of 15 | 2 of 2     | 4 of 4           | 8 of 8                | 5 of 5                | 47 min 52 s |
+| 2   | 6 of 6          | 15 of 15 | 2 of 2     | 4 of 4           | 8 of 8                | 5 of 5                | 43 min 40 s |
+
+Every step of the binding cases in seconds, run 1 / run 2 (the screens and rows were the same in both runs unless
+named):
+
+| Case and step                                                   | On the screen and in the rows                                                                                                                                                                                                         | Run 1                         | Run 2                         |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------- |
+| Setup: wallet; B; 60,000 sats from Alice                        | two wallets with their Spark sessions                                                                                                                                                                                                 | 16.3; 16.2; 12.0              | 16.4; 16.2; 7.0               |
+| (a) Spark address scanned, another one answered                 | "The server named another destination than the code you scanned. Nothing was paid. Please scan the code again."; answers substituted 4 (run 2: 11); no send, no sign request, no signature, no invoice                                | 1.9                           | 2.9                           |
+| (a) Lightning address scanned, another one answered             | the same sentence; answers substituted 2; no send, no sign request, no signature, no invoice issued                                                                                                                                   | 1.4                           | 1.4                           |
+| (b) honest: offer; reload; list; Continue and confirm           | 1,800 sats, fee 9; before the reload `prepared` and 1 record of the send; the row `takeUp`; published, Alice paid 1,800 once, 0 records after                                                                                         | 3.3; 1.9; 0.0; 4.0            | 3.3; 1.9; 0.0; 4.0            |
+| (b) rewritten: offer; reload; the row rewritten; Continue       | wallet-api's row renewed to another invoice and `prepared` again; the row `takeUp`; "Something went wrong. Your bitcoin is safe." (code `SparkRequestIdConflict`, 409); no sign request, no signature, neither invoice paid; declined | 3.3; 1.9; 0.5; 0.1            | 3.3; 1.9; 0.5; 0.1            |
+| (b) never started: inserted; reload; list; Decline              | `prepared` by the sync service; the row `declineOnly`, "Decline this payment" and "Scan the code again", no "Continue"; `refused` / `user-declined`; nothing signed, Alice paid 0                                                     | 0.5; 0.6; 0.0; 0.5            | 0.5; 0.8; 0.0; 0.0            |
+| (c) A1: offer; confirm with the SSP stopped at the signature    | outcome unknown, "Do not pay it again", 1 signature, the record marked signed                                                                                                                                                         | 3.3; 3.9                      | 3.3; 3.9                      |
+| (c) row set back to `prepared`; SSP started; Reload data; check | `signed_at` empty; the payment the app holds: "This device already signed this payment, and it may still complete. Do not pay it again." (shown 137 ms / 143 ms after "Check again")                                                  | 0.0; 0.5; 0.2; 0.2            | 0.0; 0.5; 0.3; 0.2            |
+| (c) after a reload: the list                                    | the row `declineOnly`, signed on this device, with the warning; no signature and no sign request after the rewrite; the first signature completed at Alice (2,200, `SUCCEEDED`, once); declined                                       | 0.8                           | 0.9                           |
+| (d) offer; reload; sign out; log in again; Decline              | before: `takeUp`, 1 record; after "Use another passkey": 0 records; logged in again: `declineOnly`; declined, nothing signed, Alice paid 0                                                                                            | 3.3; 1.7; 0.1; 0.4; 0.0       | 3.3; 1.9; 0.1; 0.4; 0.0       |
+| Whole tests (a); (b) honest; rewritten; never started; (c); (d) |                                                                                                                                                                                                                                       | 7.6; 19.7; 56.9; 32.1; 90; 66 | 8.6; 19.6; 56.8; 31.7; 90; 66 |
+
+The cases of `-10` gave the same screens and rows as there, in both runs; the longer tests: leaf renewal 2.8 min, the price changes 1.2 min / 50.8 s, the swap cap 2.2 min, Lightning between two
+wallets 4.1 min (the payee got 0 after 90 s both ways, not settled, as before), amount changed by the merchant 5.2 min.
+
+Every attempt of a payment (`ATTEMPT` lines, stage 3), both runs alike: the six scanned payments and the E6 payment of
+passkey A published at attempt 1 (no restart, `SWAP-CHANGED` empty); B's key: the send stays `prepared` without a code;
+B's credential: `refused` / `user-declined`. The binding cases make no attempt that is retried: each refusal ends
+before any sign request, and (c) is never signed a second time.
+
+The sync service's end of every send and every swap (its log), both runs alike: four sends ended, each the end its
+stage 1 case asserts (`prepare` / `swap-cap`, `swap` / `answer-too-large`, `swap` / `expired`, `swap` /
+`swap-interrupted`); 27 swaps carried out as kept (`plan: kept`); one offered again (`reason: leaves`, case (i)b); no
+`swap-changed`.
+
+Refused sign requests (`REFUSED` lines, every device of the run; method / job / reason, count): `prepareTransfer` /
+`send` / `answer-too-large`, 1 in each run (stage 1, the refusal the case expects). The binding cases, the swap cases,
+the decisions, stage 2 and stage 3: 0 in both runs. The binding refusals happen in the device before a sign request,
+so they show as the screen sentence and as 0 sign requests, not as `REFUSED` lines.
+
 ### The project `spark-cases` after the owner decisions of 2026-12-17, twice from a clean state (`-10`)
 
 2026-12-17, work VMs of 8 CPU, 16 GiB and 16 GiB of swap, arm64. Each run is `scripts/run.sh --project=spark-cases`
