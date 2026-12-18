@@ -4,29 +4,39 @@ import { openWalletBuy, type BuyScenario } from './helpers/wallet-buy-fixtures';
 /**
  * The passkey wallet's own bank purchase on /wallet/buy (switch walletBuyFlow): the amount, the bank transfer and the
  * confirmation. Every screen fits the display in every state, also with the fee details open: nothing scrolls, nothing
- * sticks out, no amount is cut off. The DFX API is answered by the synthetic fixtures of helpers/wallet-buy-fixtures.ts.
+ * sticks out, no amount is cut off. The one exception (owner decision of 2026-12-18): held across, from a window 320px
+ * high and below (320px itself included), the content area may scroll; the document never does, and the title bar and
+ * the primary action stay in sight. Every size held upright and every size held across above 320px high never scrolls.
+ * The DFX API is answered by the synthetic fixtures of helpers/wallet-buy-fixtures.ts.
  *
- * The fit check runs every state on every size below. Counter-check: with WALLET_BUY_FIT_OFF=1 the spec holds the
+ * The fit check runs every state on every size of SIZES, and the scroll check on every size of SCROLL_SIZES.
+ * Counter-check: with WALLET_BUY_FIT_OFF=1 the spec holds the
  * screen at its loosest density step (the densification switched off), and the fit check must then fail for the states
  * that only fit dense (the count is in the pull request that added this spec). With WALLET_BUY_TOP_OFF=1 the space above
 the title bar is taken away, and the check that the title bar keeps its margin must fail. A run without either variable
 is the gate.
  */
 
+// The sizes that never scroll: every size held upright, and held across above 320px high.
 const SIZES: { width: number; height: number }[] = [
   { width: 320, height: 568 },
   { width: 360, height: 640 },
   { width: 375, height: 667 },
   { width: 390, height: 844 },
   { width: 430, height: 932 },
-  { width: 568, height: 320 },
-  { width: 640, height: 320 },
-  { width: 740, height: 320 },
   { width: 667, height: 375 },
   { width: 844, height: 390 },
   { width: 768, height: 1024 },
   { width: 1280, height: 720 },
   { width: 1440, height: 900 },
+];
+
+// Held across, 320px high: the content area may scroll here (the emergency scroll), never the document, and the title
+// bar and the primary action stay in sight.
+const SCROLL_SIZES: { width: number; height: number }[] = [
+  { width: 568, height: 320 },
+  { width: 640, height: 320 },
+  { width: 740, height: 320 },
 ];
 
 interface Fit {
@@ -144,7 +154,8 @@ async function holdLoosest(page: Page): Promise<void> {
   });
 }
 
-// Runs the fit check of the current screen on every size and fails with every size that does not fit.
+// Runs the fit check of the current screen on every size of SIZES and the scroll check on every size of SCROLL_SIZES,
+// and fails with every size that does not hold.
 async function fitsEverywhere(page: Page, state: string): Promise<void> {
   const failures: string[] = [];
   for (const size of SIZES) {
@@ -159,34 +170,46 @@ async function fitsEverywhere(page: Page, state: string): Promise<void> {
     if (!fit.fits)
       failures.push(`${state} ${size.width}x${size.height} (density ${fit.density}): ${fit.problems.join('; ')}`);
   }
+  for (const size of SCROLL_SIZES) {
+    await page.setViewportSize(size);
+    await settle(page);
+    let problems = await scrollProblems(page);
+    for (let attempt = 0; problems.length > 0 && attempt < 20; attempt++) {
+      await page.waitForTimeout(100);
+      problems = await scrollProblems(page);
+    }
+    if (problems.length > 0) failures.push(`${state} ${size.width}x${size.height} (scroll): ${problems.join('; ')}`);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await settle(page);
   // Soft: a case goes on to its further states, so a run names every state and size that does not fit, and the
   // message counts them (the counter-checks read that number).
-  expect
-    .soft(failures, `${state}: ${failures.length} of ${SIZES.length} sizes overflow; it must fit every size`)
-    .toEqual([]);
+  const count = SIZES.length + SCROLL_SIZES.length;
+  expect.soft(failures, `${state}: ${failures.length} of ${count} sizes fail; it must hold on every size`).toEqual([]);
 }
 
-// Below a window 320px high held across the content area may scroll instead of cutting anything off. Checks that the
-// page itself does not scroll, that only the content area does, that nothing sticks out sideways or is cut off, and
-// that the primary action can be scrolled to and pressed.
-// Returns whether the content area scrolled.
-async function reachableBelow320(page: Page, state: string, size = { width: 667, height: 250 }): Promise<boolean> {
-  await page.setViewportSize(size);
-  await settle(page);
-  const scrolled = await page.evaluate(
-    () => (document.querySelector('.wtk-fit') as HTMLElement | null)?.dataset.scroll === 'true',
-  );
-  const problems = await page.evaluate(() => {
+// Held across, from a window 320px high and below, the content area may scroll instead of cutting anything off.
+// Checks that the document itself does not scroll, that only the content area does (and only on the compact step),
+// that the title bar and the primary action stay whole in sight and uncovered, at the top of the content area and
+// scrolled to its end, and that nothing sticks out sideways or is cut off. Leaves the content area at its top.
+async function scrollProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
     const found: string[] = [];
     const page = document.scrollingElement as Element;
     const { innerHeight: height, innerWidth: width } = window;
-    if (page.scrollHeight > height + 1) found.push(`page scrollHeight ${page.scrollHeight} > ${height}`);
-    if (page.scrollWidth > width + 1) found.push(`page scrollWidth ${page.scrollWidth} > ${width}`);
+    const name = (element: Element) =>
+      `${element.tagName.toLowerCase()}.${String(element.getAttribute('class') ?? '').split(' ')[0]}`;
     const root = document.querySelector('.wtk-fit') as HTMLElement | null;
     const body = document.querySelector('.wtk-body') as HTMLElement | null;
     if (!root || !body) return ['no screen'];
+    body.scrollTop = 0;
+    // The document never scrolls.
+    const documentScrolls = () => {
+      if (page.scrollHeight > height + 1) found.push(`page scrollHeight ${page.scrollHeight} > ${height}`);
+      if (page.scrollWidth > width + 1) found.push(`page scrollWidth ${page.scrollWidth} > ${width}`);
+      if (page.scrollTop > 0) found.push(`page scrolled by ${page.scrollTop}`);
+    };
+    documentScrolls();
     // The content area scrolls only on the compact step; on any other step it fits as it is.
     if (root.dataset.scroll && root.dataset.density !== '4') found.push(`scrolls on density ${root.dataset.density}`);
     if (!root.dataset.scroll && body.scrollHeight > body.clientHeight + 1) found.push('cut off without scrolling');
@@ -200,7 +223,7 @@ async function reachableBelow320(page: Page, state: string, size = { width: 667,
       const style = window.getComputedStyle(element);
       const scrolls = /(auto|scroll)/.test(style.overflowY) || /(auto|scroll)/.test(style.overflowX);
       if (scrolls && (element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1))
-        found.push(`${element.tagName.toLowerCase()}.${element.className} scrolls`);
+        found.push(`${name(element)} scrolls`);
     });
     // Nothing reaches beyond the content area sideways or above it; below it, the content area scrolls.
     const area = body.getBoundingClientRect();
@@ -209,18 +232,52 @@ async function reachableBelow320(page: Page, state: string, size = { width: 667,
       const box = element.getBoundingClientRect();
       if (box.width === 0 && box.height === 0) return;
       if (box.right > Math.min(area.right, width) + 1 || box.left < area.left - 1 || box.top < area.top - 1)
-        found.push(`${element.tagName.toLowerCase()}.${element.className} sticks out`);
+        found.push(`${name(element)} sticks out`);
       // Without scrolling, nothing may reach below the window either.
-      if (!root.dataset.scroll && box.bottom > height + 1)
-        found.push(`${element.tagName.toLowerCase()}.${element.className} below the window`);
+      if (!root.dataset.scroll && box.bottom > height + 1) found.push(`${name(element)} below the window`);
     });
     document.querySelectorAll('[data-fit-text]').forEach((element) => {
       const text = element as HTMLElement;
       const value = text instanceof HTMLInputElement ? text.value : (text.textContent ?? '');
-      if (value && text.scrollWidth > text.clientWidth + 1) found.push(`${text.className} cut off`);
+      if (value && text.scrollWidth > text.clientWidth + 1) found.push(`${name(text)} cut off`);
     });
-    return found;
+    // The title bar and the primary action (where the screen has one) whole in the window and not covered.
+    const inSight = (where: string) => {
+      const bar = document.querySelector('main.passkey-fit-main > section > div:first-child');
+      const barBox = bar?.getBoundingClientRect();
+      if (!barBox || barBox.height === 0) found.push(`${where}: no title bar`);
+      else if (barBox.top < -1 || barBox.bottom > height + 1) found.push(`${where}: title bar out of sight`);
+      const action = document.querySelector('.wtk-actions .wtk-primary');
+      if (!action) return;
+      const box = action.getBoundingClientRect();
+      const shown = body.getBoundingClientRect();
+      if (box.top < Math.max(0, shown.top) - 1 || box.bottom > Math.min(height, shown.bottom) + 1) {
+        found.push(`${where}: primary action out of sight (${Math.round(box.top)}-${Math.round(box.bottom)})`);
+        return;
+      }
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!hit || (hit !== action && !action.contains(hit))) found.push(`${where}: primary action covered`);
+    };
+    inSight('at the top');
+    if (root.dataset.scroll) {
+      body.scrollTop = body.scrollHeight;
+      inSight('scrolled to the end');
+      documentScrolls();
+      body.scrollTop = 0;
+    }
+    return found.slice(0, 5);
   });
+}
+
+// One state on one size of the emergency scroll: the checks of scrollProblems, and the primary action, scrolled into
+// view inside the content area if needed, takes a press. Returns whether the content area scrolled.
+async function reachableAt320OrLower(page: Page, state: string, size = { width: 667, height: 250 }): Promise<boolean> {
+  await page.setViewportSize(size);
+  await settle(page);
+  const scrolled = await page.evaluate(
+    () => (document.querySelector('.wtk-fit') as HTMLElement | null)?.dataset.scroll === 'true',
+  );
+  const problems = await scrollProblems(page);
   expect.soft(problems, `${state} at ${size.width}x${size.height}: ${problems.length} problems`).toEqual([]);
   // The primary action: scrolled into view inside the content area, whole in the window, and it takes a press.
   const action = page.locator('.wtk-actions .wtk-primary').first();
@@ -624,39 +681,50 @@ test.describe('wallet buy flow: the transfer held across', () => {
   });
 });
 
-test.describe('wallet buy flow: below a window 320px high held across', () => {
+test.describe('wallet buy flow: held across, scrolls from 320px high and below', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
   test.describe.configure({ timeout: 120_000 });
 
-  // 667x250 and 568x300: not even the compact step fits; the content area scrolls, nothing is cut off, and the
-  // primary action is reachable and takes a press.
-  test('the content area scrolls instead of cutting anything off', async ({ page }) => {
+  // 568, 640 and 740 x 320, 667x250 and 568x300: where not even the compact step fits, only the content area scrolls,
+  // nothing is cut off, the document does not scroll, the title bar and the primary action stay in sight, and the
+  // primary action takes a press.
+  test('only the content area scrolls, the title bar and the primary action stay in sight', async ({ page }) => {
     await openForm(page, 'ok');
     await quoted(page);
     const scrolled: string[] = [];
-    if (await reachableBelow320(page, 'form')) scrolled.push('form');
+    if (await reachableAt320OrLower(page, 'form')) scrolled.push('form');
     for (const size of [
+      ...SCROLL_SIZES,
       { width: 360, height: 300 },
       { width: 400, height: 300 },
     ]) {
-      if (await reachableBelow320(page, `form ${size.width}x${size.height}`, size)) scrolled.push(`form ${size.width}`);
+      if (await reachableAt320OrLower(page, `form ${size.width}x${size.height}`, size)) scrolled.push(`form ${size.width}`);
     }
     await page.getByRole('button', { name: /Exchange rate/ }).click();
-    if (await reachableBelow320(page, 'form with fees')) scrolled.push('form with fees');
-    if (await reachableBelow320(page, 'form with fees', { width: 568, height: 300 })) scrolled.push('fees 568x300');
+    if (await reachableAt320OrLower(page, 'form with fees')) scrolled.push('form with fees');
+    if (await reachableAt320OrLower(page, 'form with fees', { width: 568, height: 300 })) scrolled.push('fees 568x300');
+    for (const size of SCROLL_SIZES) {
+      if (await reachableAt320OrLower(page, `form with fees ${size.width}x${size.height}`, size))
+        scrolled.push(`fees ${size.width}x${size.height}`);
+    }
     await page.getByRole('button', { name: /Exchange rate/ }).click();
     await openTransfer(page);
-    if (await reachableBelow320(page, 'transfer')) scrolled.push('transfer');
+    if (await reachableAt320OrLower(page, 'transfer')) scrolled.push('transfer');
     // A phone held across narrower than 4:3 (one column, not two) scrolls the same way when it must.
     for (const size of [
+      ...SCROLL_SIZES,
       { width: 360, height: 300 },
       { width: 400, height: 300 },
     ]) {
-      if (await reachableBelow320(page, `transfer ${size.width}x${size.height}`, size))
+      if (await reachableAt320OrLower(page, `transfer ${size.width}x${size.height}`, size))
         scrolled.push(`transfer ${size.width}`);
     }
     await page.getByRole('button', { name: 'QR Code' }).click();
-    if (await reachableBelow320(page, 'transfer as QR code')) scrolled.push('transfer as QR code');
+    if (await reachableAt320OrLower(page, 'transfer as QR code')) scrolled.push('transfer as QR code');
+    for (const size of SCROLL_SIZES) {
+      if (await reachableAt320OrLower(page, `transfer as QR code ${size.width}x${size.height}`, size))
+        scrolled.push(`QR ${size.width}x${size.height}`);
+    }
     // At least one of these states really needs the scrolling content area, so the case proves it, not only fits.
     expect(scrolled.length, `states that scrolled: ${scrolled.join(', ')}`).toBeGreaterThan(0);
   });
