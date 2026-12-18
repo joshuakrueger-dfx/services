@@ -1441,7 +1441,6 @@
     "Loading the unfinished payments…": "Die offenen Zahlungen werden geladen…",
     "The unfinished payments could not be updated.": "Die offenen Zahlungen konnten nicht aktualisiert werden.",
     "This payment is on its way. It is only checked, never paid again.": "Diese Zahlung ist unterwegs. Sie wird nur geprüft und nie ein zweites Mal bezahlt.",
-    "This payment cannot be continued here. It can only be declined or left to expire.": "Diese Zahlung lässt sich hier nicht fortsetzen. Du kannst sie nur ablehnen oder ablaufen lassen.",
     "Check this payment": "Diese Zahlung prüfen",
     "Decline this payment": "Diese Zahlung ablehnen",
     "The code names another amount ({{amount}} sats). The amount of the invoice is paid.": "Der Code nennt einen anderen Betrag ({{amount}} sats). Bezahlt wird der Betrag der Rechnung.",
@@ -1507,7 +1506,10 @@
     "The wallet cannot pay the Lightning part of this code.": "Die Wallet kann den Lightning-Teil dieses Codes nicht bezahlen.",
     "The Lightning part of this code cannot be read.": "Der Lightning-Teil dieses Codes kann nicht gelesen werden.",
     "The wallet could not reach the receiver's server. The server may not allow requests from this app, or the connection is down. Nothing was paid.": "Die Wallet konnte den Server des Empfängers nicht erreichen. Der Server lässt Anfragen dieser App vielleicht nicht zu, oder die Verbindung ist unterbrochen. Es wurde nichts bezahlt.",
-    "The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.": "Der Server hat ein anderes Ziel genannt als der gescannte Code. Es wurde nichts bezahlt. Bitte scanne den Code erneut."
+    "The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.": "Der Server hat ein anderes Ziel genannt als der gescannte Code. Es wurde nichts bezahlt. Bitte scanne den Code erneut.",
+    "This payment cannot be continued here: this device does not hold the code it was started with. Decline it, or scan the code again to pay.": "Diese Zahlung lässt sich hier nicht fortsetzen: dieses Gerät hat den Code nicht, mit dem sie gestartet wurde. Lehne sie ab oder scanne den Code erneut, um zu bezahlen.",
+    "Scan the code again": "Code erneut scannen",
+    "This payment is not bound to a code scanned on this device. Nothing was paid. Please scan the code again.": "Diese Zahlung ist an keinen auf diesem Gerät gescannten Code gebunden. Es wurde nichts bezahlt. Bitte scanne den Code erneut."
   },
   "screens/buy": {
     "You spend": "Du zahlst",

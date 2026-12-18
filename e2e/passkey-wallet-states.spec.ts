@@ -3341,7 +3341,8 @@ test.describe('Passkey unfinished Lightning payment states', () => {
     ...patch,
   });
   // One of each: a signed send (only checked), a prepared one with its request id (continue or decline) and a
-  // prepared one without a request id (decline only).
+  // prepared one without a request id (decline or scan the code again: the package lists a send this device holds no
+  // code of without its request id).
   const THREE = [
     openSend({
       id: 'a1e4c0d5-5b7f-4f43-b1de-6c2a9d7e0b01',
@@ -3381,6 +3382,8 @@ test.describe('Passkey unfinished Lightning payment states', () => {
     await expect(list.getByRole('button', { name: 'Check this payment', exact: true })).toHaveCount(1);
     await expect(list.getByRole('button', { name: 'Continue this payment', exact: true })).toHaveCount(1);
     await expect(list.getByRole('button', { name: 'Decline this payment', exact: true })).toHaveCount(2);
+    await expect(list.getByRole('button', { name: 'Scan the code again', exact: true })).toHaveCount(1);
+    await expect(list).toContainText('this device does not hold the code it was started with');
     await shot(page, 'passkey-lightning-open-list.png');
   });
 

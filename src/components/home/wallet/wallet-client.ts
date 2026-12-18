@@ -421,6 +421,9 @@ export function createWalletClient() {
         // environment, host and link id from the scanned text); this page sends the one GET (passkey-lnurl-direct.ts,
         // the named exception of the wallet client rule). Required for every send of a lookup.
         lnurlDirectCheck: { get: (url: string) => lnurlDirectGet(url) },
+        // The device's own record of each payment started here, per wallet identity: a payment taken up again (after a
+        // reload) is bound to it, never to wallet-api's row; without it the payment can only be declined.
+        sendRecords: createDefaultKeyValueStore(),
       });
     },
     // Scan to pay of a Lightning address or an LNURL-pay of a third-party server (owner decision D2, reversed flow):

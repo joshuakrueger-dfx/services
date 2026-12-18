@@ -21,11 +21,18 @@ export const SPARK_OPEN_NONE = 'No Lightning payment is unfinished.';
 export const SPARK_OPEN_LOADING = 'Loading the unfinished payments…';
 export const SPARK_OPEN_FAILED = 'The unfinished payments could not be updated.';
 
+// An unsigned payment this device cannot bind to a code scanned here: it was started on another device or in another
+// browser profile, this device no longer holds its code, or wallet-api lists a payment the user never started. The
+// package lists it without its request id (`declineOnly`) and pays it only when the code is scanned again.
+export const SPARK_OPEN_UNBOUND =
+  'This payment cannot be continued here: this device does not hold the code it was started with. Decline it, or scan the code again to pay.';
+export const SPARK_OPEN_SCAN_AGAIN = 'Scan the code again';
+
 // What the wallet says about a row, by the package's answer for it.
 const RESUME_TEXTS: Record<string, string> = {
   follow: 'This payment is on its way. It is only checked, never paid again.',
   takeUp: 'This payment was started but not confirmed yet.',
-  declineOnly: 'This payment cannot be continued here. It can only be declined or left to expire.',
+  declineOnly: SPARK_OPEN_UNBOUND,
 };
 
 // The hint of the wallet home was followed: the send page opens on the list instead of the camera. This is only the
@@ -45,6 +52,12 @@ export function sparkOpenSendsAsked(): boolean {
 export function sparkSendCanBeTakenUp(open: WalletSparkSend[], sendId: string): boolean {
   const listed = open.find((send) => send.id === sendId);
   return listed !== undefined && sparkSendResume(listed) === 'takeUp';
+}
+
+// Whether the list names the send as one this device can only decline (no code of it held here).
+export function sparkSendDeclineOnly(open: WalletSparkSend[], sendId: string): boolean {
+  const listed = open.find((send) => send.id === sendId);
+  return listed !== undefined && sparkSendResume(listed) === 'declineOnly';
 }
 
 // The hint that a Lightning payment is unfinished, on the wallet home and on the send page. It renders nothing
@@ -131,6 +144,12 @@ export function PasskeySparkOpenSends({
                 {resume !== 'follow' && send.status === 'prepared' ? (
                   <button type="button" className={QUIET} disabled={busy} onClick={() => decline(send.id)}>
                     {t('Decline this payment')}
+                  </button>
+                ) : null}
+                {resume === 'declineOnly' ? (
+                  // A new scan pays it again, bound to the code on this device.
+                  <button type="button" className={QUIET} onClick={onBack}>
+                    {t(SPARK_OPEN_SCAN_AGAIN)}
                   </button>
                 ) : null}
               </li>

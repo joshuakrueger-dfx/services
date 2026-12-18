@@ -35,7 +35,13 @@ import { bindScannedDestination, DESTINATION_NOT_SCANNED, scannedReceiver } from
 import PasskeySparkDeviceLnurl, { type SparkLnurlDevice } from './passkey-spark-device-lnurl';
 import PasskeySparkLookup, { SPARK_LOOKUP_LOOKING, sparkLookupKind, type SparkLookups } from './passkey-spark-lookup';
 import { PasskeySparkMerchantConfirm, SparkMerchantStatus } from './passkey-spark-merchant';
-import { PasskeySparkOpenSends, sparkSendCanBeTakenUp } from './passkey-spark-open';
+import {
+  PasskeySparkOpenSends,
+  sparkSendCanBeTakenUp,
+  sparkSendDeclineOnly,
+  SPARK_OPEN_SCAN_AGAIN,
+  SPARK_OPEN_UNBOUND,
+} from './passkey-spark-open';
 import { FIELD, LABEL, PILL_OFF, PILL_ON, PRIMARY, QUIET } from './passkey-spark-receive';
 import { PASSKEY_DECLINED } from './passkey-submit';
 import { AMOUNT_FROM_CODE, DangerNotice, DESTINATION_UNSUPPORTED } from './passkey-transfer';
@@ -677,6 +683,25 @@ function SparkSendFlow({
     // for its row (`takeUp`: it carries its request id); the package then asks wallet-api for the same send.
     // `unknown`, `pending` and anything the package adds later: not known yet, read again, never paid again.
     const open = result.outcome === 'open' && sparkSendCanBeTakenUp(wallet.sends.open, sending.sendId);
+    // An open send this device holds no code of (`declineOnly` in the list): declined, or paid by a new scan.
+    if (result.outcome === 'open' && sparkSendDeclineOnly(wallet.sends.open, sending.sendId)) {
+      return (
+        <div className="grid gap-3" data-testid="passkey-spark-send-done" data-outcome="unbound">
+          <p role="status" className="rounded-[16px] bg-[#fcf6e1] p-3 text-sm text-dfxBlue-800">
+            {t(SPARK_OPEN_UNBOUND)}
+          </p>
+          <button type="button" className={PRIMARY} onClick={leave}>
+            {t(SPARK_OPEN_SCAN_AGAIN)}
+          </button>
+          <button type="button" className={QUIET} onClick={() => void wallet.declineOpenSend(sending.sendId)}>
+            {t('Decline this payment')}
+          </button>
+          <button type="button" className={QUIET} onClick={onDone}>
+            {t('Done')}
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="grid gap-3" data-testid="passkey-spark-send-done" data-outcome={result.outcome}>
         <p role="status" className="rounded-[16px] bg-[#fcf6e1] p-3 text-sm text-dfxBlue-800">

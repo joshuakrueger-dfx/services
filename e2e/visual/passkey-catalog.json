@@ -2370,7 +2370,7 @@
       "id": "lightning-open-list",
       "source": "src/components/home/wallet/passkey-spark-open.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-lightning-open-list",
-      "description": "The unfinished Lightning payments of wallet-api's list: a signed one (Check), a prepared one (Continue, Decline) and one without a request id (Decline only)"
+      "description": "The unfinished Lightning payments of wallet-api's list: a signed one (Check), a prepared one (Continue, Decline) and one without a request id (Decline only); a payment this device holds no code of offers only the decline and a new scan"
     },
     {
       "id": "lightning-open-none",
