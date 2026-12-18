@@ -155,11 +155,19 @@
   padding: 0 12px 6px;
 }
 
-.wtk-fit[data-density='3'] .wtk-notice,
-.wtk-fit[data-density='4'] .wtk-notice {
+.wtk-fit[data-density='3'] .wtk-notice {
   padding: 6px 12px;
   font-size: 13px;
   line-height: 1.35;
+}
+
+/* The densest step: the notice text a size smaller and its frame tighter, so a long notice (offer no longer valid,
+   result unknown) fits 320×568 held upright without scrolling (owner rule: upright never scrolls). The details and
+   the five recipient lines keep their size. */
+.wtk-fit[data-density='4'] .wtk-notice {
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.3;
 }
 
 /* Visually hidden, still read: the word "Details" beside the arrow on the densest step. */

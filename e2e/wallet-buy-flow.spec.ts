@@ -118,6 +118,47 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
+// The screen comes to rest: within two seconds, the control named `button` keeps the same box over ten frames in a
+// row, and in those frames the screen neither changes its density step nor its scrolling. A layout that keeps refitting
+// (an observer that answers the fit's own changes) never reaches it, and a click on the control would wait for ever.
+async function expectRest(page: Page, state: string, button: string): Promise<void> {
+  const rest = await page.evaluate(async (label) => {
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const root = document.querySelector('.wtk-fit') as HTMLElement | null;
+    const control = Array.from(document.querySelectorAll('button')).find(
+      (element) => element.getAttribute('aria-label') === label || element.textContent?.trim() === label,
+    );
+    if (!root || !control) return { rested: false, changes: -1, frames: 0 };
+    let changes = 0;
+    const watcher = new MutationObserver((records) => (changes += records.length));
+    watcher.observe(root, { attributes: true, attributeFilter: ['data-density', 'data-scroll'] });
+    const key = () => {
+      const box = control.getBoundingClientRect();
+      return `${box.x},${box.y},${box.width},${box.height}`;
+    };
+    let last = key();
+    let calm = 0;
+    let frames = 0;
+    let changesAtCalm = changes;
+    const end = performance.now() + 2000;
+    while (calm < 10 && performance.now() < end) {
+      await frame();
+      frames += 1;
+      const now = key();
+      if (now === last && changes === changesAtCalm) calm += 1;
+      else {
+        calm = 0;
+        last = now;
+        changesAtCalm = changes;
+      }
+    }
+    watcher.disconnect();
+    return { rested: calm >= 10, changes, frames };
+  }, button);
+  const message = `${state}: the screen comes to rest (${rest.changes} density or scroll changes in ${rest.frames} frames)`;
+  expect(rest.rested, message).toBe(true);
+}
+
 // Moves the pointer off the control it just clicked, to the top-left corner of the page. Otherwise the pointer rests on
 // that control (the primary action after a click), and the screenshot shows its hover state (as wallet-cancel.spec.ts).
 async function restPointer(page: Page): Promise<void> {
@@ -492,6 +533,8 @@ test.describe('wallet buy flow: every step fits the screen without scrolling', (
     await expect(page.getByRole('button', { name: 'Show legacy Yapeal IBAN' })).toBeVisible();
     await shot(page, 'wallet-buy-transfer-personal-390.png');
     await fitsEverywhere(page, 'transfer with personal IBAN');
+    // Back from the other sizes, the screen comes to rest.
+    await expectRest(page, 'transfer with personal IBAN after the sizes', 'Show legacy Yapeal IBAN');
 
     // The legacy Yapeal IBAN: a new quote for that provider, checked before it shows.
     await page.getByRole('button', { name: 'Show legacy Yapeal IBAN' }).click();
@@ -554,6 +597,8 @@ test.describe('wallet buy flow: waiting and refused states', () => {
     // A personal IBAN needs no remittance info.
     await openForm(page, 'switch-wait');
     await openTransfer(page, false);
+    // Right after it shows, without a change of size, the screen comes to rest.
+    await expectRest(page, 'transfer with personal IBAN on first show', 'Show legacy Yapeal IBAN');
     await page.getByRole('button', { name: 'Show legacy Yapeal IBAN' }).click();
     await expect(page.getByTestId('wallet-buy-updating')).toBeVisible();
     await expect(page.getByTestId('wallet-buy-transferred')).toBeDisabled();

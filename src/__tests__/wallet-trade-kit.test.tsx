@@ -233,6 +233,57 @@ describe('fit-screen', () => {
     delete (document as unknown as { fonts?: unknown }).fonts;
   });
 
+  it('comes to rest: the observer refits only for a size changed from outside, not for its own fit or a render', () => {
+    let report: (entries: { target: Element }[]) => void = () => undefined;
+    const observe = jest.fn();
+    (window as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      constructor(run: (entries: { target: Element }[]) => void) {
+        report = run;
+      }
+      observe = observe;
+      disconnect = jest.fn();
+    };
+    const frames: FrameRequestCallback[] = [];
+    const raf = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+      frames.push(run);
+      return frames.length;
+    });
+    const cancel = jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const view = render(
+      <FitScreen main={<span data-fit-text>100.00</span>} actions={<button>go</button>} testId="rest" />,
+    );
+    const root = screen.getByTestId('rest');
+    const amount = screen.getByText('100.00');
+    box(root, { width: 390, height: 700 });
+    box(amount, { width: 120, height: 30 });
+    // A render fits at once and notes the sizes it left.
+    view.rerender(<FitScreen main={<span data-fit-text>100.00</span>} actions={<button>go</button>} testId="rest" />);
+    const observed = observe.mock.calls.length;
+
+    // The browser reports the sizes the fit itself left, frame after frame: no refit is asked for, so the layout rests.
+    for (let frame = 0; frame < 20; frame++) {
+      act(() => report([{ target: root }, { target: amount }]));
+      frames.splice(0).forEach((run) => run(0));
+    }
+    expect(raf).not.toHaveBeenCalled();
+    // A further render watches nothing again (observing would reset the last size and report it once more).
+    view.rerender(<FitScreen main={<span data-fit-text>100.00</span>} actions={<button>go</button>} testId="rest" />);
+    expect(observe).toHaveBeenCalledTimes(observed);
+
+    // A size changed from outside (an icon that arrived beside the amount) fits again, once, and then rests.
+    box(amount, { width: 150, height: 30 });
+    act(() => report([{ target: amount }]));
+    expect(raf).toHaveBeenCalledTimes(1);
+    frames.splice(0).forEach((run) => run(0));
+    act(() => report([{ target: amount }]));
+    expect(raf).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    raf.mockRestore();
+    cancel.mockRestore();
+    delete (window as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+  });
+
   it('lays out content, side and actions and fits again on resize, with and without ResizeObserver', async () => {
     const observed: Element[] = [];
     const disconnect = jest.fn();
@@ -261,12 +312,21 @@ describe('fit-screen', () => {
     const amount = screen.getByText('content');
     expect(root).toHaveAttribute('data-qr', 'true');
     expect(root).toHaveAttribute('data-density', '0');
-    // The screen and its amounts; a render watches the amounts again.
+    // The screen and its amounts; a render watches only a new amount, never one it watches already (observing it again
+    // would reset its last size and ask for a refit after every render).
     expect(observed).toEqual([root, amount]);
     view.rerender(
       <FitScreen main={<span data-fit-text>content</span>} actions={<button>go</button>} qr testId="fit" />,
     );
-    expect(observed).toEqual([root, amount, amount]);
+    expect(observed).toEqual([root, amount]);
+    view.rerender(
+      <FitScreen main={<strong data-fit-text>other</strong>} actions={<button>go</button>} qr testId="fit" />,
+    );
+    const other = screen.getByText('other');
+    expect(observed).toEqual([root, amount, other]);
+    view.rerender(
+      <FitScreen main={<span data-fit-text>content</span>} actions={<button>go</button>} qr testId="fit" />,
+    );
 
     // Several triggers fit once, in the next frame.
     root.dataset.density = '3';

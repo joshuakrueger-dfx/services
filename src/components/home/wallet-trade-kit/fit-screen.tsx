@@ -71,6 +71,44 @@ export function fitScreen(root: HTMLElement): number {
   return density;
 }
 
+// The size of an element as the fit left it, to the hundredth of a pixel.
+export function boxKey(element: Element): string {
+  const box = element.getBoundingClientRect();
+  return `${Math.round(box.width * 100)}x${Math.round(box.height * 100)}`;
+}
+
+// Fits the screen and notes the size the fit left the screen and every watched part at.
+export function fitAndRecord(root: HTMLElement, fitted: WeakMap<Element, string>): void {
+  fitScreen(root);
+  fitted.set(root, boxKey(root));
+  root.querySelectorAll(FIT_WATCHED).forEach((part) => fitted.set(part, boxKey(part)));
+}
+
+// Whether a ResizeObserver call only reports the sizes the last fit itself left: then nothing changed from outside,
+// and a refit would only answer the fit's own changes - the loop of a layout that never comes to rest, where every fit
+// moves the parts it watches and the observer asks for the next fit. A call without entries counts as a change.
+export function onlyOwnSizes(
+  entries: readonly { target: Element }[] | undefined,
+  fitted: WeakMap<Element, string>,
+): boolean {
+  return (
+    entries !== undefined &&
+    entries.length > 0 &&
+    entries.every((entry) => fitted.get(entry.target) === boxKey(entry.target))
+  );
+}
+
+// Lets the observer watch the amounts and units of the screen it does not watch yet. Observing a part again would reset
+// its last size, so the observer would report it once more and ask for a refit after every render.
+export function watchParts(root: HTMLElement, observer: ResizeObserver | undefined, watched: WeakSet<Element>): void {
+  if (!observer) return;
+  root.querySelectorAll(FIT_WATCHED).forEach((part) => {
+    if (watched.has(part)) return;
+    watched.add(part);
+    observer.observe(part);
+  });
+}
+
 interface FitScreenProps {
   // The content of the screen: the cards or the summary (the left column when the phone is held across).
   main: ReactNode;
@@ -89,13 +127,17 @@ interface FitScreenProps {
 export function FitScreen({ main, side, actions, qr = false, testId }: FitScreenProps): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const sizes = useRef<ResizeObserver | undefined>(undefined);
+  // The parts the observer watches already (watchParts).
+  const watched = useRef(new WeakSet<Element>());
+  // The sizes the last fit left the screen and its watched parts at (onlyOwnSizes).
+  const fitted = useRef(new WeakMap<Element, string>());
 
   // After every render: fit, and watch the size of the amounts and their units, whose room changes without the
   // screen's size (an icon that arrives after the fit).
   useLayoutEffect(() => {
     const element = root.current as HTMLDivElement;
-    fitScreen(element);
-    element.querySelectorAll(FIT_WATCHED).forEach((part) => sizes.current?.observe(part));
+    fitAndRecord(element, fitted.current);
+    watchParts(element, sizes.current, watched.current);
   });
 
   useLayoutEffect(() => {
@@ -109,13 +151,19 @@ export function FitScreen({ main, side, actions, qr = false, testId }: FitScreen
       if (frame || disposed) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        if (!disposed) fitScreen(element);
+        if (!disposed) fitAndRecord(element, fitted.current);
       });
     };
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(refit);
+    // The observer refits only for a size that changed from outside, never for the sizes the fit itself left.
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver((entries) => {
+            if (!onlyOwnSizes(entries, fitted.current)) refit();
+          });
     sizes.current = observer;
     observer?.observe(element);
-    element.querySelectorAll(FIT_WATCHED).forEach((part) => observer?.observe(part));
+    watchParts(element, observer, watched.current);
     // A part that renders on its own (the details that open, a notice that comes) changes the content, not the size.
     const content = new MutationObserver(refit);
     content.observe(element, { childList: true, subtree: true, characterData: true });
