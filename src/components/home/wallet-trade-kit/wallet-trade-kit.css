@@ -42,6 +42,17 @@
   transition-property: transform !important;
 }
 
+/* The same for the containers around the screen, whose height follows the fit (the page's column and section): while
+   the system asks for reduced motion, the wallet shell gives every element a transition of 0.01ms on every property
+   (wallet-design.css), so their height would arrive one frame after the fit, the fit would read the old layout and
+   flip between two density steps without end. Only under reduced motion, where every transition lasts 0.01ms and
+   shows no motion anyway. */
+@media (prefers-reduced-motion: reduce) {
+  :has(.wtk-fit) {
+    transition-property: none !important;
+  }
+}
+
 /* Density steps: when the screen does not fit, it gets denser step by step instead of scrolling. The space above the
    content stays the same up to the last step, so the title never jumps when the details open. */
 .wtk-fit[data-density='1'] {

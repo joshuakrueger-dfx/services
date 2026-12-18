@@ -270,9 +270,10 @@ describe('fit-screen', () => {
     view.rerender(<FitScreen main={<span data-fit-text>100.00</span>} actions={<button>go</button>} testId="rest" />);
     expect(observe).toHaveBeenCalledTimes(observed);
 
-    // A size changed from outside (an icon that arrived beside the amount) fits again, once, and then rests.
+    // A size changed from outside (an icon that arrived beside the amount) fits again, once, and then rests. The same
+    // call also reports the screen at the size the fit left: one changed size among own sizes is enough for a refit.
     box(amount, { width: 150, height: 30 });
-    act(() => report([{ target: amount }]));
+    act(() => report([{ target: root }, { target: amount }]));
     expect(raf).toHaveBeenCalledTimes(1);
     frames.splice(0).forEach((run) => run(0));
     act(() => report([{ target: amount }]));
