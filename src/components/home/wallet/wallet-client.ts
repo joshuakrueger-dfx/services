@@ -5,6 +5,7 @@ import {
   CredentialCache,
   fetchSparkLnurlInvoice,
   fetchSparkLnurlPayRequest,
+  forgetSparkSendRecords,
   IMPORT_SEND_SCAN,
   ImportedWallets,
   KeyRing,
@@ -80,6 +81,13 @@ let deviceStore: KeyValueStore | undefined;
 function passwordDeviceStore(): KeyValueStore {
   deviceStore ??= createDefaultKeyValueStore();
   return deviceStore;
+}
+
+// Removes the device's records of the Lightning payments of every wallet (`forgetSparkSendRecords` of the package):
+// at the sign-out and when another passkey is used on this device, not at the idle lock (the same wallet resumes
+// after it). A failure leaves the records to their own end, a week after the last activity.
+export function forgetSparkPayments(): Promise<void> {
+  return forgetSparkSendRecords(passwordDeviceStore()).catch(() => undefined);
 }
 
 // How long a password wallet stays unlocked on this device after the password was entered: the longest time the
@@ -422,8 +430,10 @@ export function createWalletClient() {
         // the named exception of the wallet client rule). Required for every send of a lookup.
         lnurlDirectCheck: { get: (url: string) => lnurlDirectGet(url) },
         // The device's own record of each payment started here, per wallet identity: a payment taken up again (after a
-        // reload) is bound to it, never to wallet-api's row; without it the payment can only be declined.
-        sendRecords: createDefaultKeyValueStore(),
+        // reload) is bound to it, never to wallet-api's row; without it the payment can only be declined. A payment
+        // this device signed is marked there and never signed again. The records go at the sign-out
+        // (forgetSparkPayments) and at the latest a week after the last activity.
+        sendRecords: passwordDeviceStore(),
       });
     },
     // Scan to pay of a Lightning address or an LNURL-pay of a third-party server (owner decision D2, reversed flow):

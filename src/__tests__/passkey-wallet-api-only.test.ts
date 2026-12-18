@@ -282,6 +282,9 @@ const FILE_EXCEPTIONS: Record<string, Record<string, Set<string>>> = {
       // this file passes (passkey-lnurl-direct.ts, the named exception), never one of its own.
       'fetchSparkLnurlPayRequest',
       'fetchSparkLnurlInvoice',
+      // The sign-out removes the device's records of the Lightning payments (security review A3): it deletes entries of
+      // the page's device store and calls no service.
+      'forgetSparkSendRecords',
     ]),
   },
   // The guards of the open wallet (M-07): the idle timer and the one-tab claim. Both run only in this browser (a timer,

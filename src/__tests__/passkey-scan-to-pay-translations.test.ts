@@ -5,6 +5,7 @@ import {
   PASSKEY_ERROR_LNURL_MISMATCH,
   PASSKEY_ERROR_LNURL_UNREACHABLE,
   PASSKEY_ERROR_LOOKUP_CONFLICT,
+  PASSKEY_ERROR_SEND_SIGNED,
   PASSKEY_ERROR_SEND_UNBOUND,
   PASSKEY_ERROR_LOOKUP_FAILED,
   PASSKEY_ERROR_LOOKUP_NOT_FOUND,
@@ -32,14 +33,18 @@ import {
 import {
   SPARK_MERCHANT_BOUND,
   SPARK_MERCHANT_EXPIRED,
-  SPARK_MERCHANT_NAMED,
+  SPARK_MERCHANT_FIAT,
   SPARK_MERCHANT_PAID,
   SPARK_MERCHANT_PAYING,
   SPARK_MERCHANT_SERVER,
   SPARK_MERCHANT_VALID,
 } from '../components/home/wallet/passkey-spark-merchant';
 import { DESTINATION_NOT_SCANNED } from '../components/home/wallet/passkey-scanned-destination';
-import { SPARK_OPEN_SCAN_AGAIN, SPARK_OPEN_UNBOUND } from '../components/home/wallet/passkey-spark-open';
+import {
+  SPARK_OPEN_SCAN_AGAIN,
+  SPARK_OPEN_SIGNED,
+  SPARK_OPEN_UNBOUND,
+} from '../components/home/wallet/passkey-spark-open';
 import { SPARK_LOOKUP_RENEW } from '../components/home/wallet/passkey-spark-send';
 import {
   SPARK_DEVICE_ADDRESS,
@@ -82,12 +87,13 @@ const scanToPayKeys = [
   DESTINATION_NOT_SCANNED,
   // A payment taken up again is bound to the code this device holds (security review, R1).
   SPARK_OPEN_UNBOUND,
+  SPARK_OPEN_SIGNED,
   SPARK_OPEN_SCAN_AGAIN,
   PASSKEY_ERROR_SEND_UNBOUND,
 ];
 
 it('translates every text of scan to pay in German, French and Italian', () => {
-  expect(new Set(scanToPayKeys).size).toBe(40);
+  expect(new Set(scanToPayKeys).size).toBe(41);
   for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
     const home = messages as Record<string, string>;
     for (const key of scanToPayKeys) {
@@ -105,7 +111,7 @@ it('translates every text of scan to pay in German, French and Italian', () => {
 // Italian.
 const merchantKeys = [
   SPARK_MERCHANT_BOUND,
-  SPARK_MERCHANT_NAMED,
+  SPARK_MERCHANT_FIAT,
   SPARK_MERCHANT_VALID,
   SPARK_MERCHANT_EXPIRED,
   SPARK_MERCHANT_PAYING,
@@ -127,7 +133,6 @@ it('translates every text of the merchant confirmation in German, French and Ita
       expect(home[key]).toBe(home[key].trim());
       if (!(key === SPARK_MERCHANT_SERVER && language !== 'fr')) expect(home[key]).not.toBe(key);
     }
-    expect(home[SPARK_MERCHANT_NAMED]).toContain('{{name}}');
     expect(home[SPARK_MERCHANT_VALID]).toContain('{{time}}');
     expect(home[SPARK_MERCHANT_PAYING]).toContain('{{merchant}}');
     expect(home[SPARK_MERCHANT_PAID]).toContain('{{merchant}}');
@@ -141,6 +146,9 @@ it('gives every new code of scan to pay its sentence', () => {
   // The device pays only the destination it read in the scanned text (security review, finding #1).
   expect(WALLET_PACKAGE_ERROR_TEXTS['spark-destination-mismatch']).toBe(DESTINATION_NOT_SCANNED);
   expect(WALLET_PACKAGE_ERROR_TEXTS['spark-send-unbound']).toBe(PASSKEY_ERROR_SEND_UNBOUND);
+  // A1: a payment this device signed before is never signed again.
+  expect(WALLET_PACKAGE_ERROR_TEXTS['spark-send-signed']).toBe(PASSKEY_ERROR_SEND_SIGNED);
+  expect(SPARK_OPEN_SIGNED).toBe(PASSKEY_ERROR_SEND_SIGNED);
   expect({
     LnurlLookupTooMany: WALLET_API_ERROR_TEXTS.LnurlLookupTooMany,
     LnurlLookupRateLimited: WALLET_API_ERROR_TEXTS.LnurlLookupRateLimited,

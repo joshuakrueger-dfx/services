@@ -143,7 +143,7 @@ import PasskeyImportsSheet, {
   importsOnlyThisPasskeyOpens,
   subscribeImportPayments,
 } from './passkey-imports-sheet';
-import { createWalletClient, type WalletClient } from './wallet-client';
+import { createWalletClient, forgetSparkPayments, type WalletClient } from './wallet-client';
 
 // The desk action each page belongs to; coming back to /wallet focuses that action again.
 const PAGE_ACTION: Partial<Record<WalletPage, WalletAction>> = {
@@ -1082,6 +1082,8 @@ export default function PasskeyDesk({
         }
         // A revoked passkey's wallet does not stay unlocked on this device.
         await client.forgetOnDevice(session).catch(() => undefined);
+        // Nor do the device's records of its Lightning payments (security review A3).
+        await forgetSparkPayments();
         setWords(undefined);
         setSheet(undefined);
         if (sameSession(getOpenPasskey(), session)) {
@@ -1115,10 +1117,12 @@ export default function PasskeyDesk({
     dfxAccount.disconnect().catch(() => undefined);
   };
   // Sign out: locks the wallet, ends its wallet-api session and the DFX account session the passkey opened.
+  // The device's records of the Lightning payments go with it (security review A3).
   const signOut = () => {
     closeSheet();
     lockWallet('signed-out');
     dfxAccount.disconnect().catch(() => undefined);
+    void forgetSparkPayments();
   };
   const startAnother = () => {
     // A confirmed send still holds this passkey. Wiping the ring now would drop it before submission. The same holds for
@@ -1129,6 +1133,8 @@ export default function PasskeyDesk({
     setWords(undefined);
     setSheet(undefined);
     endSession();
+    // Another passkey on this device: the records of the Lightning payments of this wallet go (security review A3).
+    void forgetSparkPayments();
   };
   const readReceive = (family: DerivedReceiveFamily): string => {
     const session = getOpenPasskey();

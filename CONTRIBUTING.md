@@ -1454,9 +1454,16 @@ scanned text, and the package checks it again before anything is created (`scann
 on-chain address and amount of a BIP-21 code are the device's own. The device's GET (`passkey-lnurl-direct.ts`) reads
 the answer as a stream and stops at its limit of 64 KiB. A payment taken up again (the unfinished payments, or a payment that
 ended open) is bound to the record the package stored on this device when the user started it (`sendRecords` of the
-Spark session, `createDefaultKeyValueStore()` in `wallet-client.ts`, per wallet identity), never to wallet-api's row;
+Spark session, the page's one device store in `wallet-client.ts`, per wallet identity), never to wallet-api's row;
 a payment this device holds no record of is listed decline-only, with `SPARK_OPEN_UNBOUND` and "Scan the code
-again".
+again". A payment the device signed a package of is marked in its record before the signature and never signed
+again (`spark-send-signed`): the page offers no "Try again" for it, only "Scan the code again" with the warning that
+the earlier payment may still complete (`PASSKEY_ERROR_SEND_SIGNED`), and a row the package lists with
+`deviceSigned` shows the same warning (`SPARK_OPEN_SIGNED`). The records go at the sign-out, at "Use another passkey"
+and when the passkey is blocked (`forgetSparkPayments`), not at the idle lock, and at the latest a week after their
+last activity. The merchant confirmation of scan to pay shows only what the device verified: the sats first, then the
+fiat amount of the bound invoice text ("Amount in the invoice text") and the host of the scanned code; never the
+merchant name, fiat amount or host of wallet-api's offer.
 
 **Release note: the package versions.** This code needs the `@dfx.swiss/core`, `@dfx.swiss/react` and
 `@dfx.swiss/wallet` of the reviewed scan-to-pay heads. `package.json` still pins published versions without them

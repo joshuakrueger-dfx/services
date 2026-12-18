@@ -36,6 +36,7 @@ const mockCeremoniesCreated = jest.fn((_env: unknown) => undefined);
 const mockSendCreated = jest.fn((_deps: unknown) => undefined);
 const mockImportsCreated = jest.fn((_deps: unknown, _session: unknown) => undefined);
 const mockSparkCreated = jest.fn((_options: unknown) => undefined);
+const mockForgetSparkSendRecords = jest.fn(async (_store: unknown) => undefined);
 const mockConfirmationCreated = jest.fn((_options: unknown) => undefined);
 // The explicit "feature off" of the required option paymentConfirmation, as the client hands it on: the package's
 // own, member by member (the mock below).
@@ -94,6 +95,7 @@ jest.mock('@dfx.swiss/wallet', () => ({
     return { spark: true };
   },
   sparkNetworkOf: (config: unknown, gate: unknown) => mockSparkNetworkOf(config, gate),
+  forgetSparkSendRecords: (store: unknown) => mockForgetSparkSendRecords(store),
   fetchSparkLnurlPayRequest: (...args: unknown[]) => mockFetchPayRequest(...args),
   fetchSparkLnurlInvoice: (...args: unknown[]) => mockFetchInvoice(...args),
   sparkLocalSspOf: (config: unknown, gate: unknown) => mockSparkLocalSspOf(config, gate),
@@ -140,6 +142,7 @@ import type { OpenPasskey } from '../components/home/wallet/passkey-session';
 import {
   createWalletApi,
   createWalletClient,
+  forgetSparkPayments,
   paymentConfirmationOf,
   reloadDevice,
 } from '../components/home/wallet/wallet-client';
@@ -960,6 +963,24 @@ describe('createWalletClient', () => {
         sendRecords: mockDeviceStore,
       });
       expect(built).toEqual({ spark: true });
+    });
+
+    // Security review A3: the records live in the page's one device store and go at the sign-out; a failure leaves
+    // them to their own end and is not the caller's.
+    it('removes the records of the Lightning payments from the same device store, and swallows a failure', async () => {
+      const pageStore = reloadDevice().store;
+      const created = mockStoresCreated;
+      createWalletClient().sparkSession(unlocked, { families: { spark: true }, sparkNetwork: 'regtest' });
+      const store = (mockSparkCreated.mock.calls[0][0] as { sendRecords: unknown }).sendRecords;
+      expect(store).toBe(pageStore);
+      mockForgetSparkSendRecords.mockResolvedValueOnce(undefined);
+      await expect(forgetSparkPayments()).resolves.toBeUndefined();
+      expect(mockForgetSparkSendRecords).toHaveBeenCalledWith(store);
+      mockForgetSparkSendRecords.mockRejectedValueOnce(new Error('storage gone'));
+      await expect(forgetSparkPayments()).resolves.toBeUndefined();
+      expect(mockForgetSparkSendRecords).toHaveBeenCalledTimes(2);
+      // No store of their own: the session and the sign-out use the page's one device store.
+      expect(mockStoresCreated).toBe(created);
     });
 
     // Owner decision D1 of 17.12.: the device's direct check of a payment link is wired to this page's one GET
