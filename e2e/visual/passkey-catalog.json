@@ -2055,6 +2055,18 @@
       "description": "Send amount of a plain Bitcoin address in a wallet that pays Lightning as well: labelled Bitcoin (on-chain), not over Lightning"
     },
     {
+      "id": "send-fallback-amount",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-fallback-amount",
+      "description": "Send amount of a BIP-21 code whose Lightning part the wallet does not pay: On-chain, not Lightning, with the reason wallet-api named and the hint to check the on-chain fee (owner decision G1)"
+    },
+    {
+      "id": "send-fallback-review",
+      "source": "src/components/home/wallet/passkey-transfer.tsx",
+      "baseline": "passkey-wallet-states.spec.ts-passkey-send-fallback-review",
+      "description": "Review of the same on-chain payment to the Bitcoin address of the code, with the on-chain network fee and the fallback note with its reason (owner decision G1)"
+    },
+    {
       "id": "send-camera-any",
       "source": "src/components/home/wallet/passkey-transfer.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-send-camera-any",

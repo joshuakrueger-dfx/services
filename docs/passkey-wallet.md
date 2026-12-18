@@ -491,6 +491,19 @@ Anfrage an diese Route.
   comes from the scanned or pasted code.**, bis du den Betrag änderst. Kann die Wallet auch Lightning bezahlen, steht
   unter der Adresse **Bitcoin (on-chain)** mit **This payment goes to the Bitcoin network, not over Lightning.**, damit
   niemand eine Bitcoin-Zahlung für eine Lightning-Zahlung hält; eine Wallet ohne Lightning zahlt ohnehin nur so.
+- Hat ein BIP-21-Link einen `lightning=`-Teil, den die Wallet nicht bezahlt (abgelaufene Rechnung, anderes Netz, ein
+  Server, der nicht auf der Liste steht, ein nicht unterstützter oder nicht lesbarer Teil), nennt wallet-api die
+  Bitcoin-Adresse des Links als Ersatz (`fallback` mit dem Grund, Entscheid G1 vom 17.12.2026). Die Wallet zahlt dann
+  nie stillschweigend on-chain: Statt **Bitcoin (on-chain)** steht beim Betrag **On-chain, not Lightning** mit dem
+  Grund (etwa **The Lightning invoice of this code has expired.**) und **This payment goes to the Bitcoin address of the
+  code, on-chain. Check the on-chain network fee before you confirm.**; die Prüfung zeigt die On-Chain-Netzwerkgebühr
+  und noch einmal **On-chain, not Lightning** mit dem Grund. Einen Grund, den die App nicht kennt, zeigt sie als
+  **The wallet cannot pay the Lightning part of this code.**
+
+![Betrag einer Ersatzzahlung an die Bitcoin-Adresse eines Codes, mit «On-chain, not Lightning» und dem Grund](../screenshots/baseline/passkey-wallet-states.spec.ts-passkey-send-fallback-amount-chromium-darwin.png)
+
+![Prüfung derselben Zahlung mit Netzwerkgebühr und dem Hinweis «On-chain, not Lightning»](../screenshots/baseline/passkey-wallet-states.spec.ts-passkey-send-fallback-review-chromium-darwin.png)
+
 - Nennt wallet-api eine Lightning-Rechnung oder eine Spark-Adresse, öffnet sich die Lightning-Zahlung. Dasselbe gilt
   für ein LNURL-pay, eine Lightning-Adresse, einen OpenCryptoPay-Zahlungslink und einen BIP-21-Link mit
   `lightning=` (Rechnung, LNURL oder Lightning-Adresse; wallet-api nennt dann zuerst Lightning, sonst die Bitcoin-Adresse

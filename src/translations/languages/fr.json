@@ -1499,6 +1499,13 @@
     "The wallet asks the receiver's server for the invoice itself. Nothing is paid yet.": "Le wallet demande lui-même la facture au serveur du destinataire. Rien n’est encore payé.",
     "It accepts {{min}} to {{max}} sats.": "Elle accepte de {{min}} à {{max}} sats.",
     "Lightning address": "Adresse Lightning",
+    "On-chain, not Lightning": "On-chain, pas Lightning",
+    "This payment goes to the Bitcoin address of the code, on-chain. Check the on-chain network fee before you confirm.": "Ce paiement va on-chain à l’adresse Bitcoin du code. Vérifiez les frais de réseau on-chain avant de confirmer.",
+    "The Lightning invoice of this code has expired.": "La facture Lightning de ce code a expiré.",
+    "The Lightning invoice of this code is for another network.": "La facture Lightning de ce code est pour un autre réseau.",
+    "The Lightning part of this code leads to a server the wallet does not pay.": "La partie Lightning de ce code mène à un serveur que le wallet ne paie pas.",
+    "The wallet cannot pay the Lightning part of this code.": "Le wallet ne peut pas payer la partie Lightning de ce code.",
+    "The Lightning part of this code cannot be read.": "La partie Lightning de ce code ne peut pas être lue.",
     "The wallet could not reach the receiver's server. The server may not allow requests from this app, or the connection is down. Nothing was paid.": "Le wallet n’a pas pu joindre le serveur du destinataire. Le serveur n’autorise peut-être pas les requêtes de cette application, ou la connexion est interrompue. Rien n’a été payé."
   },
   "screens/buy": {

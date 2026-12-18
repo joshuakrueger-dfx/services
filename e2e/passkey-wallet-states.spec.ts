@@ -2769,11 +2769,54 @@ test.describe('Passkey send destination states', () => {
       },
     });
     await enterDestination(page, SEND_DESTINATION, 'Address or invoice');
-    await expect(page.getByTestId('passkey-send-amount').getByLabel('Amount (sats)')).toBeVisible();
+    // The amount opens in BTC (walletBtcAmount, on in test.json).
+    await expect(page.getByTestId('passkey-send-amount').getByLabel('Amount (BTC)')).toBeVisible();
     await expect(page.getByTestId('passkey-send-on-chain')).toHaveText(
       'Bitcoin (on-chain) This payment goes to the Bitcoin network, not over Lightning.',
     );
     await shot(page, 'passkey-send-on-chain.png');
+  });
+
+  // G1 (owner decision of 2026-12-17): a BIP-21 code whose Lightning part the wallet does not pay is paid to its
+  // Bitcoin address only with this labelled on-chain confirmation, never silently; wallet-api names the reason.
+  test('labels the fallback to the Bitcoin address of a code with its reason, on the amount and on the review', async ({
+    page,
+  }) => {
+    const code = `bitcoin:${SEND_DESTINATION}?lightning=lnbc1expired`;
+    await openSparkWallet(page, SPARK_RUNNING, {
+      config: SPARK_CHECK_ON,
+      prepare: true,
+      destination: {
+        kind: 'bitcoinAddress',
+        family: 'bitcoin',
+        normalized: SEND_DESTINATION,
+        blockchain: 'BitcoinRegtest',
+        fallback: { from: 'lightning', reason: 'expired' },
+      },
+    });
+    await enterDestination(page, code, 'Address or invoice');
+    const amount = page.getByTestId('passkey-send-amount');
+    await expect(amount.getByLabel(/Amount/)).toBeVisible();
+    const note = page.getByTestId('passkey-send-fallback');
+    await expect(note).toHaveAttribute('data-reason', 'expired');
+    await expect(note).toHaveText(
+      'On-chain, not Lightning' +
+        'The Lightning invoice of this code has expired.' +
+        'This payment goes to the Bitcoin address of the code, on-chain. Check the on-chain network fee before you confirm.',
+    );
+    await expect(page.getByTestId('passkey-send-on-chain')).toHaveCount(0);
+    await shot(page, 'passkey-send-fallback-amount.png');
+
+    await amount.getByRole('button', { name: 'BTC, switch to sats' }).click();
+    await amount.getByLabel('Amount (sats)').fill(String(SEND_AMOUNT));
+    await amount.getByRole('button', { name: 'Continue', exact: true }).click();
+    const review = page.getByTestId('passkey-send-review');
+    await expect(review).toBeVisible();
+    await expect(page.getByTestId('passkey-send-review-fallback')).toHaveText(
+      'On-chain, not Lightning The Lightning invoice of this code has expired.',
+    );
+    await expect(review.getByRole('button', { name: 'Confirm and send' })).toBeEnabled();
+    await shot(page, 'passkey-send-fallback-review.png');
   });
 });
 

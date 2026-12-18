@@ -162,6 +162,33 @@ export const AMOUNT_FROM_CODE = 'The amount comes from the scanned or pasted cod
 // the amount step says so, so nobody mistakes it for a Lightning payment.
 export const SEND_ON_CHAIN = 'Bitcoin (on-chain)';
 export const SEND_ON_CHAIN_HINT = 'This payment goes to the Bitcoin network, not over Lightning.';
+
+// A code with a Bitcoin address and a Lightning part (BIP-21 `lightning=`) whose Lightning part cannot be paid:
+// wallet-api answers the address as the on-chain fallback with the reason (`fallback` of POST /v1/wallet/destination).
+// The wallet never pays it silently: the amount step and "Check the payment" say that it goes on-chain, not over
+// Lightning, and the review shows the on-chain fee the user confirms.
+export type SendFallbackReason = 'expired' | 'otherNetwork' | 'hostNotAllowed' | 'unsupported' | 'unrecognized';
+export const SEND_FALLBACK_TITLE = 'On-chain, not Lightning';
+export const SEND_FALLBACK_HINT =
+  'This payment goes to the Bitcoin address of the code, on-chain. Check the on-chain network fee before you confirm.';
+export const SEND_FALLBACK_REASONS: Readonly<Record<SendFallbackReason, string>> = {
+  expired: 'The Lightning invoice of this code has expired.',
+  otherNetwork: 'The Lightning invoice of this code is for another network.',
+  hostNotAllowed: 'The Lightning part of this code leads to a server the wallet does not pay.',
+  unsupported: 'The wallet cannot pay the Lightning part of this code.',
+  unrecognized: 'The Lightning part of this code cannot be read.',
+};
+
+// wallet-api's `fallback` of a destination answer, as far as it names the Lightning part; a reason this app does not
+// know shows as `unsupported`. Undefined for an answer without a fallback.
+export function sendFallbackOf(answer: WalletDestination): SendFallbackReason | undefined {
+  const fallback = (answer as { fallback?: { from?: unknown; reason?: unknown } }).fallback;
+  if (!fallback || fallback.from !== 'lightning') return undefined;
+  const reason = fallback.reason;
+  return typeof reason === 'string' && Object.prototype.hasOwnProperty.call(SEND_FALLBACK_REASONS, reason)
+    ? (reason as SendFallbackReason)
+    : 'unsupported';
+}
 // The stages of the send page: those of the Bitcoin send, and `lightning` while the page's own view pays a
 // destination of another family that wallet-api named.
 type PanelStage = SendStage | 'lightning';
@@ -960,6 +987,9 @@ export function PasskeySendPanel({
   const [destinationError, setDestinationError] = useState<string>();
   // The amount field holds the amount wallet-api read from the code (a BIP-21 amount), until the user changes it.
   const [amountFromCode, setAmountFromCode] = useState(false);
+  // The address of a code whose Lightning part is not paid: wallet-api's reason (owner decision of 2026-12-17: never
+  // silently; the amount step and "Check the payment" say that it goes on-chain, not over Lightning).
+  const [onChainFallback, setOnChainFallback] = useState<SendFallbackReason>();
   const destinationGenRef = useRef(0);
   // "Passkey before every payment": the package's passkey prompt is open between the confirming click and the
   // signature (see passkey-payment-prompt.ts).
@@ -1329,10 +1359,12 @@ export function PasskeySendPanel({
     changeFee({ custom: Number(customEntry) });
   }
 
-  // The Bitcoin destination, and the amount wallet-api read from the code when it named one.
-  function acceptDestination(value: string, amountSats?: number): void {
+  // The Bitcoin destination, the amount wallet-api read from the code when it named one, and, for the address of a
+  // code whose Lightning part is not paid, why it is the on-chain fallback (wallet-api's `fallback`).
+  function acceptDestination(value: string, amountSats?: number, fallback?: SendFallbackReason): void {
     pasteGenRef.current += 1;
     setDestination(value);
+    setOnChainFallback(fallback);
     if (amountSats !== undefined) {
       setSendMax(false);
       // wallet-api names whole sats; the field shows them in the unit it is in (switch walletBtcAmount).
@@ -1372,7 +1404,7 @@ export function PasskeySendPanel({
     if (generation !== destinationGenRef.current) return;
     setChecking(false);
     if (answer.family === 'bitcoin') {
-      acceptDestination(answer.normalized, answer.amountSats);
+      acceptDestination(answer.normalized, answer.amountSats, sendFallbackOf(answer));
     } else if (answer.family === 'spark' && lightning) {
       setHandover(answer);
       setStage('lightning');
@@ -1763,6 +1795,16 @@ export function PasskeySendPanel({
             extra={passkeyRefused ? undefined : checkMessage}
           />
         ) : null}
+        {onChainFallback !== undefined ? (
+          // The confirmation of the fallback: what is confirmed here is an on-chain payment with the fee below.
+          <p
+            role="note"
+            className="rounded-[12px] border border-dfxRedBlue-400 bg-white p-3 text-sm leading-[1.43] text-dfxBlue-800"
+            data-testid="passkey-send-review-fallback"
+          >
+            <b className="font-semibold">{t(SEND_FALLBACK_TITLE)}</b> {t(SEND_FALLBACK_REASONS[onChainFallback])}
+          </p>
+        ) : null}
         {stage === 'review' && (passkeyRestart || passkeyAsked) ? (
           <p
             role="status"
@@ -1979,7 +2021,18 @@ export function PasskeySendPanel({
             {t('Change')}
           </button>
         </div>
-        {lightning !== undefined ? (
+        {onChainFallback !== undefined ? (
+          <div
+            role="note"
+            className="grid gap-1 rounded-[12px] border border-dfxRedBlue-400 bg-white p-3 text-sm leading-[1.43] text-dfxBlue-800"
+            data-testid="passkey-send-fallback"
+            data-reason={onChainFallback}
+          >
+            <b className="font-semibold">{t(SEND_FALLBACK_TITLE)}</b>
+            <span>{t(SEND_FALLBACK_REASONS[onChainFallback])}</span>
+            <span>{t(SEND_FALLBACK_HINT)}</span>
+          </div>
+        ) : lightning !== undefined ? (
           <p className="text-sm leading-[1.43] text-dfxBlue-800" data-testid="passkey-send-on-chain">
             <b className="font-semibold">{t(SEND_ON_CHAIN)}</b> {t(SEND_ON_CHAIN_HINT)}
           </p>
