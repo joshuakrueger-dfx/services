@@ -1506,7 +1506,8 @@
     "The Lightning part of this code leads to a server the wallet does not pay.": "La parte Lightning di questo codice porta a un server che il wallet non paga.",
     "The wallet cannot pay the Lightning part of this code.": "Il wallet non può pagare la parte Lightning di questo codice.",
     "The Lightning part of this code cannot be read.": "La parte Lightning di questo codice non può essere letta.",
-    "The wallet could not reach the receiver's server. The server may not allow requests from this app, or the connection is down. Nothing was paid.": "Il wallet non ha potuto raggiungere il server del destinatario. Il server forse non consente richieste da questa app, oppure la connessione è interrotta. Non è stato pagato nulla."
+    "The wallet could not reach the receiver's server. The server may not allow requests from this app, or the connection is down. Nothing was paid.": "Il wallet non ha potuto raggiungere il server del destinatario. Il server forse non consente richieste da questa app, oppure la connessione è interrotta. Non è stato pagato nulla.",
+    "The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.": "Il server ha indicato una destinazione diversa dal codice scansionato. Non è stato pagato nulla. Scansiona di nuovo il codice."
   },
   "screens/buy": {
     "You spend": "Si spende",

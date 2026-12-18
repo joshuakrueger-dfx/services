@@ -1445,6 +1445,20 @@ the amount, its callback on the same origin with only the amount (`sparkLnurl` o
 public name over https on the default port and checks the invoice). The send pays exactly that invoice
 (`send({ lnurlInvoice })`), and the package signs only a package that pays it.
 
+The device pays the destination that was scanned, not the one wallet-api names. `passkey-scanned-destination.ts` (its
+only `@dfx.swiss/wallet` name is `bindSparkScannedDestination`, which reads and compares and sends nothing) binds
+wallet-api's destination answer to the scanned text: the package reads the text on the device, and an answer that
+names another invoice, Spark or Bitcoin address, pay request or amount is refused with `DESTINATION_NOT_SCANNED`.
+The path of a payment and the receiver the page shows (in full) come from the device's read; the send carries the
+scanned text, and the package checks it again before anything is created (`scanned` of the Spark send). The
+on-chain address and amount of a BIP-21 code are the device's own. The device's GET (`passkey-lnurl-direct.ts`) reads
+the answer as a stream and stops at its limit of 64 KiB.
+
+**Release note: the package versions.** This code needs the `@dfx.swiss/core`, `@dfx.swiss/react` and
+`@dfx.swiss/wallet` of the reviewed scan-to-pay heads. `package.json` still pins published versions without them
+(`@dfx.swiss/core` 1.0.0-beta.13, `@dfx.swiss/wallet` 1.0.0-beta.19): before a release, bump the pins to a published
+release that contains those heads. Nothing is published from a feature branch.
+
 The full rule, with its reasons, is the architecture rule of DFXswiss/wallet-api,
 [docs/architecture-rule.md](https://github.com/DFXswiss/wallet-api/blob/develop/docs/architecture-rule.md) on its
 `develop` branch. `src/__tests__/passkey-wallet-api-only.test.ts` checks it in this app. It checks that

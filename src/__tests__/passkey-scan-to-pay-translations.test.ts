@@ -37,6 +37,7 @@ import {
   SPARK_MERCHANT_SERVER,
   SPARK_MERCHANT_VALID,
 } from '../components/home/wallet/passkey-spark-merchant';
+import { DESTINATION_NOT_SCANNED } from '../components/home/wallet/passkey-scanned-destination';
 import { SPARK_LOOKUP_RENEW } from '../components/home/wallet/passkey-spark-send';
 import {
   SPARK_DEVICE_ADDRESS,
@@ -75,10 +76,12 @@ const scanToPayKeys = [
   SPARK_DEVICE_RANGE,
   SPARK_DEVICE_ADDRESS,
   SPARK_DEVICE_UNREACHABLE,
+  // The device pays only the destination that was scanned (security review, finding #1).
+  DESTINATION_NOT_SCANNED,
 ];
 
 it('translates every text of scan to pay in German, French and Italian', () => {
-  expect(new Set(scanToPayKeys).size).toBe(36);
+  expect(new Set(scanToPayKeys).size).toBe(37);
   for (const messages of [de['screens/home'], fr['screens/home'], italian['screens/home']]) {
     const home = messages as Record<string, string>;
     for (const key of scanToPayKeys) {
@@ -129,6 +132,8 @@ it('gives every new code of scan to pay its sentence', () => {
   expect(WALLET_PACKAGE_ERROR_TEXTS['spark-lnurl-mismatch']).toBe(PASSKEY_ERROR_LNURL_MISMATCH);
   // Owner decision D1: the device could not ask the server of the payment request itself.
   expect(WALLET_PACKAGE_ERROR_TEXTS['spark-lnurl-unreachable']).toBe(PASSKEY_ERROR_LNURL_UNREACHABLE);
+  // The device pays only the destination it read in the scanned text (security review, finding #1).
+  expect(WALLET_PACKAGE_ERROR_TEXTS['spark-destination-mismatch']).toBe(DESTINATION_NOT_SCANNED);
   expect({
     LnurlLookupTooMany: WALLET_API_ERROR_TEXTS.LnurlLookupTooMany,
     LnurlLookupRateLimited: WALLET_API_ERROR_TEXTS.LnurlLookupRateLimited,

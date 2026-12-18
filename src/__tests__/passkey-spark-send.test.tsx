@@ -72,6 +72,32 @@ jest.mock('../components/home/wallet/passkey-spark-device-lnurl', () => ({
   },
 }));
 
+// The binding to the scanned text has its own tests (passkey-scanned-destination.test.ts with the real package); here
+// it answers the device's read of an honest answer unless a test scripts it.
+const mockBind = jest.fn();
+function mockHonestRead(destination: { kind: string; normalized: string; resolver?: string; address?: string }) {
+  if (destination.kind === 'bolt11') return { paid: { kind: 'bolt11', invoice: destination.normalized } };
+  if (destination.kind === 'lnurlPay' || destination.kind === 'lightningAddress') {
+    return {
+      paid: {
+        kind: destination.kind,
+        url: destination.normalized,
+        ...(destination.address ? { address: destination.address } : {}),
+        resolver: destination.resolver ?? 'service',
+      },
+    };
+  }
+  return { paid: { kind: destination.kind, address: destination.normalized } };
+}
+jest.mock('../components/home/wallet/passkey-scanned-destination', () => ({
+  DESTINATION_NOT_SCANNED:
+    'The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.',
+  bindScannedDestination: (input: string, destination: { kind: string; normalized: string }) =>
+    mockBind(input, destination) ?? mockHonestRead(destination),
+  scannedReceiver: (paid: { invoice?: string; address?: string; url?: string }) =>
+    paid.invoice ?? paid.address ?? paid.url,
+}));
+
 import type { WalletDestination } from '@dfx.swiss/core';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { PasskeySpark } from '../components/home/wallet/passkey-spark';
@@ -357,7 +383,9 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
 
     expect(actions.resetSend).toHaveBeenCalledTimes(1);
     expect(row('Payment')).toHaveTextContent('Lightning invoice');
-    expect(row('To')).toHaveTextContent(`${INVOICE.slice(0, 14)}…${INVOICE.slice(-10)}`);
+    // The receiver as the device read it from the scanned text, in full.
+    expect(row('To')).toHaveTextContent(INVOICE);
+    expect(mockBind).toHaveBeenCalledWith('scanned text', invoice);
     expect(row('Amount')).toHaveTextContent('21000 sats');
     expect(row('Expires')).toHaveTextContent(when('2026-12-01T11:00:00.000Z'));
     expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
@@ -461,6 +489,31 @@ describe('PasskeySparkSend: what is asked before the payment', () => {
 
     expect(screen.queryByText('Payment', { selector: 'dt' })).not.toBeInTheDocument();
     expect(row('To')).toHaveTextContent('lno1offer');
+  });
+
+  // Finding #1 of the security review: wallet-api's answer names another destination or amount than the scanned
+  // text. The device's read refuses it: nothing is offered or sent.
+  it('offers nothing when the answer does not name what the device read in the scanned text', async () => {
+    mockBind.mockImplementation(() => {
+      throw Object.assign(new Error('mismatch'), { code: 'spark-destination-mismatch' });
+    });
+    await show(spark(), invoice);
+    expect(screen.getByTestId('passkey-spark-send-not-scanned')).toHaveTextContent(
+      'The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.',
+    );
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(actions.sendDestination).not.toHaveBeenCalled();
+    expect(actions.send).not.toHaveBeenCalled();
+  });
+
+  it('shows no receiver and binds nothing while the Spark wallet holds another answer', async () => {
+    const state = spark();
+    (state as unknown as { wallet: { destination: unknown } }).wallet.destination = { status: 'idle' };
+    await show(state, invoice);
+    expect(row('To').querySelector('dd')).toHaveTextContent('');
+    expect(mockBind).not.toHaveBeenCalled();
   });
 
   it('offers an amount in the display currency while wallet-api names its price, and sends it for wallet-api to convert', async () => {
@@ -1731,6 +1784,30 @@ describe('PasskeySparkSend: scan to pay of a third-party server, fetched by the 
     act(() => leave());
     expect(actions.resetSend).toHaveBeenCalledTimes(1);
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  // Finding #1: the path follows the device's own read of the scanned text, never wallet-api's `resolver`.
+  it("fetches a third-party server itself even when wallet-api names it a lookup, by the device's read", async () => {
+    mockBind.mockReturnValue({
+      paid: { kind: 'lightningAddress', url: address.normalized, address: 'alice@pay.example.com', resolver: 'device' },
+    });
+    await show(withDevice(spark()), { ...address, resolver: 'service' } as WalletDestination);
+    expect(screen.getByTestId('device-lnurl')).toBeInTheDocument();
+    expect(mockLookupView).not.toHaveBeenCalled();
+  });
+
+  it("asks the DFX API in a lookup even when wallet-api names it the device's, by the device's read", async () => {
+    mockBind.mockReturnValue({
+      paid: {
+        kind: 'lightningAddress',
+        url: address.normalized,
+        address: 'alice@pay.example.com',
+        resolver: 'service',
+      },
+    });
+    await show(withDevice(spark()), address);
+    expect(screen.queryByTestId('device-lnurl')).not.toBeInTheDocument();
+    expect(mockLookupView).toHaveBeenCalled();
   });
 
   it("fetches nothing without the device's requests, and needs no lookup routes", async () => {

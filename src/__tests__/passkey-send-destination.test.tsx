@@ -10,6 +10,25 @@ jest.mock('@dfx.swiss/wallet', () => ({
   RP_IDS: { prd: 'app.dfx.swiss', dev: 'dev.app.dfx.swiss', stg: 'stg.app.dfx.swiss', loc: 'localhost' },
 }));
 
+// The binding to the scanned text has its own tests (passkey-scanned-destination.test.ts with the real package); here
+// it answers the device's read of an honest answer unless a test scripts it.
+const mockBind = jest.fn();
+jest.mock('../components/home/wallet/passkey-scanned-destination', () => ({
+  DESTINATION_NOT_SCANNED:
+    'The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.',
+  bindScannedDestination: (
+    input: string,
+    answer: { kind: string; normalized: string; amountSats?: number },
+    network?: string,
+  ) =>
+    mockBind(input, answer, network) ?? {
+      paid: { kind: answer.kind, address: answer.normalized },
+      ...(answer.kind === 'bitcoinAddress' && answer.amountSats !== undefined
+        ? { uriAmountSats: answer.amountSats }
+        : {}),
+    },
+}));
+
 import type { WalletDestination } from '@dfx.swiss/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -236,6 +255,36 @@ describe('send page with the destination check', () => {
     fireEvent.change(screen.getByLabelText('Amount (sats)'), { target: { value: '15000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(send).toHaveBeenCalledWith({ destination: ADDR, amount: '15000', feeRate: 'normal' }, expect.any(Function));
+  });
+
+  // Finding #1 of the security review: the on-chain fallback of a BIP-21 code takes the device's own address and
+  // amount, and an answer that names another one than the code is refused.
+  it("pays the device's own read of the code and refuses an answer that names another destination", async () => {
+    mockBind.mockReturnValueOnce({ paid: { kind: 'bitcoinAddress', address: ADDR }, uriAmountSats: 7000 });
+    const checkDestination: Check = jest.fn().mockResolvedValueOnce(bitcoin());
+    const { send } = await renderPanel({ checkDestination, network: 'regtest' });
+    typeDestination(`bitcoin:${ADDR}?amount=0.00007`);
+    expect(await screen.findByLabelText('Amount (sats)')).toHaveValue('7000');
+    expect(mockBind).toHaveBeenCalledWith(`bitcoin:${ADDR}?amount=0.00007`, bitcoin(), 'regtest');
+    send.mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(send).toHaveBeenCalledWith({ destination: ADDR, amount: '7000', feeRate: 'normal' }, expect.any(Function));
+  });
+
+  it('refuses an answer that does not name the scanned destination, and offers no payment', async () => {
+    mockBind.mockImplementation(() => {
+      throw Object.assign(new Error('mismatch'), { code: 'spark-destination-mismatch' });
+    });
+    const checkDestination: Check = jest.fn().mockResolvedValue(bitcoin());
+    const { send } = await renderPanel({ checkDestination });
+    typeDestination(ADDR);
+    expect(
+      await screen.findByText(
+        'The server named another destination than the code you scanned. Nothing was paid. Please scan the code again.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Amount (sats)')).not.toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('prefills the amount wallet-api read from the code and says where it comes from, until the user changes it', async () => {

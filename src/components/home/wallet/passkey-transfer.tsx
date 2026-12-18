@@ -22,6 +22,7 @@ import {
 } from './passkey-bitcoin';
 import { PASSKEY_ERROR_FALLBACK } from './passkey-error-text';
 import { passkeyMessage } from './passkey-host';
+import { bindScannedDestination, DESTINATION_NOT_SCANNED } from './passkey-scanned-destination';
 import { qrDecoder, type BarcodeDetectorCtor, type QrDecoder } from './passkey-qr-decoder';
 import {
   PAYMENT_REFUSED,
@@ -1403,8 +1404,19 @@ export function PasskeySendPanel({
     }
     if (generation !== destinationGenRef.current) return;
     setChecking(false);
-    if (answer.family === 'bitcoin') {
-      acceptDestination(answer.normalized, answer.amountSats, sendFallbackOf(answer));
+    // The device reads the scanned text itself and takes only what it read (passkey-scanned-destination.ts): an answer
+    // that names another address, invoice or amount than the code is refused, and the on-chain address and amount of
+    // a BIP-21 code are the device's own.
+    let bound: ReturnType<typeof bindScannedDestination>;
+    try {
+      bound = bindScannedDestination(value, answer, network);
+    } catch {
+      setDestinationError(DESTINATION_NOT_SCANNED);
+      void onScan();
+      return;
+    }
+    if (bound.paid.kind === 'bitcoinAddress') {
+      acceptDestination(bound.paid.address, bound.uriAmountSats, sendFallbackOf(answer));
     } else if (answer.family === 'spark' && lightning) {
       setHandover(answer);
       setStage('lightning');
