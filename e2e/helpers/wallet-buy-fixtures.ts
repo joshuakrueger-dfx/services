@@ -29,8 +29,13 @@ export const BTC_REGTEST = { ...BTC, id: 334, uniqueName: 'BitcoinRegtest/BTC', 
 // with its Yapeal IBAN, which gets Bank Frick by default and may switch back (`switch-wait`: the same, but the quote
 // of the Yapeal IBAN never answers); `catalog`: the asset list fails; `confirm-hang`: the confirmation never answers;
 // `incomplete`: the quote names no IBAN.
+// `trading`: a complete account whose quote names TradingNotAllowed. `signin-wait` and `signin-failed`: the wallet's DFX
+// sign-in on /wallet/buy gets no answer, or a 503, before any form (taken over from the pull request at bbcee525).
 export type BuyScenario =
   | 'ok'
+  | 'trading'
+  | 'signin-wait'
+  | 'signin-failed'
   | 'min'
   | 'max'
   | 'kyc'
@@ -219,6 +224,10 @@ export async function installBuyRoutes(
     const method = request.method();
     if (path.startsWith('/v1/wallet/')) return route.fallback();
     if (method === 'GET' && path === '/v1/auth/signMessage') {
+      if (scenario === 'signin-wait') return; // never answered: the page keeps connecting
+      if (scenario === 'signin-failed') {
+        return fulfillJson(route, { statusCode: 503, message: 'Service Unavailable' }, 503);
+      }
       address = url.searchParams.get('address') ?? '';
       return fulfillJson(route, { message: `${LOGIN_TEXT}${address}`, blockchains: ['BitcoinRegtest'] });
     }
@@ -274,6 +283,8 @@ export async function installBuyRoutes(
       }
       if (scenario === 'kyc')
         return fulfillJson(route, buyQuote(amount, currency, { error: 'KycRequired', isValid: false }));
+      if (scenario === 'trading')
+        return fulfillJson(route, buyQuote(amount, currency, { error: 'TradingNotAllowed', isValid: false }));
       if (scenario === 'provisional')
         return fulfillJson(route, buyQuote(amount, currency, { provisionalApproval: true, isValid: false }));
       return fulfillJson(route, buyQuote(amount, currency));

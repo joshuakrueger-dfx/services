@@ -1,1 +1,3 @@
 Before images of pull request 2174: /wallet/buy on develop c700e45d (the earlier form) with the fixtures, amounts (100 CHF; 5 and 60 000 CHF for the minimum and the maximum) and sizes of each After baseline of e2e/wallet-buy-flow.spec.ts, rendered in the pinned Playwright image of visual.yml on arm64.
+
+e2e/pr2174-before-844.spec.ts writes wallet-buy-transfer-844.png and wallet-buy-transfer-qr-844.png; e2e/pr2174-before-r26.spec.ts writes wallet-buy-form-eur-fees-390.png, wallet-buy-loading-details-390.png, wallet-buy-min-fees-390.png, wallet-buy-trading-390.png, wallet-buy-signin-pending-390.png and wallet-buy-signin-failed-390.png.
