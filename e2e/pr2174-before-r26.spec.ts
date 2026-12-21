@@ -49,12 +49,24 @@ async function openOldForm(page: Page, scenario: BuyScenario) {
   return amount;
 }
 
-// The old form's fee details: its collapsible "Exchange rate" (ExchangeRate of src/components/exchange-rate.tsx), opened
-// where the form shows it. Where it shows none at that point, nothing is opened and the image shows the form as it is.
+// The old form's fee details. On the wallet page the form has the wallet design: its "Exchange rate" is a <details>
+// whose summary opens it (WalletRateDisclosure of src/components/exchange-rate.tsx), with the fees of the offer, or,
+// while there is no offer, the line that fees are shown as soon as one is available (UnavailableFeeDisclosure). Without
+// the wallet design it is the collapsible of the component library, opened by its title row, not by its label. Where
+// the form shows neither, nothing is opened and the image shows the form as it is.
 async function openFeeDetails(page: Page): Promise<boolean> {
-  const rate = page.getByText('Exchange rate', { exact: true }).first();
-  if (!(await rate.isVisible())) return false;
-  await rate.click();
+  const summary = page.locator('summary', { hasText: 'Exchange rate' }).first();
+  if (await summary.isVisible()) {
+    await summary.click();
+    await expect(page.locator('details.dfx-wallet-rate-details[open]').first()).toBeVisible();
+    return true;
+  }
+  const title = page
+    .locator('label', { hasText: 'Exchange rate' })
+    .first()
+    .locator('xpath=following-sibling::div[1]/div[1]');
+  if (!(await title.isVisible())) return false;
+  await title.click();
   return true;
 }
 
@@ -63,14 +75,16 @@ test.describe.configure({ timeout: 180_000 });
 
 test('form-eur-fees: 100 in EUR with the fee details open', async ({ page }) => {
   const amount = await openOldForm(page, 'ok');
-  // The currency of the old form is its dropdown under the amount (CHF first), not a segment.
-  await page.locator('button').filter({ hasText: /^CHF/ }).first().click();
-  await page.getByText('EUR', { exact: true }).first().click();
+  // The currency of the old form is its dropdown next to the amount (StyledDropdown: a button showing CHF), not a
+  // segment; its open list names EUR.
+  await page.locator('#dropDownButton', { hasText: 'CHF' }).first().click();
+  await page.getByText('EUR', { exact: true }).last().click();
+  await expect(page.locator('#dropDownButton', { hasText: 'EUR' }).first()).toBeVisible();
   const quoted = quoteFor(page, 100);
   await amount.fill('100');
   await quoted;
   await expect(page.getByText('Exchange rate', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await openFeeDetails(page);
+  expect(await openFeeDetails(page), 'the old form shows its fee details').toBe(true);
   await shot(page, 'wallet-buy-form-eur-fees-390');
 });
 
@@ -79,8 +93,8 @@ test('loading-details: the offer keeps loading, the fee details opened where sho
   const asked = quoteFor(page, 100);
   await amount.fill('100');
   await asked;
-  // While the quote gets no answer the old form shows its spinner and no exchange rate yet; then the image shows the
-  // loading form without details.
+  // While the quote gets no answer the old form shows its spinner and an exchange rate without an offer; opened, it says
+  // that fees are shown as soon as an offer is available (where the form shows no disclosure, the image shows it so).
   await openFeeDetails(page);
   await shot(page, 'wallet-buy-loading-details-390');
 });
@@ -90,8 +104,8 @@ test('min-fees: 5 CHF below the minimum, the fee details opened where shown', as
   const asked = quoteFor(page, 5);
   await amount.fill('5');
   await asked;
-  // The old form names the minimum under the amount; it shows no exchange rate for a refused amount, so the image shows
-  // the form with its minimum and without details where that is so.
+  // The old form names the minimum under the amount; for a refused amount it has no offer, so its opened exchange rate
+  // says that fees are shown as soon as an offer is available (where it shows no disclosure, the image shows it so).
   await rest(page);
   await openFeeDetails(page);
   await shot(page, 'wallet-buy-min-fees-390');
