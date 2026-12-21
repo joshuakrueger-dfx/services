@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { CHF, EUR } from './helpers/handbook-api-fixtures';
 import { openWalletBuy, type BuyScenario } from './helpers/wallet-buy-fixtures';
 
 /**
@@ -41,9 +42,9 @@ function quoteFor(page: Page, amount: number) {
 }
 
 // The old form on /wallet/buy (no wallet-buy-form exists on this commit), its amount field visible.
-async function openOldForm(page: Page, scenario: BuyScenario) {
+async function openOldForm(page: Page, scenario: BuyScenario, loginFiat?: unknown[]) {
   await page.setViewportSize(SIZE);
-  await openWalletBuy(page, scenario, { form: false });
+  await openWalletBuy(page, scenario, { form: false, loginFiat });
   const amount = page.getByRole('spinbutton').first();
   await expect(amount).toBeVisible({ timeout: 60_000 });
   return amount;
@@ -74,7 +75,11 @@ test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 180_000 });
 
 test('form-eur-fees: 100 in EUR with the fee details open', async ({ page }) => {
-  const amount = await openOldForm(page, 'ok');
+  // The old form offers the currencies the app loaded at its start (useBuy().currencies, filtered by `sellable`,
+  // buy.screen.tsx:364). The login routes answer GET /v1/fiat with CHF only, so the dropdown would hold one item, and
+  // StyledDropdown of @dfx.swiss/react-components disables itself then (`items.length <= 1 && !forceEnable`); the
+  // currency list the buy routes answer later is not read again. As the after baseline, the app starts with CHF and EUR.
+  const amount = await openOldForm(page, 'ok', [CHF, EUR]);
   // The currency of the old form is its dropdown next to the amount (StyledDropdown: a button showing CHF), not a
   // segment; its open list names EUR.
   await page.locator('#dropDownButton', { hasText: 'CHF' }).first().click();

@@ -327,10 +327,11 @@ export async function installBuyRoutes(
 export async function openWalletBuy(
   page: Page,
   scenario: BuyScenario,
-  options: { kycLevel?: number; form?: boolean } = {},
+  options: { kycLevel?: number; form?: boolean; loginFiat?: unknown[] } = {},
 ): Promise<string[]> {
-  // openDesk of develop c700e45d takes four parameters (see the comment at the top).
-  await openDesk(page, 'unlocked', true, {});
+  // openDesk of develop c700e45d takes four parameters (see the comment at the top); `loginFiat` names the currencies
+  // the app loads at its start (the fifth parameter taken over from the pull request; CHF only without it).
+  await openDesk(page, 'unlocked', true, {}, options.loginFiat);
   await registerThroughGuidance(page);
   await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
   const unexpected = await installBuyRoutes(page, scenario, options);
