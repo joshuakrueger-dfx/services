@@ -31,7 +31,7 @@ test('before images of the transfer held across (844x390)', async ({ page }) => 
   // The old form: no wallet-buy-form exists on this commit.
   await openWalletBuy(page, 'ok', { form: false });
 
-  const amount = page.locator('input[name="amount"]');
+  const amount = page.getByRole('spinbutton').first();
   await expect(amount).toBeVisible({ timeout: 60_000 });
   await amount.fill('100');
 
