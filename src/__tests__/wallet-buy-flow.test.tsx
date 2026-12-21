@@ -943,6 +943,8 @@ describe('WalletBuyFlow', () => {
     expect(screen.getByText('Purchase confirmed before')).toBeInTheDocument();
     expect(screen.queryByText('Waiting for the payment')).not.toBeInTheDocument();
     expect(screen.getByTestId('wallet-buy-done')).toHaveTextContent('This purchase was confirmed before.');
+    // No promise of a history entry: the DFX account may not be linked with the wallet's history.
+    expect(screen.getByTestId('wallet-buy-done')).not.toHaveTextContent('history');
   });
 
   it('says a dead quote is gone, asks for no second transfer and leads to a new offer', async () => {

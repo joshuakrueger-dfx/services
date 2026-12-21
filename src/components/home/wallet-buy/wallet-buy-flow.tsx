@@ -887,7 +887,7 @@ function BuyDone({ done, onDone }: { done: Done; onDone: () => void }): JSX.Elem
             </>
           ) : (
             <p className="wtk-done-text">
-              {t('This purchase was confirmed before. Its state shows in the history of your wallet.')}
+              {t('This purchase was confirmed before.')}
             </p>
           )}
         </div>
