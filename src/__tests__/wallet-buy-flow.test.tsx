@@ -820,6 +820,67 @@ describe('WalletBuyFlow', () => {
     expect(screen.getByText('Purchase confirmed before')).toBeInTheDocument();
   });
 
+  // The unknown result stays with the quote id until a definite result for that id comes: Back and Continue, or a check
+  // that fails, never show the same transfer as payable again.
+  it('keeps the unknown result of a quote over Back and Continue', async () => {
+    const value = quote({ confirm: jest.fn().mockResolvedValue('unknown') });
+    const { update } = show(value);
+    fireEvent.click(primary());
+    await transferred();
+    expect(screen.getByTestId('wallet-buy-unknown')).toBeInTheDocument();
+
+    const back = mockSetBack.mock.calls[mockSetBack.mock.calls.length - 1][0] as () => void;
+    act(() => back());
+    expect(screen.getByTestId('wallet-buy-form')).toBeInTheDocument();
+    fireEvent.click(primary());
+    expect(screen.getByTestId('wallet-buy-unknown')).toHaveTextContent('Result unknown');
+    expect(screen.getByTestId('wallet-buy-transferred')).toHaveTextContent('Check again');
+
+    // Another quote (another id) is a transfer of its own, without that notice.
+    act(() => (mockSetBack.mock.calls[mockSetBack.mock.calls.length - 1][0] as () => void)());
+    update(quote({ state: { kind: 'quote', buy: buy({ id: 4712 }), final: true, key: 'k2' } }));
+    fireEvent.click(primary());
+    expect(screen.queryByTestId('wallet-buy-unknown')).not.toBeInTheDocument();
+    expect(screen.getByTestId('wallet-buy-transferred')).toHaveTextContent('I have transferred');
+  });
+
+  it.each(['failed', 'busy'])('keeps the unknown result when Check again ends %s', async (result) => {
+    const confirm = jest.fn().mockResolvedValueOnce('unknown').mockResolvedValueOnce(result);
+    show(quote({ confirm, confirmError: result === 'failed' ? 'Internal server error' : undefined }));
+    fireEvent.click(primary());
+    await transferred();
+    await transferred();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('wallet-buy-unknown')).toHaveTextContent('Result unknown');
+    expect(screen.getByTestId('wallet-buy-transferred')).toHaveTextContent('Check again');
+  });
+
+  it('ends the unknown result when Check again confirms the quote', async () => {
+    const confirm = jest.fn().mockResolvedValueOnce('unknown').mockResolvedValueOnce('confirmed');
+    show(quote({ confirm }));
+    fireEvent.click(primary());
+    await transferred();
+    await transferred();
+    expect(screen.getByText('Purchase confirmed')).toBeInTheDocument();
+    expect(screen.queryByTestId('wallet-buy-unknown')).not.toBeInTheDocument();
+  });
+
+  it('ends the unknown result when Check again finds the quote dead', async () => {
+    const confirm = jest.fn().mockResolvedValueOnce('unknown').mockResolvedValueOnce('dead');
+    const { update } = show(quote({ confirm }));
+    fireEvent.click(primary());
+    await transferred();
+    await transferred();
+    update(quote({ confirm, deadQuotes: [4711] }));
+    expect(screen.getByTestId('wallet-buy-dead')).toBeInTheDocument();
+    expect(screen.queryByTestId('wallet-buy-unknown')).not.toBeInTheDocument();
+    // A new quote with the same id would not show the old unknown result either.
+    fireEvent.click(screen.getByTestId('wallet-buy-new-offer'));
+    update(quote({ confirm }));
+    fireEvent.click(primary());
+    expect(screen.queryByTestId('wallet-buy-unknown')).not.toBeInTheDocument();
+  });
+
   it('stays on a failed confirmation with its message and returns by Back of the page', async () => {
     const value = quote({
       confirm: jest.fn().mockResolvedValue('failed'),

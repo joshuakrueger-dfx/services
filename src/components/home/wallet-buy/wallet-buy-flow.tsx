@@ -82,8 +82,11 @@ export default function WalletBuyFlow({ blockchain, onDone, onBusy }: WalletBuyF
   // replaces it, only the customer's own provider switch on that page does (`switching`).
   const [held, setHeld] = useState<{ buy: Buy; key: string }>();
   const [switching, setSwitching] = useState(false);
-  // The last confirmation of the held quote got no answer in time: its result is unknown.
-  const [unknown, setUnknown] = useState(false);
+  // The quotes whose last confirmation got no answer in time or no answer at all: their result is unknown. It stays with
+  // the quote id until a definite result for that id comes (confirmed, confirmed before, dead); a failed check, a
+  // second press while one runs, Back or opening the same quote again keep it, so the same transfer never looks
+  // payable again.
+  const [unknownQuotes, setUnknownQuotes] = useState<number[]>([]);
   const pageStep = useSendPageStep();
 
   // The title bar names the step; Back of the transfer returns to the amount (held while a confirmation runs), Back of
@@ -118,7 +121,6 @@ export default function WalletBuyFlow({ blockchain, onDone, onBusy }: WalletBuyF
     if (!switching || step !== 'pay' || !held) return;
     if (payable && payable.key !== held.key) {
       setHeld({ buy: payable.buy, key: payable.key });
-      setUnknown(false);
       setSwitching(false);
     } else if ((live && live.key !== held.key) || (state.kind !== 'quote' && state.kind !== 'loading')) {
       setSwitching(false);
@@ -131,7 +133,6 @@ export default function WalletBuyFlow({ blockchain, onDone, onBusy }: WalletBuyF
     const target = payable as NonNullable<typeof payable>;
     setHeld({ buy: target.buy, key: target.key });
     setSwitching(false);
-    setUnknown(false);
     setStep('pay');
   }
 
@@ -143,7 +144,10 @@ export default function WalletBuyFlow({ blockchain, onDone, onBusy }: WalletBuyF
     const result: ConfirmResult = await quote.confirm(buy);
     onBusy(false);
     setConfirming(false);
-    setUnknown(result === 'unknown');
+    if (result === 'unknown') setUnknownQuotes((list) => [...list.filter((id) => id !== buy.id), buy.id]);
+    if (result === 'confirmed' || result === 'earlier' || result === 'dead') {
+      setUnknownQuotes((list) => list.filter((id) => id !== buy.id));
+    }
     if (result === 'confirmed' || result === 'earlier') {
       setDone({ buy, result });
       setStep('done');
@@ -169,7 +173,7 @@ export default function WalletBuyFlow({ blockchain, onDone, onBusy }: WalletBuyF
         buy={switching ? undefined : held.buy}
         confirming={confirming}
         dead={dead}
-        unknown={unknown}
+        unknown={unknownQuotes.includes(held.buy.id)}
         onSwitchProvider={(provider) => {
           setSwitching(true);
           quote.switchProvider(provider);
