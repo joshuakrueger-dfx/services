@@ -332,7 +332,7 @@ export async function installBuyRoutes(
 export async function openWalletBuy(
   page: Page,
   scenario: BuyScenario,
-  options: { kycLevel?: number; form?: boolean; loginFiat?: unknown[] } = {},
+  options: { kycLevel?: number; form?: boolean; loginFiat?: unknown[]; search?: string } = {},
 ): Promise<string[]> {
   // openDesk of develop c700e45d takes four parameters (see the comment at the top); `loginFiat` names the currencies
   // the app loads at its start (the fifth parameter taken over from the pull request; CHF only without it).
@@ -340,10 +340,11 @@ export async function openWalletBuy(
   await registerThroughGuidance(page);
   await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
   const unexpected = await installBuyRoutes(page, scenario, options);
-  await page.evaluate(() => {
-    window.history.pushState({}, '', '/wallet/buy');
+  // `search`: the query of the link, for example `?personal-iban=unknown` (empty without it).
+  await page.evaluate((search) => {
+    window.history.pushState({}, '', `/wallet/buy${search}`);
     window.dispatchEvent(new PopStateEvent('popstate'));
-  });
+  }, options.search ?? '');
   // `form: false`: a state before the form (the catalog that does not come).
   if (options.form !== false) await expect(page.getByTestId('wallet-buy-form')).toBeVisible({ timeout: 30_000 });
   return unexpected;

@@ -11,6 +11,12 @@ import { openWalletBuy, type BuyScenario } from './helpers/wallet-buy-fixtures';
  * baseline (100 CHF), typed into the old form, which starts at 300.
  *
  * Writes pr2174-before/wallet-buy-transfer-collection-390.png. Not a gate: it compares nothing.
+ *
+ * Before image of the baseline wallet-buy-personal-iban-unrecognized-390 (390×844, added in round 39): the link
+ * /buy?personal-iban=unknown in the old form, opened as the wallet frames it (/wallet/buy?personal-iban=unknown, the
+ * same BuyScreen and its usePersonalIbanSelection), scenario `ok`. The old form names the provider as not recognized and
+ * offers "Continue without personal IBAN" (src/screens/buy.screen.tsx of c700e45d). Writes
+ * pr2174-before/wallet-buy-personal-iban-unrecognized-390.png.
  */
 
 const SIZE = { width: 390, height: 844 };
@@ -29,9 +35,9 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 // The old form on /wallet/buy (no wallet-buy-form exists on this commit), its amount field visible.
-async function openOldForm(page: Page, scenario: BuyScenario) {
+async function openOldForm(page: Page, scenario: BuyScenario, search?: string) {
   await page.setViewportSize(SIZE);
-  await openWalletBuy(page, scenario, { form: false });
+  await openWalletBuy(page, scenario, { form: false, search });
   const amount = page.getByRole('spinbutton').first();
   await expect(amount).toBeVisible({ timeout: 60_000 });
   return amount;
@@ -65,4 +71,18 @@ test('transfer-collection: 100 CHF to the personal Bank Frick IBAN, switched to 
   await expect(page.getByText(/LI00\s?0000/)).toHaveCount(0);
   await info.scrollIntoViewIfNeeded();
   await shot(page, 'wallet-buy-transfer-collection-390');
+});
+
+test('personal-iban-unrecognized: the link ?personal-iban=unknown in the old form', async ({ page }) => {
+  await openOldForm(page, 'ok', '?personal-iban=unknown');
+
+  // The notice of the old form and its way on (isUnrecognizedBlocked of src/screens/buy.screen.tsx). Without them this
+  // is no before image of the unrecognized provider: the case fails.
+  await expect(page.getByText('The requested personal IBAN provider is not recognized.')).toBeVisible({
+    timeout: 60_000,
+  });
+  const onward = page.getByRole('button', { name: 'Continue without personal IBAN' });
+  await expect(onward).toBeVisible({ timeout: 30_000 });
+  await onward.scrollIntoViewIfNeeded();
+  await shot(page, 'wallet-buy-personal-iban-unrecognized-390');
 });
