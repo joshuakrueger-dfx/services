@@ -7,6 +7,7 @@ const mockSetBack = jest.fn();
 const mockStatus = jest.fn();
 let mockPageStep: { report: jest.Mock; setBack: jest.Mock } | undefined;
 let mockUser: { kyc: { level: number }; mail?: string } | undefined;
+let mockSessionUser: { capabilities?: Record<string, unknown> } | undefined;
 let mockLikelyReturn = false;
 let mockOpenPasskey: { email?: { address?: string } } | undefined;
 
@@ -17,6 +18,7 @@ jest.mock('@dfx.swiss/react', () => ({
     AMOUNT_TOO_HIGH: 'AmountTooHigh',
     KYC_REQUIRED: 'KycRequired',
     KYC_DATA_REQUIRED: 'KycDataRequired',
+    TAX_RESIDENCE_REQUIRED: 'TaxResidenceRequired',
   },
   TransactionType: { BUY: 'Buy', SELL: 'Sell', SWAP: 'Swap' },
   Utils: {
@@ -43,6 +45,10 @@ jest.mock('../contexts/settings.context', () => ({
         value,
       ),
   }),
+}));
+
+jest.mock('../contexts/session-user.context', () => ({
+  useSessionUser: () => ({ user: mockSessionUser, isSettled: true, session: 'session' }),
 }));
 
 jest.mock('../hooks/sell-shared.hook', () => ({
@@ -179,6 +185,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockPageStep = { report: mockReport, setBack: mockSetBack };
   mockUser = { kyc: { level: 50 }, mail: 'person@example.com' };
+  mockSessionUser = { capabilities: {} };
   mockLikelyReturn = false;
   mockOpenPasskey = {};
   mockStatus.mockResolvedValue(undefined);
@@ -345,7 +352,6 @@ describe('WalletSellFlow', () => {
   it.each([
     [{ kind: 'kyc', error: 'KycRequired' }, 'For a payout to your bank account we first need a few details about you.'],
     [{ kind: 'kyc', error: 'KycDataRequired' }, 'Your personal data with DFX is incomplete.'],
-    [{ kind: 'profile' }, 'Your personal data with DFX is incomplete.'],
   ])('shows the KYC path %p as a notice without a way out and keeps the button off', (state, text) => {
     show(quote({ state }));
     const notice = screen.getByTestId('wallet-sell-kyc');
@@ -354,6 +360,18 @@ describe('WalletSellFlow', () => {
     expect(notice.querySelector('button')).toBeNull();
     expect(primary()).toBeDisabled();
     expect(primary()).toHaveTextContent('Continue to review');
+  });
+
+  // #2038: the tax self-certification is explained like the bank purchase does, without a way into the KYC step.
+  it('explains a missing tax self-certification without a way out and keeps the button off', () => {
+    show(quote({ state: { kind: 'kyc', error: 'TaxResidenceRequired' } }));
+    const notice = screen.getByTestId('wallet-sell-kyc');
+    expect(notice).toHaveTextContent('This sale needs your tax self-certification. The wallet cannot record it yet.');
+    expect(notice).not.toHaveTextContent('Verify identity');
+    expect(notice).not.toHaveTextContent('For a payout to your bank account');
+    expect(notice.querySelector('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Declare tax residence' })).not.toBeInTheDocument();
+    expect(primary()).toBeDisabled();
   });
 
   it('says when DFX could not be reached, and when it refused, each with Try again', () => {
@@ -434,6 +452,45 @@ describe('WalletSellFlow', () => {
     expect(value.setAccount).toHaveBeenCalledTimes(1);
   });
 
+  // The menu of the accounts is placed by the kit's useMenuPlacement against its row (.wtk-anchor): a row close above
+  // the bottom of the screen opens it upwards, limited to the room above; a short list fits below without a limit.
+  it.each([
+    ['a list higher than the room below opens upwards, limited to the room above', 300, true],
+    ['a short list opens below without a limit', 50, false],
+  ])('places the accounts at the row: %s', (_name, listHeight, up) => {
+    const rect = Element.prototype.getBoundingClientRect;
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      return (
+        this.getAttribute('data-testid') === 'wallet-sell-account'
+          ? { top: 600, bottom: 660 }
+          : { top: 0, bottom: window.innerHeight }
+      ) as DOMRect;
+    };
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return (this as HTMLElement).getAttribute('role') === 'listbox' ? listHeight : 0;
+      },
+    });
+    try {
+      show(quote());
+      fireEvent.click(screen.getByRole('button', { name: /Payout to/ }));
+      const menu = screen.getByRole('listbox', { name: 'Payout account' });
+      if (up) {
+        expect(menu).toHaveAttribute('data-up', 'true');
+        expect(menu.style.maxHeight).toMatch(/^[1-9]\d*px$/);
+      } else {
+        expect(menu).not.toHaveAttribute('data-up');
+        expect(menu.style.maxHeight).toBe('');
+      }
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      if (height) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', height);
+      else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
   it('asks to choose an account while none is chosen', () => {
     show(quote({ account: undefined, state: { kind: 'idle' } }));
     expect(screen.getByRole('button', { name: /Payout to/ })).toHaveTextContent('Choose an account');
@@ -465,13 +522,29 @@ describe('WalletSellFlow', () => {
     expect(screen.getByTestId('wallet-sell-form')).toBeInTheDocument();
   });
 
-  it('names the password for an e-mail account and the sanction note for an unverified one', () => {
+  it('names the password for an e-mail account and the screening note where the API asks for it', () => {
     mockOpenPasskey = { email: { address: 'person@example.com' } };
-    mockUser = { kyc: { level: 20 } };
+    mockSessionUser = { capabilities: { screeningNoticeRequired: true } };
     show(quote({ account: { ...ACCOUNT, label: undefined } }));
     fireEvent.click(primary());
     expect(screen.getByText('Confirm with your password. The Bitcoin go to DFX at once.')).toBeInTheDocument();
     expect(screen.getByTestId('wallet-sell-sanction')).toBeInTheDocument();
+  });
+
+  // The API decides the note (capabilities.screeningNoticeRequired), never the KYC level: a low level without the
+  // capability shows none, and only the value true grants it (no user, no capabilities, another value: no note).
+  it.each([
+    ['a low KYC level without the capability', { kyc: { level: 20 } }, { capabilities: {} }],
+    ['no user of the session', { kyc: { level: 20 } }, undefined],
+    ['no capabilities', { kyc: { level: 20 } }, {}],
+    ['a value other than true', { kyc: { level: 20 } }, { capabilities: { screeningNoticeRequired: 'yes' } }],
+  ])('shows no screening note for %s', (_name, user, sessionUser) => {
+    mockUser = user;
+    mockSessionUser = sessionUser;
+    show(quote());
+    fireEvent.click(primary());
+    expect(screen.getByTestId('wallet-sell-review')).toBeInTheDocument();
+    expect(screen.queryByTestId('wallet-sell-sanction')).not.toBeInTheDocument();
   });
 
   it('pays the reviewed quote once, also for a second click, and again after a payment that sent nothing', async () => {

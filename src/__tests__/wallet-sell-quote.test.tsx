@@ -28,6 +28,7 @@ jest.mock('@dfx.swiss/react', () => ({
     TRADING_NOT_ALLOWED: 'TradingNotAllowed',
     RECOMMENDATION_REQUIRED: 'RecommendationRequired',
     EMAIL_REQUIRED: 'EmailRequired',
+    TAX_RESIDENCE_REQUIRED: 'TaxResidenceRequired',
   },
   useAsset: () => ({ isSameAsset: (asset: { name: string }, name: string) => asset.name === name }),
   useAssetContext: () => ({ assets: mockAssetMap, assetsLoading: mockAssetsLoading, getAssets: mockGetAssets }),
@@ -56,6 +57,7 @@ import {
   judgeSellAnswer,
   SELL_OFFER_MISMATCH,
   SELL_QUOTE_DEBOUNCE_MS,
+  SELL_QUOTE_TIMEOUT_MS,
   useWalletSellQuote,
 } from '../components/home/wallet-sell/wallet-sell-quote.hook';
 
@@ -137,6 +139,7 @@ describe('judgeSellAnswer', () => {
     [sale({ error: 'AmountTooLow' }), { kind: 'amount', error: 'AmountTooLow', limit: 0.0001 }],
     [sale({ error: 'AmountTooHigh' }), { kind: 'amount', error: 'AmountTooHigh', limit: 10 }],
     [sale({ error: 'KycRequired', isValid: false }), { kind: 'kyc', error: 'KycRequired' }],
+    [sale({ error: 'TaxResidenceRequired', isValid: false }), { kind: 'kyc', error: 'TaxResidenceRequired' }],
     [sale({ amount: 0.00001 }), { kind: 'amount', error: 'AmountTooLow', limit: 0.0001 }],
     [sale({ amount: 11 }), { kind: 'amount', error: 'AmountTooHigh', limit: 10 }],
     [sale({ isValid: false, error: 'AssetNotSellable' }), { kind: 'error', message: 'AssetNotSellable' }],
@@ -276,15 +279,22 @@ describe('useWalletSellQuote', () => {
   });
 
   it.each([
-    [{ statusCode: 400, message: 'Ident data incomplete' }, { kind: 'profile' }],
+    [
+      { statusCode: 400, message: 'Ident data incomplete' },
+      { kind: 'error', message: 'Ident data incomplete', unreachable: false },
+    ],
     [{ statusCode: 401, message: 'Unauthorized' }, { kind: 'expired' }],
     [
       { statusCode: 403, message: 'KYC required' },
-      { kind: 'kyc', error: 'KycRequired' },
+      { kind: 'error', message: 'KYC required', unreachable: false },
     ],
     [
       { statusCode: 503, message: 'Service Unavailable' },
       { kind: 'error', message: 'Service Unavailable', unreachable: true },
+    ],
+    [
+      { statusCode: 503, code: 'TRANSACTIONS_PAUSED', message: 'Selling is paused' },
+      { kind: 'error', message: 'Selling is paused', unreachable: false },
     ],
     [
       { statusCode: 400, message: 'Asset not sellable' },
@@ -318,6 +328,25 @@ describe('useWalletSellQuote', () => {
     act(() => result.current.setAmount('0.002'));
     await act(async () => late.reject({ statusCode: 503, message: 'late' }));
     expect(result.current.state).toEqual({ kind: 'loading' });
+  });
+
+  it('says DFX could not be reached when no answer comes within the deadline, and drops the late answer', async () => {
+    const late = deferred<unknown>();
+    mockReceiveFor.mockReturnValueOnce(late.promise);
+    const { result } = renderHook(() => useWalletSellQuote('BitcoinRegtest' as never));
+    await settle();
+    expect(result.current.state).toEqual({ kind: 'loading' });
+    await act(async () => {
+      jest.advanceTimersByTime(SELL_QUOTE_TIMEOUT_MS - 1);
+    });
+    expect(result.current.state).toEqual({ kind: 'loading' });
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(result.current.state).toEqual({ kind: 'error', message: 'Unknown error', unreachable: true });
+    await act(async () => late.resolve(sale()));
+    expect(result.current.state).toEqual({ kind: 'error', message: 'Unknown error', unreachable: true });
+    expect(mockReceiveFor).toHaveBeenCalledTimes(1);
   });
 
   it('asks anew for another DFX session', async () => {

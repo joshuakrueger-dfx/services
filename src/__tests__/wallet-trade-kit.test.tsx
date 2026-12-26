@@ -9,10 +9,15 @@ jest.mock('@dfx.swiss/react-components', () => ({
 
 import {
   FitScreen,
+  FITTED_EVENT,
+  fitAndRecord,
+  fitFrameToViewport,
   fitScreen,
   fitTexts,
   MAX_DENSITY,
   overflowOf,
+  releaseFrame,
+  visibleTop,
 } from '../components/home/wallet-trade-kit/fit-screen';
 import { RateDisclosure } from '../components/home/wallet-trade-kit/rate-disclosure';
 import {
@@ -26,6 +31,7 @@ import {
 import {
   AmountCard,
   CardArrow,
+  menuPlacement,
   Segment,
   TradeNotice,
   TradeUnit,
@@ -50,6 +56,143 @@ function size(element: Element, sizes: Record<string, number | (() => number)>):
 describe('fit-screen', () => {
   afterEach(() => {
     document.body.innerHTML = '';
+  });
+
+  // The on-screen keyboard shrinks the visual viewport, not the window: the screen is measured against the visible
+  // bottom (offsetTop + height at scale 1), and a change of the visual viewport fits the screen again.
+  it('measures against the visible area of the visual viewport and fits again when it changes', async () => {
+    const listeners: Record<string, () => void> = {};
+    const viewport = {
+      height: 300,
+      offsetTop: 20,
+      scale: 1,
+      addEventListener: jest.fn((name: string, run: () => void) => (listeners[name] = run)),
+      removeEventListener: jest.fn(),
+    };
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+    try {
+      document.body.innerHTML = '<div id="root"><p id="a"></p></div>';
+      const root = document.getElementById('root') as HTMLElement;
+      box(root, { bottom: 600, right: 300, width: 300, height: 600 });
+      box(document.getElementById('a') as Element, { bottom: 500, right: 100, width: 100, height: 20 });
+      // Visible bottom 320: the element reaches 180px below it.
+      expect(overflowOf(root)).toBe(180);
+      // Pinch zoom does not clip: the window counts.
+      viewport.scale = 2;
+      expect(overflowOf(root)).toBe(Math.max(0, 500 - Math.min(600, window.innerHeight)));
+      viewport.scale = 1;
+
+      const view = render(<FitScreen main={<p>keyboard</p>} actions={<button>go</button>} testId="keyboard" />);
+      const fit = screen.getByTestId('keyboard');
+      expect(Object.keys(listeners).sort()).toEqual(['resize', 'scroll']);
+      fit.dataset.density = '3';
+      act(() => listeners.resize());
+      await waitFor(() => expect(fit.dataset.density).toBe('0'));
+      fit.dataset.density = '2';
+      act(() => listeners.scroll());
+      await waitFor(() => expect(fit.dataset.density).toBe('0'));
+      view.unmount();
+      expect(viewport.removeEventListener).toHaveBeenCalledWith('resize', listeners.resize);
+      expect(viewport.removeEventListener).toHaveBeenCalledWith('scroll', listeners.scroll);
+    } finally {
+      delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+    }
+  });
+
+  // The on-screen keyboard: the frame of the fitted page fills exactly the visible area, its top edge at the visible top
+  // (the title bar and its Back in sight) and its end at the visible bottom (the pinned primary action above the
+  // keyboard); it is set again on every change of the visual viewport, and without the keyboard (and when the screen
+  // leaves) the CSS height and place count again.
+  it.each([
+    // [case, offsetTop of the visual viewport]
+    ['at the top of the window', 0],
+    ['scrolled down, ending above the window bottom', 200],
+    ['scrolled down to the window bottom', window.innerHeight - 300],
+  ])(
+    'puts the frame of the fitted page on the visible area while the keyboard is open (%s), and frees it after',
+    (_, offsetTop) => {
+      const listeners: Record<string, () => void> = {};
+      const viewport = {
+        height: 300,
+        offsetTop,
+        scale: 1,
+        addEventListener: jest.fn((name: string, run: () => void) => (listeners[name] = run)),
+        removeEventListener: jest.fn(),
+      };
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+      const frame = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+        run(0);
+        return 0;
+      });
+      try {
+        const view = render(
+          <main className="passkey-fit-main" data-testid="frame">
+            <FitScreen main={<p>keyboard</p>} actions={<button className="wtk-primary">go</button>} testId="fit" />
+          </main>,
+        );
+        const main = screen.getByTestId('frame');
+        // Where its CSS puts the frame (top 12), plus the move it carries: the measurement must not count its own move.
+        const cssTop = 12;
+        main.getBoundingClientRect = () => {
+          const moved = Number(/translateY\((-?[\d.]+)px\)/.exec(main.style.transform)?.[1] ?? 0);
+          const top = cssTop + moved;
+          const height = main.style.height ? parseFloat(main.style.height) : window.innerHeight;
+          const rect = { x: 0, y: top, top, left: 0, bottom: top + height, right: 300, width: 300, height };
+          return { ...rect, toJSON: () => rect } as DOMRect;
+        };
+        act(() => listeners.resize());
+        // Fitted twice (the render and the change): the move is measured from the CSS place each time.
+        act(() => listeners.scroll());
+        const placed = main.getBoundingClientRect();
+        expect(main.style.transform).toBe(`translateY(${offsetTop - cssTop}px)`);
+        expect(placed.top).toBe(offsetTop);
+        expect(main.style.height).toBe('300px');
+        expect(placed.bottom).toBe(offsetTop + 300);
+        // Never below the window: the document does not scroll.
+        expect(placed.bottom).toBeLessThanOrEqual(window.innerHeight);
+        expect(main).toContainElement(screen.getByRole('button', { name: 'go' }));
+
+        // The keyboard closes: the CSS height and place again.
+        viewport.height = window.innerHeight;
+        viewport.offsetTop = 0;
+        act(() => listeners.resize());
+        expect(main.style.height).toBe('');
+        expect(main.style.transform).toBe('');
+
+        // Open again, then the screen leaves: releaseFrame frees the frame.
+        viewport.height = 300;
+        viewport.offsetTop = offsetTop;
+        act(() => listeners.resize());
+        expect(main.style.transform).toBe(`translateY(${offsetTop - cssTop}px)`);
+        expect(main.style.height).toBe('300px');
+        view.unmount();
+        expect(main.style.height).toBe('');
+        expect(main.style.transform).toBe('');
+      } finally {
+        frame.mockRestore();
+        delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+      }
+    },
+  );
+
+  // Every finished fit tells its root once (FITTED_EVENT), so what lies over the screen (the open unit menu) measures
+  // again after the density step is set.
+  it('tells the screen once per fit that the fit is done', () => {
+    document.body.innerHTML = '<div id="root" class="wtk-fit"><p></p></div>';
+    const root = document.getElementById('root') as HTMLElement;
+    const fitted = jest.fn();
+    root.addEventListener(FITTED_EVENT, fitted);
+    fitAndRecord(root, new WeakMap());
+    expect(fitted).toHaveBeenCalledTimes(1);
+    fitAndRecord(root, new WeakMap());
+    expect(fitted).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a screen outside the fitted frame as it is', () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const root = document.getElementById('root') as HTMLElement;
+    expect(() => fitFrameToViewport(root)).not.toThrow();
+    expect(() => releaseFrame(root)).not.toThrow();
   });
 
   it('measures the overflow of the page, the screen and the elements that reach out of it, ignoring an open menu', () => {
@@ -164,8 +307,17 @@ describe('fit-screen', () => {
       return root;
     }
 
-    it('scrolls the content area held across below 320px, on the compact step only', () => {
-      windowSize(667, 250);
+    // Owner decision of 2026-12-21: the limit is measured, not a fixed height. Whenever the compact step does not fit,
+    // at any size and orientation, the content area scrolls; content that fits never does.
+    it.each([
+      ['held across, 250px high', 667, 250],
+      ['held across, 320px high', 568, 320],
+      ['held across, just above 320px', 568, 321],
+      ['held across, 360px high', 430, 360],
+      ['held upright', 250, 300],
+      ['square', 320, 320],
+    ])('scrolls the content area %s when the compact step does not fit, on the compact step only', (_, w, h) => {
+      windowSize(w, h);
       const root = overflowing();
       expect(fitScreen(root)).toBe(4);
       expect(root.dataset.scroll).toBe('true');
@@ -174,18 +326,6 @@ describe('fit-screen', () => {
       size(root, { scrollHeight: 200 });
       expect(fitScreen(root)).toBe(0);
       expect(root.dataset.scroll).toBeUndefined();
-    });
-
-    it('never scrolls at 320px or more, nor upright', () => {
-      windowSize(568, 320);
-      const across = overflowing();
-      fitScreen(across);
-      expect(across.dataset.scroll).toBeUndefined();
-
-      windowSize(250, 300);
-      const upright = overflowing();
-      fitScreen(upright);
-      expect(upright.dataset.scroll).toBeUndefined();
     });
   });
 
@@ -221,6 +361,58 @@ describe('fit-screen', () => {
     delete (document as unknown as { fonts?: unknown }).fonts;
   });
 
+  it('comes to rest: the observer refits only for a size changed from outside, not for its own fit or a render', () => {
+    let report: (entries: { target: Element }[]) => void = () => undefined;
+    const observe = jest.fn();
+    (window as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      constructor(run: (entries: { target: Element }[]) => void) {
+        report = run;
+      }
+      observe = observe;
+      disconnect = jest.fn();
+    };
+    const frames: FrameRequestCallback[] = [];
+    const raf = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+      frames.push(run);
+      return frames.length;
+    });
+    const cancel = jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const view = render(
+      <FitScreen main={<span data-fit-text>100.00</span>} actions={<button>go</button>} testId="rest" />,
+    );
+    const root = screen.getByTestId('rest');
+    const amount = screen.getByText('100.00');
+    box(root, { width: 390, height: 700 });
+    box(amount, { width: 120, height: 30 });
+    // A render fits at once and notes the sizes it left.
+    view.rerender(<FitScreen main={<span data-fit-text>100.00</span>} actions={<button>go</button>} testId="rest" />);
+    const observed = observe.mock.calls.length;
+
+    // The browser reports the sizes the fit itself left, frame after frame: no refit is asked for, so the layout rests.
+    for (let frame = 0; frame < 20; frame++) {
+      act(() => report([{ target: root }, { target: amount }]));
+      frames.splice(0).forEach((run) => run(0));
+    }
+    expect(raf).not.toHaveBeenCalled();
+    // A further render watches nothing again (observing would reset the last size and report it once more).
+    view.rerender(<FitScreen main={<span data-fit-text>100.00</span>} actions={<button>go</button>} testId="rest" />);
+    expect(observe).toHaveBeenCalledTimes(observed);
+
+    // A size changed from outside (an icon that arrived beside the amount) fits again, once, and then rests. The same
+    // call also reports the screen at the size the fit left: one changed size among own sizes is enough for a refit.
+    box(amount, { width: 150, height: 30 });
+    act(() => report([{ target: root }, { target: amount }]));
+    expect(raf).toHaveBeenCalledTimes(1);
+    frames.splice(0).forEach((run) => run(0));
+    act(() => report([{ target: amount }]));
+    expect(raf).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    raf.mockRestore();
+    cancel.mockRestore();
+    delete (window as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+  });
+
   it('lays out content, side and actions and fits again on resize, with and without ResizeObserver', async () => {
     const observed: Element[] = [];
     const disconnect = jest.fn();
@@ -249,12 +441,21 @@ describe('fit-screen', () => {
     const amount = screen.getByText('content');
     expect(root).toHaveAttribute('data-qr', 'true');
     expect(root).toHaveAttribute('data-density', '0');
-    // The screen and its amounts; a render watches the amounts again.
+    // The screen and its amounts; a render watches only a new amount, never one it watches already (observing it again
+    // would reset its last size and ask for a refit after every render).
     expect(observed).toEqual([root, amount]);
     view.rerender(
       <FitScreen main={<span data-fit-text>content</span>} actions={<button>go</button>} qr testId="fit" />,
     );
-    expect(observed).toEqual([root, amount, amount]);
+    expect(observed).toEqual([root, amount]);
+    view.rerender(
+      <FitScreen main={<strong data-fit-text>other</strong>} actions={<button>go</button>} qr testId="fit" />,
+    );
+    const other = screen.getByText('other');
+    expect(observed).toEqual([root, amount, other]);
+    view.rerender(
+      <FitScreen main={<span data-fit-text>content</span>} actions={<button>go</button>} qr testId="fit" />,
+    );
 
     // Several triggers fit once, in the next frame.
     root.dataset.density = '3';
@@ -365,41 +566,6 @@ describe('trade parts', () => {
     expect(screen.getByRole('img', { name: 'Bitcoin' })).toBeInTheDocument();
   });
 
-  it('places an open menu again from its field when the window changes', () => {
-    const innerHeight = window.innerHeight;
-    const { unmount } = render(
-      <TradeUnit
-        options={[BTC, ETH]}
-        value="Bitcoin/BTC"
-        onChange={jest.fn()}
-        menuLabel="Choose an asset"
-        changeLabel={(option) => `${option.name}, change`}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Bitcoin, change' }));
-    const menu = screen.getByRole('listbox', { name: 'Choose an asset' });
-    expect(menu).not.toHaveAttribute('data-up');
-
-    const rect = Element.prototype.getBoundingClientRect;
-    try {
-      // The field now ends close above the bottom of the window: no room below, the menu turns upwards.
-      Element.prototype.getBoundingClientRect = function () {
-        return { bottom: innerHeight - 10 } as DOMRect;
-      };
-      fireEvent(window, new Event('resize'));
-      expect(menu).toHaveAttribute('data-up', 'true');
-      // Room below again: it opens downwards.
-      Element.prototype.getBoundingClientRect = function () {
-        return { bottom: 40 } as DOMRect;
-      };
-      fireEvent(window, new Event('resize'));
-      expect(menu).not.toHaveAttribute('data-up');
-    } finally {
-      Element.prototype.getBoundingClientRect = rect;
-    }
-    unmount();
-  });
-
   it('opens the menu of several units at the field, chooses one and closes on Escape or outside', () => {
     const onChange = jest.fn();
     const innerHeight = window.innerHeight;
@@ -420,10 +586,10 @@ describe('trade parts', () => {
     const button = screen.getByRole('button', { name: 'Bitcoin, change' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
 
-    // Not enough room below: the menu turns upwards.
+    // Not enough room below, more above: the menu turns upwards.
     const rect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () {
-      return { bottom: innerHeight + 50 } as DOMRect;
+      return { top: innerHeight - 100, bottom: innerHeight + 50 } as DOMRect;
     };
     fireEvent.click(button);
     Element.prototype.getBoundingClientRect = rect;
@@ -462,6 +628,258 @@ describe('trade parts', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
+  // The open menu stays open when its room changes (a resize of the window, a resize or scroll of the visual viewport, a
+  // scroll of the content area) and is measured again: the side with more room, and the limit of that room. Opening a
+  // menu closes the on-screen keyboard of the amount field on a phone, which is such a change. Only the opening moves
+  // the focus; the listeners end with the menu. The list's full height is its scrollHeight, also while a limit cuts it.
+  describe('measuring the open menu again when its room changes', () => {
+    // The screen (.wtk-fit) ends at 700px, the content area spans 60 to 700px, the card stands at 200 to 280px; the list
+    // is 200px high.
+    function openIn(): { body: HTMLElement; fit: HTMLElement; viewport: EventTarget & { height: number } } {
+      const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get() {
+          return (this as HTMLElement).getAttribute('role') === 'listbox' ? 200 : 0;
+        },
+      });
+      render(
+        <div className="wtk-fit" data-testid="fit">
+          <div className="wtk-body" data-testid="body">
+            <AmountCard label="You get about" testId="card">
+              <TradeUnit
+                options={[BTC, ETH]}
+                value="Bitcoin/BTC"
+                onChange={jest.fn()}
+                menuLabel="Choose an asset"
+                changeLabel={(option) => `${option.name}, change`}
+              />
+            </AmountCard>
+          </div>
+        </div>,
+      );
+      box(screen.getByTestId('fit'), { top: 0, bottom: 700 });
+      box(screen.getByTestId('body'), { top: 60, bottom: 700 });
+      box(screen.getByTestId('card'), { top: 200, bottom: 280 });
+      fireEvent.click(screen.getByRole('button', { name: 'Bitcoin, change' }));
+      const menu = screen.getByRole('listbox', { name: 'Choose an asset' });
+      // Room enough below (to the screen's end at 700px): below, without a limit.
+      expect(menu).not.toHaveAttribute('data-up');
+      expect(menu.style.maxHeight).toBe('');
+      return { body: screen.getByTestId('body'), fit: screen.getByTestId('fit'), viewport };
+    }
+
+    // A fit of the screen moves the card (another density step, an offer that came): the menu measures again after it.
+    // The card now stands at 560 to 640px: below 700 - 640 - 14 = 46px, above 560 - 60 - 14 = 486px.
+    it('measures again after a fit of its screen', () => {
+      const { fit } = openIn();
+      box(screen.getByTestId('card'), { top: 560, bottom: 640 });
+      act(() => fit.dispatchEvent(new Event(FITTED_EVENT)));
+      const menu = screen.getByRole('listbox', { name: 'Choose an asset' });
+      expect(menu).toHaveAttribute('data-up', 'true');
+      expect(menu.style.maxHeight).toBe('486px');
+    });
+
+    // A resize measures at once, before the screen fits in the next frame; the fit after it measures again, so the
+    // menu ends with the measurement after the fit.
+    it('ends with the measurement after the fit that follows a resize', () => {
+      const { fit } = openIn();
+      act(() => window.dispatchEvent(new Event('resize')));
+      const menu = screen.getByRole('listbox', { name: 'Choose an asset' });
+      expect(menu).not.toHaveAttribute('data-up');
+      box(screen.getByTestId('card'), { top: 560, bottom: 640 });
+      act(() => fit.dispatchEvent(new Event(FITTED_EVENT)));
+      expect(menu).toHaveAttribute('data-up', 'true');
+      expect(menu.style.maxHeight).toBe('486px');
+    });
+
+    // The bottom is the box that clips the menu: the content area while the screen scrolls (data-scroll), else the
+    // screen. With the content area ending at 450px: below 450 - 280 - 14 = 156px, above 126px, so below with 156px.
+    it('measures down to the content area while the screen scrolls, and to the screen otherwise', () => {
+      const { fit, body } = openIn();
+      box(body, { top: 60, bottom: 450 });
+      fit.dataset.scroll = 'true';
+      act(() => fit.dispatchEvent(new Event(FITTED_EVENT)));
+      const menu = screen.getByRole('listbox', { name: 'Choose an asset' });
+      expect(menu).not.toHaveAttribute('data-up');
+      expect(menu.style.maxHeight).toBe('156px');
+      delete fit.dataset.scroll;
+      act(() => fit.dispatchEvent(new Event(FITTED_EVENT)));
+      expect(menu.style.maxHeight).toBe('');
+    });
+
+    afterEach(() => {
+      delete (HTMLElement.prototype as unknown as { scrollHeight?: number }).scrollHeight;
+      delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+    });
+
+    it.each([
+      ['a resize of the window', () => window.dispatchEvent(new Event('resize'))],
+      ['a resize of the visual viewport', (_: HTMLElement, v: EventTarget) => v.dispatchEvent(new Event('resize'))],
+      ['a scroll of the visual viewport', (_: HTMLElement, v: EventTarget) => v.dispatchEvent(new Event('scroll'))],
+      ['a scroll of the content area', (body: HTMLElement) => body.dispatchEvent(new Event('scroll'))],
+    ] as [string, (body: HTMLElement, viewport: EventTarget) => void][])(
+      'stays open and is measured again on %s',
+      (_, fire) => {
+        const { body, viewport } = openIn();
+        // The keyboard leaves 320px in sight: below 320 - 280 - 14 = 26px, above 200 - 60 - 14 = 126px.
+        viewport.height = 320;
+        act(() => fire(body, viewport));
+        const menu = screen.getByRole('listbox', { name: 'Choose an asset' });
+        expect(menu).toHaveAttribute('data-up', 'true');
+        expect(menu.style.maxHeight).toBe('126px');
+      },
+    );
+
+    it('keeps the focus where it stands when it measures again', () => {
+      const { viewport } = openIn();
+      expect(screen.getByRole('option', { name: /BTC/ })).toHaveFocus();
+      const other = screen.getByRole('option', { name: /ETH/ });
+      act(() => other.focus());
+      viewport.height = 320;
+      act(() => viewport.dispatchEvent(new Event('resize')));
+      expect(screen.getByRole('listbox')).toHaveAttribute('data-up', 'true');
+      expect(other).toHaveFocus();
+    });
+
+    it.each([
+      ['a choice', () => fireEvent.click(screen.getByRole('option', { name: /ETH/ }))],
+      ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })],
+    ])('listens no more once it is closed by %s', (_, close) => {
+      const removed: string[] = [];
+      const { body, fit, viewport } = openIn();
+      const track = (target: EventTarget, name: string) => {
+        const remove = target.removeEventListener.bind(target);
+        jest.spyOn(target, 'removeEventListener').mockImplementation((type, listener, options) => {
+          removed.push(`${name}:${type}`);
+          remove(type, listener, options);
+        });
+      };
+      track(window, 'window');
+      track(viewport, 'viewport');
+      track(body, 'body');
+      track(fit, 'fit');
+      act(() => close());
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(removed).toEqual(
+        expect.arrayContaining([
+          'window:resize',
+          'viewport:resize',
+          'viewport:scroll',
+          'body:scroll',
+          `fit:${FITTED_EVENT}`,
+        ]),
+      );
+      // Another change after the close opens nothing.
+      viewport.height = 320;
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+        viewport.dispatchEvent(new Event('resize'));
+        viewport.dispatchEvent(new Event('scroll'));
+        body.dispatchEvent(new Event('scroll'));
+        fit.dispatchEvent(new Event(FITTED_EVENT));
+      });
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Bitcoin, change' })).toHaveAttribute('aria-expanded', 'false');
+      jest.restoreAllMocks();
+    });
+  });
+
+  // Where the menu opens (menuPlacement): the room below and above the card, the gap of 6px and a distance of 8px from
+  // the edge taken off each side.
+  describe('menuPlacement', () => {
+    it('opens below where the menu fits there whole, without a limit', () => {
+      expect(menuPlacement({ top: 100, bottom: 150 }, 200, { top: 0, bottom: 800 })).toEqual({ up: false });
+    });
+
+    it('opens above, limited to its room, where below is too little and above is more', () => {
+      // Below 800 - 650 - 14 = 136, above 600 - 14 = 586.
+      expect(menuPlacement({ top: 600, bottom: 650 }, 200, { top: 0, bottom: 800 })).toEqual({
+        up: true,
+        maxHeight: 586,
+      });
+    });
+
+    it('takes the larger side, limited to its room, where both are too little', () => {
+      // Below 320 - 200 - 14 = 106, above 150 - 14 = 136: above.
+      expect(menuPlacement({ top: 150, bottom: 200 }, 400, { top: 0, bottom: 320 })).toEqual({
+        up: true,
+        maxHeight: 136,
+      });
+      // Below 320 - 110 - 14 = 196, above 60 - 14 = 46: below.
+      expect(menuPlacement({ top: 60, bottom: 110 }, 400, { top: 0, bottom: 320 })).toEqual({
+        up: false,
+        maxHeight: 196,
+      });
+      // No room on either side: no negative limit.
+      expect(menuPlacement({ top: 10, bottom: 330 }, 400, { top: 0, bottom: 320 })).toEqual({
+        up: true,
+        maxHeight: 0,
+      });
+    });
+  });
+
+  // The on-screen keyboard leaves 300px of the window in sight from 40px on; the content area of the screen starts at
+  // 60px. The card of the unit stands at 200 to 280px, its menu needs 200px: below are 340 - 280 - 14 = 46px, above
+  // 200 - 60 - 14 = 126px. The menu opens above, limited to 126px, inside which it scrolls.
+  it('opens the menu on the side with more visible room and limits it there', () => {
+    const viewport = {
+      height: 300,
+      offsetTop: 40,
+      scale: 1,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    };
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return (this as HTMLElement).getAttribute('role') === 'listbox' ? 200 : 0;
+      },
+    });
+    try {
+      render(
+        <div className="wtk-body" data-testid="body">
+          <AmountCard label="You get about" testId="card">
+            <TradeUnit
+              options={[BTC, ETH]}
+              value="Bitcoin/BTC"
+              onChange={jest.fn()}
+              menuLabel="Choose an asset"
+              changeLabel={(option) => `${option.name}, change`}
+            />
+          </AmountCard>
+        </div>,
+      );
+      box(screen.getByTestId('body'), { top: 60, bottom: 700 });
+      box(screen.getByTestId('card'), { top: 200, bottom: 280 });
+      fireEvent.click(screen.getByRole('button', { name: 'Bitcoin, change' }));
+      const menu = screen.getByRole('listbox', { name: 'Choose an asset' });
+      expect(menu).toHaveAttribute('data-up', 'true');
+      expect(menu.style.maxHeight).toBe('126px');
+    } finally {
+      delete (HTMLElement.prototype as unknown as { scrollHeight?: number }).scrollHeight;
+      delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+    }
+  });
+
+  it('measures the top of the visible area only while the keyboard shrinks it', () => {
+    expect(visibleTop()).toBe(0);
+    const viewport = { height: 300, offsetTop: 40, scale: 1 };
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+    try {
+      expect(visibleTop()).toBe(40);
+      viewport.scale = 2;
+      expect(visibleTop()).toBe(0);
+      viewport.scale = 1;
+      viewport.height = window.innerHeight;
+      expect(visibleTop()).toBe(0);
+    } finally {
+      delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+    }
+  });
+
   it('offers a segment choice with the chosen option pressed', () => {
     const onChange = jest.fn();
     render(
@@ -480,6 +898,27 @@ describe('trade parts', () => {
     expect(screen.getByRole('button', { name: 'Swiss franc' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'EUR' }));
     expect(onChange).toHaveBeenCalledWith('EUR');
+    expect(screen.getByRole('button', { name: 'EUR' })).toBeEnabled();
+  });
+
+  it('holds a segment choice: every option shows, none can be pressed', () => {
+    const onChange = jest.fn();
+    render(
+      <Segment
+        label="Pay with"
+        options={[
+          { value: 'CHF', label: 'CHF' },
+          { value: 'EUR', label: 'EUR' },
+        ]}
+        value="CHF"
+        onChange={onChange}
+        disabled
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'CHF' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'EUR' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'EUR' }));
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('labels an amount card and draws the arrow between the cards', () => {
@@ -515,13 +954,15 @@ describe('trade parts', () => {
 
 describe('RateDisclosure', () => {
   const texts = { key: 'Exchange rate', details: 'Details' };
-  const pending = { title: 'Loading offer', subtitle: 'The fees follow', details: 'Fees come with the offer.' };
+  const pending = { title: 'Loading offer', details: 'Fees come with the offer.' };
 
   it('shows the pending offer and opens its details in place', () => {
     render(<RateDisclosure texts={texts} pending={pending} testId="rate" />);
     const toggle = screen.getByRole('button', { name: /Exchange rate/ });
     expect(screen.getByTestId('wallet-trade-rate')).toHaveTextContent('Loading offer');
-    expect(screen.getByText('The fees follow')).toBeInTheDocument();
+    // Under the rate only the rate and Details: no line of the fees.
+    expect(toggle).toHaveTextContent(/^Exchange rateLoading offerDetails$/);
+    expect(document.querySelector('.wtk-rate-fee')).toBeNull();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -530,10 +971,9 @@ describe('RateDisclosure', () => {
     expect(screen.queryByTestId('wallet-trade-fees')).not.toBeInTheDocument();
   });
 
-  it('shows the rate, the total and the fee lines with hint and both disclaimers', () => {
+  it('shows the rate, and the fee lines with their total, hint and both disclaimers only in the details', () => {
     const quote = {
       rate: '1 BTC = 86 420.50 CHF',
-      totalFee: 'Total fee 1.44 CHF',
       rows: [
         { label: 'DFX fee', value: '0.99 CHF (0.99%)' },
         { label: 'Total fee', value: '1.44 CHF', total: true },
@@ -544,7 +984,12 @@ describe('RateDisclosure', () => {
     };
     const { rerender } = render(<RateDisclosure texts={texts} pending={pending} quote={quote} />);
     expect(screen.getByTestId('wallet-trade-rate')).toHaveTextContent('1 BTC = 86 420.50 CHF');
+    // Closed, no fee shows: the total stands only in the open details.
+    expect(screen.queryByText(/1\.44 CHF/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Exchange rate/ }));
+    expect(screen.getByRole('button', { name: /Exchange rate/ })).toHaveTextContent(
+      /^Exchange rate1 BTC = 86 420\.50 CHFDetails$/,
+    );
     expect(screen.getByText('DFX fee').tagName).toBe('DT');
     expect(screen.getByText('0.99 CHF (0.99%)')).not.toHaveClass('wtk-fees-total');
     expect(screen.getByText('1.44 CHF')).toHaveClass('wtk-fees-total');

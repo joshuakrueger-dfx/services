@@ -31,6 +31,12 @@ function StepProbe({ onStepBack }: { onStepBack: () => void }): JSX.Element {
       <button type="button" onClick={() => step?.setBack(undefined)}>
         clear-back
       </button>
+      <button type="button" onClick={() => step?.setBusy?.(true)}>
+        hold
+      </button>
+      <button type="button" onClick={() => step?.setBusy?.(false)}>
+        release
+      </button>
     </div>
   );
 }
@@ -54,6 +60,8 @@ describe('PasskeyWalletPage', () => {
 
     const heading = screen.getByRole('heading', { level: 1, name: 'Send' });
     expect(heading).toHaveFocus();
+    // The title takes the wallet font whatever the page's content is (here a plain note, as on the no-network page).
+    expect(heading).toHaveClass('text-[20px]', 'font-bold', '[font-family:var(--passkey-font)]');
     expect(screen.getByRole('region', { name: 'Send' })).toContainElement(screen.getByText('content'));
     expect(document.title).toBe('Send · DFX t:Wallet');
 
@@ -69,6 +77,50 @@ describe('PasskeyWalletPage', () => {
 
     view.unmount();
     expect(document.title).toBe('DFX Services');
+  });
+
+  it('gives Back of the buy page a ring: round, 40px, navy at 28 %, no fill; focus and disabled stay visible', () => {
+    const onBack = jest.fn();
+    const view = render(<PasskeyWalletPage title="Buy" fit ringBack onBack={onBack} />);
+    const back = screen.getByRole('button', { name: 't:Back' });
+    expect(back).toHaveAttribute('data-ring', 'true');
+    expect(back).toHaveClass(
+      'h-10',
+      'w-10',
+      'rounded-full',
+      'bg-transparent',
+      'shadow-[inset_0_0_0_1.5px_rgba(7,36,64,0.28)]',
+      'focus-visible:outline',
+      'focus-visible:outline-2',
+      'disabled:opacity-40',
+    );
+    expect(back.querySelector('svg path')).toHaveAttribute('d', 'M15 6l-6 6 6 6');
+    fireEvent.click(back);
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    // Without ringBack the arrow stays as it was.
+    view.rerender(<PasskeyWalletPage title="Buy" fit onBack={onBack} />);
+    const plain = screen.getByRole('button', { name: 't:Back' });
+    expect(plain).not.toHaveAttribute('data-ring');
+    expect(plain).toHaveClass('h-11', 'w-11', 'rounded-[12px]');
+    expect(plain).not.toHaveClass('rounded-full');
+  });
+
+  it('disables Back while a step holds the page (a running payment of a network that sends on the page)', () => {
+    const onBack = jest.fn();
+    render(
+      <PasskeyWalletPage title="Send" onBack={onBack}>
+        <StepProbe onStepBack={jest.fn()} />
+      </PasskeyWalletPage>,
+    );
+    const back = screen.getByRole('button', { name: 't:Back' });
+    expect(back).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'hold' }));
+    expect(back).toBeDisabled();
+    fireEvent.click(back);
+    expect(onBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'release' }));
+    expect(back).toBeEnabled();
   });
 
   it('disables Back while a run is busy', () => {
@@ -110,6 +162,7 @@ describe('PasskeyWalletPage', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Receive Bitcoin to my address' });
     expect(heading).toHaveTextContent('Receive');
     expect(heading).toHaveAttribute('aria-label', 'Receive Bitcoin to my address');
+    expect(heading).toHaveClass('[font-family:var(--passkey-font)]');
     const region = screen.getByRole('region', { name: 'Receive Bitcoin to my address' });
     expect(region).toContainElement(screen.getByText('address'));
     expect(region).not.toHaveAttribute('aria-labelledby');

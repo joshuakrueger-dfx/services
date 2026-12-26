@@ -1,5 +1,6 @@
 import { AssetIconSize, AssetIconVariant, DfxAssetIcon } from '@dfx.swiss/react-components';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
+import { FITTED_EVENT, visibleBottom, visibleTop } from './fit-screen';
 import { ArrowDownIcon, CheckIcon, ChevronDownIcon, FiatFlag, FLAG_SYMBOLS, InfoIcon } from './trade-icons';
 
 // The round symbol of a currency or an asset from the app's icon set (the variants are named by the symbol, as the
@@ -69,27 +70,6 @@ export function useMenuDismiss(
   }, [open]);
 }
 
-// An open menu turns upwards where the window has no room below it, and puts the focus on its chosen entry. When the
-// window changes while it is open (a phone turned), it is placed again from its field, the `.wtk-anchor` the CSS places
-// it at: below it where the window has room for it there (6px gap, 8px margin, as the CSS), else above it.
-export function useMenuPlacement(menu: RefObject<HTMLElement | null>, chosen: string): boolean {
-  const [up, setUp] = useState(false);
-  useLayoutEffect(() => {
-    const element = menu.current as HTMLElement;
-    if (element.getBoundingClientRect().bottom > window.innerHeight - 8) setUp(true);
-    (element.querySelector(chosen) as HTMLElement | null)?.focus();
-    const place = () => {
-      const field = (
-        (element.offsetParent as HTMLElement | null) ?? (element.parentElement as HTMLElement)
-      ).getBoundingClientRect();
-      setUp(field.bottom + 6 + element.offsetHeight > window.innerHeight - 8);
-    };
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, []);
-  return up;
-}
-
 export function TradeUnit({ options, value, onChange, menuLabel, changeLabel }: TradeUnitProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -143,7 +123,27 @@ export function TradeUnit({ options, value, onChange, menuLabel, changeLabel }: 
   );
 }
 
-// The open menu of a unit: below the field, above it where the screen has no room below.
+// The space between the field and its menu (the CSS's 6px), and the distance the menu keeps from the edge of the
+// visible area.
+const MENU_GAP = 6;
+const MENU_EDGE = 8;
+
+// Where the menu of a unit opens: below the field where it fits there whole; else on the side with more room, limited
+// to that room, inside which it scrolls itself. `anchor` is the box the menu opens at, `bounds` the visible area (the
+// visual viewport, and on top the content area of the screen).
+export function menuPlacement(
+  anchor: { top: number; bottom: number },
+  menuHeight: number,
+  bounds: { top: number; bottom: number },
+): { up: boolean; maxHeight?: number } {
+  const below = bounds.bottom - anchor.bottom - MENU_GAP - MENU_EDGE;
+  const above = anchor.top - bounds.top - MENU_GAP - MENU_EDGE;
+  if (menuHeight <= below) return { up: false };
+  if (above > below) return { up: true, maxHeight: Math.max(0, above) };
+  return { up: false, maxHeight: Math.max(0, below) };
+}
+
+// The open menu of a unit: below the field, above it where there is more room (menuPlacement).
 function UnitMenu({
   id,
   label,
@@ -158,10 +158,18 @@ function UnitMenu({
   onChoose: (value: string) => void;
 }): JSX.Element {
   const menu = useRef<HTMLUListElement>(null);
-  const up = useMenuPlacement(menu, '[aria-selected="true"]');
+  const place = useMenuPlacement(menu, '[aria-selected="true"]');
 
   return (
-    <ul ref={menu} id={id} role="listbox" aria-label={label} className="wtk-menu" data-up={up || undefined}>
+    <ul
+      ref={menu}
+      id={id}
+      role="listbox"
+      aria-label={label}
+      className="wtk-menu"
+      data-up={place.up || undefined}
+      style={place.maxHeight === undefined ? undefined : { maxHeight: `${place.maxHeight}px` }}
+    >
       {options.map((option) => (
         <li key={option.value}>
           <button
@@ -183,6 +191,54 @@ function UnitMenu({
   );
 }
 
+// The placement of an open menu of the trade screens (the unit's, and the payout account's of the wallet's sale):
+// menuPlacement against the visible area, and the focus on its entry `chosen` on opening.
+export function useMenuPlacement(
+  menu: RefObject<HTMLElement | null>,
+  chosen: string,
+): { up: boolean; maxHeight?: number } {
+  const [place, setPlace] = useState<{ up: boolean; maxHeight?: number }>({ up: false });
+
+  // Measures the menu against the visible area (an open on-screen keyboard covers the bottom of the layout viewport, and
+  // the title bar the top of the screen): the card the menu opens at and the list's full height (scrollHeight, also
+  // while a limit cuts the list, inside which it scrolls). On opening, and again whenever that room changes (the window
+  // turns or resizes, the on-screen keyboard opens or closes, the content area scrolls); the menu stays open. Moving the
+  // focus to the chosen option on opening closes the keyboard of the amount field on a phone, which is such a change.
+  // Only the opening moves the focus. The screen fits its density in the next frame after such a change, and after a
+  // change of its content (an offer that comes, a notice), which moves the card: the menu also measures again after
+  // every fit of its screen (FITTED_EVENT of fit-screen.tsx). The bottom is the visible bottom or the bottom of the box
+  // that clips the menu, whichever is higher: the content area while the screen scrolls (data-scroll, overflow-y auto),
+  // else the screen itself (overflow hidden). The listeners end with the menu.
+  useLayoutEffect(() => {
+    const element = menu.current as HTMLElement;
+    const anchor = (element.closest('.wtk-anchor') ?? element.parentElement) as HTMLElement;
+    const body = element.closest<HTMLElement>('.wtk-body');
+    const screen = element.closest<HTMLElement>('.wtk-fit');
+    const measure = () => {
+      const top = Math.max(visibleTop(), body ? body.getBoundingClientRect().top : 0);
+      const clip = screen?.dataset.scroll !== undefined ? body : screen;
+      const bottom = Math.min(visibleBottom(), clip ? clip.getBoundingClientRect().bottom : Infinity);
+      setPlace(menuPlacement(anchor.getBoundingClientRect(), element.scrollHeight, { top, bottom }));
+    };
+    measure();
+    (element.querySelector(chosen) as HTMLElement).focus();
+    const viewport = window.visualViewport;
+    window.addEventListener('resize', measure);
+    viewport?.addEventListener('resize', measure);
+    viewport?.addEventListener('scroll', measure);
+    body?.addEventListener('scroll', measure);
+    screen?.addEventListener(FITTED_EVENT, measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      viewport?.removeEventListener('resize', measure);
+      viewport?.removeEventListener('scroll', measure);
+      body?.removeEventListener('scroll', measure);
+      screen?.removeEventListener(FITTED_EVENT, measure);
+    };
+  }, []);
+  return place;
+}
+
 interface SegmentOption {
   value: string;
   label: string;
@@ -198,12 +254,15 @@ export function Segment({
   options,
   value,
   onChange,
+  disabled = false,
   testId,
 }: {
   label: string;
   options: SegmentOption[];
   value: string;
   onChange: (value: string) => void;
+  // The choice is held: every option shows, none can be pressed.
+  disabled?: boolean;
   testId?: string;
 }): JSX.Element {
   return (
@@ -214,6 +273,7 @@ export function Segment({
           type="button"
           aria-pressed={option.value === value}
           aria-label={option.name}
+          disabled={disabled}
           onClick={() => onChange(option.value)}
         >
           {option.symbol ? <UnitIcon symbol={option.symbol} /> : null}

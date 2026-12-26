@@ -63,7 +63,7 @@ describe('the rate of a sale', () => {
     expect(sellRate(order)).toBeCloseTo(86420.5, 6);
     const quote = sellRateQuote(order as never, translate);
     expect(quote.rate).toBe('1 BTC = 86420.50 CHF');
-    expect(quote.totalFee).toBe('Total fee 1.47 CHF');
+    expect(quote).not.toHaveProperty('totalFee');
     expect(quote.rows.map((row) => row.label)).toEqual([
       'DFX fee',
       'Platform fee',

@@ -36,6 +36,7 @@ jest.mock('@dfx.swiss/react', () => ({
     TRADING_NOT_ALLOWED: 'TradingNotAllowed',
     RECOMMENDATION_REQUIRED: 'RecommendationRequired',
     EMAIL_REQUIRED: 'EmailRequired',
+    TAX_RESIDENCE_REQUIRED: 'TaxResidenceRequired',
   },
   useAuthContext: () => ({ session: mockSession, isLoggedIn: mockLoggedIn }),
   useBankAccount: () => ({ getAccounts: mockGetAccounts }),
@@ -163,22 +164,41 @@ describe('the pure parts of a sell', () => {
       'TradingNotAllowed',
       'RecommendationRequired',
       'EmailRequired',
+      'TaxResidenceRequired',
     ].map((error) => [error, { kind: 'kyc', error }]),
     [undefined, undefined],
   ])('reads the quote error %p', (error, expected) => {
     expect(sellQuoteProblem({ error, minVolume: 0.0001, maxVolume: 10 } as never)).toEqual(expected);
   });
 
+  // The sell quote sends no coded KYC or ident-data rejection (#2200): every refusal but a refused login shows its
+  // message, never read; neither text leads to /profile or the KYC path.
   it.each([
-    [{ statusCode: 400, message: 'Ident data incomplete' }, { kind: 'profile' }],
+    [
+      { statusCode: 400, message: 'Ident data incomplete' },
+      { kind: 'error', message: 'Ident data incomplete', unreachable: false },
+    ],
     [{ statusCode: 401 }, { kind: 'expired' }],
     [
       { statusCode: 403, message: 'KycRequired' },
-      { kind: 'kyc', error: 'KycRequired' },
+      { kind: 'error', message: 'KycRequired', unreachable: false },
     ],
     [
       { statusCode: 500, message: 'down' },
       { kind: 'error', message: 'down', unreachable: true },
+    ],
+    [
+      { statusCode: 503, message: 'down' },
+      { kind: 'error', message: 'down', unreachable: true },
+    ],
+    // A paused sale is DFX's answer, not an unreachable DFX.
+    [
+      { statusCode: 503, code: 'TRANSACTIONS_PAUSED', message: 'Transactions are paused' },
+      { kind: 'error', message: 'Transactions are paused', unreachable: false },
+    ],
+    [
+      { statusCode: 0, message: 'offline' },
+      { kind: 'error', message: 'offline', unreachable: true },
     ],
     [{}, { kind: 'error', message: 'Unknown error', unreachable: true }],
     [

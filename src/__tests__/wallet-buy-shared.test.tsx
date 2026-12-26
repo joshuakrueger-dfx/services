@@ -9,7 +9,12 @@ const mockNavigate = jest.fn();
 
 jest.mock('@dfx.swiss/react', () => ({
   Blockchain: { BITCOIN: 'Bitcoin', ETHEREUM: 'Ethereum' },
-  KycStepName: { RECOMMENDATION: 'Recommendation', CONTACT_DATA: 'ContactData', IDENT: 'Ident' },
+  KycStepName: {
+    RECOMMENDATION: 'Recommendation',
+    CONTACT_DATA: 'ContactData',
+    IDENT: 'Ident',
+    TAX_RESIDENCE: 'TaxResidence',
+  },
   KycStepType: { SUMSUB_VIDEO: 'SumsubVideo' },
   PersonalIbanProvider: { FRICK: 'Frick', YAPEAL: 'Yapeal' },
   TransactionError: {
@@ -21,6 +26,7 @@ jest.mock('@dfx.swiss/react', () => ({
     VIDEO_IDENT_REQUIRED: 'VideoIdentRequired',
     RECOMMENDATION_REQUIRED: 'RecommendationRequired',
     EMAIL_REQUIRED: 'EmailRequired',
+    TAX_RESIDENCE_REQUIRED: 'TaxResidenceRequired',
     KYC_DATA_REQUIRED: 'KycDataRequired',
     KYC_REQUIRED: 'KycRequired',
     LIMIT_EXCEEDED: 'LimitExceeded',
@@ -126,7 +132,9 @@ describe('wallet buy texts', () => {
     const asset = { name: 'BTC', blockchain: 'Bitcoin' } as never;
     const quote = rateQuote({ exchangeRate: 86420.5, fees: FEES as never, currency: CHF, asset }, translate);
     expect(quote.rate).toBe('1 BTC = 86420.50 CHF');
-    expect(quote.totalFee).toBe('Total fee 1.44 CHF');
+    // The total fee is a line of the details only, never a line under the rate.
+    expect(quote).not.toHaveProperty('totalFee');
+    expect(quote.rows.filter((row) => row.total)).toEqual([{ label: 'Total fee', value: '1.44 CHF', total: true }]);
     expect(quote.rows[0]).toEqual({ label: 'DFX fee', value: '0.99 CHF (0.99%)' });
     expect(quote.hint).toBe('Use Lightning as a Layer 2 solution to benefit from lower transaction fees');
     expect(quote.disclaimer).toBe(RATE_NOT_GUARANTEED);
@@ -149,6 +157,8 @@ describe('quote error actions', () => {
     ['VideoIdentRequired', false, 'video'],
     ['RecommendationRequired', false, 'recommendation'],
     ['EmailRequired', false, 'email'],
+    ['TaxResidenceRequired', false, 'taxResidence'],
+    ['TaxResidenceRequired', true, 'taxResidence'],
     ['KycDataRequired', true, 'userData'],
     ['KycRequired', false, 'kyc'],
     ['LimitExceeded', true, 'limit'],
@@ -161,10 +171,12 @@ describe('quote error actions', () => {
       'video',
       'recommendation',
       'email',
+      'taxResidence',
       'userData',
       'limit',
       'kyc',
     ]);
+    expect(QUOTE_ERROR_ACTION_LABELS.taxResidence).toBe('Declare tax residence');
     const { result } = renderHook(() => useQuoteErrorActions());
     act(() => result.current('video'));
     expect(mockStartStep).toHaveBeenCalledWith('Ident', 'SumsubVideo');
@@ -172,6 +184,9 @@ describe('quote error actions', () => {
     expect(mockStartStep).toHaveBeenCalledWith('Recommendation');
     act(() => result.current('email'));
     expect(mockStartStep).toHaveBeenCalledWith('ContactData');
+    act(() => result.current('taxResidence'));
+    expect(mockStartStep).toHaveBeenLastCalledWith('TaxResidence');
+    expect(mockStart).not.toHaveBeenCalled();
     act(() => result.current('userData'));
     expect(mockNavigate).toHaveBeenCalledWith('/profile', { setRedirect: true });
     act(() => result.current('limit'));
@@ -188,16 +203,19 @@ describe('quote error actions', () => {
 });
 
 describe('IBAN switch', () => {
-  it('has nothing to switch to without a collection IBAN or another provider', () => {
+  // The collection account as the API names it in the quote (getOfferableCollectionAccount).
+  const account = { iban: 'LI00', bic: 'BFRILI22', bank: 'Bank Frick', sepaInstant: false, paymentRequest: 'bank://' };
+
+  it('has nothing to switch to without a collection account or another provider', () => {
     expect(nextIbanSwitchTarget(undefined, false, undefined)).toBeUndefined();
   });
 
   it('cycles personal, collection and provider', () => {
     const onSwitch = jest.fn();
     const provider = { target: 'Yapeal' as never, onSwitch };
-    expect(nextIbanSwitchTarget('LI00', false, undefined)).toEqual({ kind: 'collection' });
-    expect(nextIbanSwitchTarget('LI00', true, undefined)).toEqual({ kind: 'personal' });
-    expect(nextIbanSwitchTarget('LI00', true, provider)).toEqual({ kind: 'provider', provider: 'Yapeal', onSwitch });
+    expect(nextIbanSwitchTarget(account, false, undefined)).toEqual({ kind: 'collection' });
+    expect(nextIbanSwitchTarget(account, true, undefined)).toEqual({ kind: 'personal' });
+    expect(nextIbanSwitchTarget(account, true, provider)).toEqual({ kind: 'provider', provider: 'Yapeal', onSwitch });
     expect(nextIbanSwitchTarget(undefined, true, provider)).toEqual({ kind: 'provider', provider: 'Yapeal', onSwitch });
 
     const show = jest.fn();

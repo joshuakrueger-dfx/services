@@ -34,6 +34,10 @@ import { amountInput, quotableAmount } from './wallet-sell-texts';
 
 // How long the typing settles before a quote is asked for (as the app's sell form).
 export const SELL_QUOTE_DEBOUNCE_MS = 500;
+// How long a quote request (the first answer and its exact price together) may take before the page says DFX could not
+// be reached and offers to try again; an answer after it is dropped. The deadline of the bank purchase
+// (QUOTE_TIMEOUT_MS of wallet-buy-quote.hook.ts).
+export const SELL_QUOTE_TIMEOUT_MS = 30_000;
 
 // The text when DFX quoted another amount than the one entered: the sale would send something else than shown.
 export const SELL_OFFER_MISMATCH = 'The offer does not match the entered amount. Please try again.';
@@ -55,8 +59,6 @@ export type WalletSellQuoteState =
     }
   // Verification, data, a limit or a restriction stands before the sale (the KYC path).
   | { kind: 'kyc'; error: TransactionError }
-  // The account's personal data is incomplete.
-  | { kind: 'profile' }
   // DFX refused (its message) or could not be reached (`unreachable`: no answer or a server fault).
   | { kind: 'error'; message: string; unreachable: boolean }
   // The DFX login was refused: the wallet signs in again.
@@ -185,6 +187,12 @@ export function useWalletSellQuote(blockchain: Blockchain): WalletSellQuote {
     if (settled !== request) return;
 
     const data: SellPaymentInfo = { amount: amountValue, currency, asset, iban: account.iban };
+    // No answer within the deadline: DFX could not be reached, and a late answer of this request changes nothing.
+    const deadline = setTimeout(() => {
+      if (!current) return;
+      current = false;
+      setState({ kind: 'error', message: 'Unknown error', unreachable: true });
+    }, SELL_QUOTE_TIMEOUT_MS);
     receiveSellQuote(receiveFor, data, (sell) => {
       if (!current || !sell) return false;
       const problem = judgeSellAnswer(sell, amountValue);
@@ -201,12 +209,13 @@ export function useWalletSellQuote(blockchain: Blockchain): WalletSellQuote {
       })
       .catch((error: ApiError) => {
         if (!current) return;
-        const failure = sellQuoteFailure(error);
-        setState(failure.kind === 'error' ? failure : failure.kind === 'kyc' ? failure : { kind: failure.kind });
-      });
+        setState(sellQuoteFailure(error));
+      })
+      .finally(() => clearTimeout(deadline));
     // Leaving the page or a new request: no answer of this one asks further or sets the state.
     return () => {
       current = false;
+      clearTimeout(deadline);
     };
   }, [request, settled, retryToken]);
 

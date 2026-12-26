@@ -31,7 +31,7 @@ export function sellRate(sell: Pick<Sell, 'exchangeRate'>): number {
   return new BigNumber(1).div(sell.exchangeRate).toNumber();
 }
 
-// The exchange rate area of a sale: the base rate, the total fee and the fee lines in the payout currency.
+// The exchange rate area of a sale: the base rate and the fee lines with their total in the payout currency.
 export function sellRateQuote(sell: Sell, translate: Translate): RateDisclosureQuote {
   return rateQuote(
     { exchangeRate: sellRate(sell), fees: sell.feesTarget, currency: sell.currency, asset: sell.asset },

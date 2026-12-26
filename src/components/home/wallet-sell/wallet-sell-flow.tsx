@@ -9,6 +9,7 @@ import {
 } from '@dfx.swiss/react';
 import { SpinnerSize, StyledLoadingSpinner } from '@dfx.swiss/react-components';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useSessionUser } from '../../../contexts/session-user.context';
 import { useSettingsContext } from '../../../contexts/settings.context';
 import { SELL_ADDRESS_CHECK_WARNING, useSellAddressCheck } from '../../../hooks/sell-address-check.hook';
 import {
@@ -26,6 +27,7 @@ import { maskedPayoutAccount, SALE_OUTGOING_TITLES, SALE_PAYOUT_ACCOUNT, SALE_TI
 import { getOpenPasskey } from '../wallet/passkey-session';
 import { loadPasskeyPaymentStatus } from '../wallet/passkey-spendable';
 import { useSendPageStep } from '../wallet/passkey-wallet-page';
+import { hasCapability } from '../wallet-buy/wallet-buy-capabilities';
 import { cryptoAmount, fiatAmount } from '../wallet-buy/wallet-buy-texts';
 import { FitScreen } from '../wallet-trade-kit/fit-screen';
 import { RateDisclosure } from '../wallet-trade-kit/rate-disclosure';
@@ -45,6 +47,11 @@ import './wallet-sell.css';
 
 // Up to this many currencies the sale offers them as a segment under the proceeds; more open as a menu at the unit.
 const SEGMENT_CURRENCIES = 3;
+
+// What the wallet says when a quote asks for the tax self-certification (TaxResidenceRequired): the wallet has no step
+// of its own for it and opens none of the app's (owner decision of 2026-12-17), in the words of the bank purchase
+// (WALLET_KYC_TEXTS.taxResidence of wallet-buy-flow.tsx).
+export const SELL_TAX_RESIDENCE_TEXT = 'This sale needs your tax self-certification. The wallet cannot record it yet.';
 
 type Step = 'form' | 'review';
 
@@ -217,14 +224,18 @@ function SellForm({
         <span>{s('Add the bank account the proceeds are paid out to.')}</span>
       </TradeNotice>
     );
-  } else if (state.kind === 'kyc' || state.kind === 'profile') {
-    // No way into the main app: the notice names what stands before the sale, the button stays off.
+  } else if (state.kind === 'kyc') {
+    // No way into the main app: the notice names what stands before the sale, the button stays off. The tax
+    // self-certification (TaxResidenceRequired) is no verification of the identity, so its notice has no such title.
+    const taxResidence = state.error === TransactionError.TAX_RESIDENCE_REQUIRED;
     side = (
-      <TradeNotice title={b('Verify identity')} testId="wallet-sell-kyc">
+      <TradeNotice title={taxResidence ? undefined : b('Verify identity')} testId="wallet-sell-kyc">
         <span>
-          {state.kind === 'profile' || state.error === TransactionError.KYC_DATA_REQUIRED
-            ? s('Your personal data with DFX is incomplete. A sale to your bank account needs it first.')
-            : s('For a payout to your bank account we first need a few details about you.')}
+          {taxResidence
+            ? s(SELL_TAX_RESIDENCE_TEXT)
+            : state.error === TransactionError.KYC_DATA_REQUIRED
+              ? s('Your personal data with DFX is incomplete. A sale to your bank account needs it first.')
+              : s('For a payout to your bank account we first need a few details about you.')}
         </span>
       </TradeNotice>
     );
@@ -257,7 +268,6 @@ function SellForm({
         quote={order ? sellRateQuote(order, translate) : undefined}
         pending={{
           title: b('Loading offer'),
-          subtitle: b('The fees follow with the offer'),
           details: translate('screens/payment', 'Fees are shown as soon as an offer is available.'),
         }}
         testId="wallet-sell-rate"
@@ -543,9 +553,17 @@ function AccountMenu({
   onChoose: (account: BankAccount | undefined) => void;
 }): JSX.Element {
   const menu = useRef<HTMLUListElement>(null);
-  const up = useMenuPlacement(menu, '[aria-selected="true"], .wtk-menu-option');
+  const place = useMenuPlacement(menu, '[aria-selected="true"], .wtk-menu-option');
   return (
-    <ul ref={menu} id={id} role="listbox" aria-label={label} className="wtk-menu" data-up={up || undefined}>
+    <ul
+      ref={menu}
+      id={id}
+      role="listbox"
+      aria-label={label}
+      className="wtk-menu"
+      data-up={place.up || undefined}
+      style={place.maxHeight === undefined ? undefined : { maxHeight: `${place.maxHeight}px` }}
+    >
       {accounts.map((item) => (
         <li key={item.id}>
           <button
@@ -594,7 +612,11 @@ function SellReview({
   onSell: () => void;
 }): JSX.Element {
   const { translate } = useSettingsContext();
-  const { user } = useUserContext();
+  // The notice of the name screening only where the API asks for it (capabilities.screeningNoticeRequired of the current
+  // session's user), as in the wallet's buy; without that answer, no notice (it only informs, the screening runs on the
+  // server either way). Never derived from a KYC level (CONTRIBUTING.md, "The app holds no authority").
+  const { user: sessionUser } = useSessionUser();
+  const screeningNotice = hasCapability(sessionUser, 'screeningNoticeRequired');
   const s = (text: string, values?: Record<string, string | number>) => translate('screens/sell', text, values);
   const asset = order.asset.description || order.asset.name;
   const fees = walletFeeRows(order.feesTarget, order.currency, TransactionType.SELL);
@@ -672,7 +694,7 @@ function SellReview({
       }
       side={
         <>
-          {user && user.kyc.level < 30 ? (
+          {screeningNotice ? (
             <TradeNotice testId="wallet-sell-sanction">
               <span>
                 {translate(

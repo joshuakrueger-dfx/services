@@ -23,6 +23,7 @@ import { useForm } from 'react-hook-form';
 import { Trans } from 'react-i18next';
 import { useSettingsContext } from '../../contexts/settings.context';
 import { useNavigation } from '../../hooks/navigation.hook';
+import { BankAccountRejectionCode, isApiRejection } from '../../util/known-rejections';
 import { ErrorHint } from '../error-hint';
 
 interface AddBankAccountProps {
@@ -41,7 +42,7 @@ export function AddBankAccount({ onSubmit, confirmationText, withoutExits = fals
   const { translate, translateError } = useSettingsContext();
   const { navigate } = useNavigation();
 
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ message: string; code?: string }>();
   const [customError, setCustomError] = useState<React.ReactNode>();
   const [confirmBankAccount, setConfirmBankAccount] = useState<BankAccount>();
   const [isLoading, setIsLoading] = useState(false);
@@ -63,11 +64,13 @@ export function AddBankAccount({ onSubmit, confirmationText, withoutExits = fals
     createAccount(newAccount)
       .then(!confirmationText ? onSubmit : setConfirmBankAccount)
       .catch((e: ApiError) => {
-        if (withoutExits && e.statusCode === 400 && e.message?.includes('Multi-account IBAN')) {
+        const multiAccount = e.statusCode === 400 && isApiRejection(e, BankAccountRejectionCode.MULTI_ACCOUNT_IBAN);
+        const kycOnly = e.statusCode === 400 && isApiRejection(e, BankAccountRejectionCode.KYC_ONLY_ACCOUNT);
+        if (withoutExits && multiAccount) {
           setCustomError(translate('screens/sell', IBAN_MULTI_ACCOUNT));
-        } else if (withoutExits && e.statusCode === 400 && e.message?.includes('KYC only account')) {
+        } else if (withoutExits && kycOnly) {
           setCustomError(translate('screens/sell', IBAN_KYC_ONLY));
-        } else if (e.statusCode === 400 && e.message?.includes('Multi-account IBAN')) {
+        } else if (multiAccount) {
           setCustomError(
             <Trans i18nKey="general/errors.iban">
               {`This is a multi-account IBAN and cannot be added as a personal account. Please open a support ticket at `}
@@ -79,7 +82,7 @@ export function AddBankAccount({ onSubmit, confirmationText, withoutExits = fals
               {` and attach the bank transaction confirmation as a PDF.`}
             </Trans>,
           );
-        } else if (e.statusCode === 400 && e.message?.includes('KYC only account')) {
+        } else if (kycOnly) {
           setCustomError(
             <Trans i18nKey="general/errors.ibanKycOnly">
               {`A bank account can only be added once a wallet is linked to this account. `}
@@ -91,7 +94,7 @@ export function AddBankAccount({ onSubmit, confirmationText, withoutExits = fals
             </Trans>,
           );
         } else {
-          setError(e.message ?? 'Unknown error');
+          setError({ message: e.message ?? 'Unknown error', code: e.code });
         }
       })
       .finally(() => setIsLoading(false));
@@ -136,7 +139,7 @@ export function AddBankAccount({ onSubmit, confirmationText, withoutExits = fals
 
         {error && (
           <div className="text-center">
-            <ErrorHint message={error} />
+            <ErrorHint message={error.message} code={error.code} />
           </div>
         )}
 
