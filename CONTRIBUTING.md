@@ -333,7 +333,7 @@ switches the portfolio off (wallet-api's feature `portfolioHistory`, below), and
 switches `realunitCustomerExport` off, both read only outside production builds, for the handbook and the visual gate;
 `window.__dfxWalletEntryPointsOff` (`src/hooks/feature-flag.hook.ts`) switches `walletEntryPoints` off, read only
 outside production builds and in a build of the test switch set `test.json`, which no deploy builds, so the visual
-gate, the handbook and the full-stack harness show the entry points as a build with the switch off has them; and
+gate, the handbook and the full-stack harness show the entry points as a build with the switch off has them;
 `window.__dfxWalletPasskeyOnOpenOff` (`passkeyOnOpen` in `src/components/home/wallet/passkey-opening.ts`) switches
 `walletPasskeyOnOpen` off under the same condition, so a full-stack case runs the wallet as a build with the switch off;
 `window.__dfxWalletPasskeyTilePromptOff` (`passkeyTilePromptOn` in `src/components/home/wallet/passkey-login-start.ts`)
@@ -775,7 +775,9 @@ build with the switch off has them; the routes of the support pages follow the s
   in both positions (off with `window.__dfxWalletEntryPointsOff`): it opens `/wallet` by a direct link and uses each
   entry point, without the flag while the switch is on and with `?feature=Passkey` while it is off, creates a wallet
   from each, and checks that with the switch off a visitor without the flag sees no entry. The switch gates these four
-  entries and nothing else.
+  entries and nothing else. The wallet selection of the login (`/login` -> Crypto wallet, and `/login/wallet`) does not
+  show the DFX Wallet tile in either position; every other wallet selection whose tile list holds `dfx-passkey-wallet` shows it as this switch says
+  (`src/__tests__/home-screen.test.tsx`).
 - The buy route picker of `/compliance/bank-tx/unassigned` has no switch in this app: it follows the DFX API switch
   `bankTxRoutePicker` (DFXswiss/backend#7085) through the field `buyCandidateRoutes` of `GET /v1/bankTx/unassigned`.
   While the API sends the field, a BuyCrypto assignment picks the customer (the suggested one, or one found with
@@ -956,7 +958,8 @@ are open bugs. Each is fixed in a pull request of its own, and changing what a p
   subpages open the passkey wallet on every host without them. Recommendation: once `walletEntryPoints` is on in every
   file, remove the URL flag, so that the entry points follow the switch alone.
 - Points 4, 5, 6 and 7, the page host: outside a frame and while `walletEntryPoints` is off, the DFX Wallet tile of
-  the wallet selection shows without the URL flag on the Develop, Staging and local hosts (`openOnTestNetwork` in
+  the wallet selection (outside the login's selection, which never shows it) shows without
+  the URL flag on the Develop, Staging and local hosts (`openOnTestNetwork` in
   `src/hooks/feature-tree.hook.ts`, host list
   in `src/util/test-network.ts`) and on every other host, Production included, only with the URL flag. The simulated
   bank payment and payout show only on the Develop, Staging and local hosts (`src/util/test-network.ts`). These host
@@ -4068,7 +4071,13 @@ content:
   subpage of the passkey wallet (Receive, Send, Buy, Sell, Support, hardware wallets). A step inside a page (the
   e-mail steps of a new support ticket) takes the arrow over and returns to the step before.
 - **`PasskeyFlowFrame`** (`passkey-login-frame.tsx`): the steps of the wallet's
-  sign-in take their way back as `back` and show it at the top left. On a
+  sign-in take their way back as `back` and show it at the very top left. In
+  the sign-in card of the standalone design (`AuthSurface` of
+  `src/screens/home.screen.tsx`) the frame hands it to the card
+  (`PasskeyFlowBackSlot`), which draws it as the first element of its header,
+  before the card's title, with its arrow at the card's left content edge; it
+  never stands in a row of its own below that title. Without the card the frame
+  draws it first, before its content. On a
   wallet page (no app header) every screen after the login card has it: the
   welcome and password steps return to the step before, and the choice after a
   dismissed passkey prompt and the error, unknown-passkey and open-elsewhere
@@ -4108,13 +4117,24 @@ Enforced by tests:
   button whose label or text is the translation key `Close`) outside the listed
   files with their reasons, on a screen that switches the way back of the header
   off (`backButton` other than `true`, or `noHeader`) outside the listed
-  screens, when the header, `Modal`, `PasskeySheet` or `PasskeyFlowFrame` no
-  longer puts its way back first, and on a screen that clears its URL
-  parameters by a push instead of replacing its history entry (the pushed copy
-  of the page would make its way back lead to the page itself).
+  screens, when the header, `Modal`, `PasskeySheet`, `PasskeyFlowFrame` or the
+  header of the sign-in card no longer puts its way back first, and on a screen
+  that clears its URL parameters by a push instead of replacing its history
+  entry (the pushed copy of the page would make its way back lead to the page
+  itself).
 - `src/__tests__/navigation.test.tsx` and `src/__tests__/modal.test.tsx`: the
   back arrow goes back with history and to the parent page without, and the X
   of `Modal` comes before its title.
+- `src/__tests__/home-screen.test.tsx`, "the way back of a sign-in step in the
+  auth card": the step's way back is the first element of the card's header,
+  before its title, exactly once, with no row of its own below the title, and
+  it follows the step's label and handler.
+- `e2e/wallet-entry.spec.ts`, "/wallet sign-in: the way back at the very top
+  left of the card" (visual gate): measured in the browser at 390 px and
+  1280 px on the login card, the error card and a blocked platform (also with
+  the German title), nothing of the card lies above the way back or to its
+  left, the title does not touch it, its touch target is 44 px, and its arrow
+  stands at the card's left content edge.
 
 ## Colours come from the Tailwind theme
 
