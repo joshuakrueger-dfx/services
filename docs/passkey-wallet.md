@@ -1575,7 +1575,8 @@ Support. Der einzige Weg zurück ist der Pfeil oben links in der Kopfzeile.
   erscheinen in dieser Zeit nicht; einen neuen Kauf beginnt erst, wer die Seite mit dem Pfeil oben links verlässt.
   Kommt die Antwort auf eine Bestätigung erst nach der Frist, zählt sie trotzdem: eine Bestätigung führt zu **Purchase
   confirmed** bzw. **Purchase confirmed before**, auf Schritt 2 wie auf Schritt 1 nach Zurück; ein nicht mehr gültiges
-  Angebot zeigt auf Schritt 2 seinen Hinweis mit **New offer** und gibt auf Schritt 1 den gewöhnlichen Schritt 1 frei.
+  Angebot zeigt auf Schritt 2 seinen Hinweis mit **New offer** und auf Schritt 1 nach Zurück denselben Hinweis mit
+  **New offer**; erst ein neues Angebot öffnet wieder eine Überweisung.
   Läuft gerade **Check again**, wartet die Seite dessen Ende ab und zeigt dann die zuerst eingegangene eindeutige
   Antwort; **To the wallet** erscheint nie, solange eine Bestätigung läuft. Ein Angebot mit eindeutigem Ergebnis öffnet
   nie wieder eine Überweisung.
