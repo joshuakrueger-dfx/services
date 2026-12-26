@@ -98,6 +98,7 @@ jest.mock('react-hook-form', () => ({
 import { act, render, screen } from '@testing-library/react';
 import TfaScreen from 'src/screens/tfa.screen';
 import { WALLET_TFA_APP_HINT } from 'src/screens/tfa.screen';
+import { AccountErrorCode } from 'src/util/account-error-code';
 
 const mockOnDone = jest.fn();
 const wallet = { kycCode: 'WALLET_CODE', onDone: mockOnDone };
@@ -156,14 +157,34 @@ describe('TfaScreen in the wallet', () => {
   });
 
   it.each([
-    ['an authenticator app to set up', () => mockKycSetup2fa.mockResolvedValue({ type: 'App', secret: 'S', uri: 'otpauth://x' })],
-    ['an authenticator app already set up', () => mockKycSetup2fa.mockRejectedValue({ statusCode: 409, message: '2FA already set up' })],
+    [
+      'an authenticator app to set up',
+      () => mockKycSetup2fa.mockResolvedValue({ type: 'App', secret: 'S', uri: 'otpauth://x' }),
+    ],
+    // decided on the code of the answer (#2199), whatever its text says
+    [
+      'an authenticator app already set up',
+      () =>
+        mockKycSetup2fa.mockRejectedValue({
+          statusCode: 409,
+          code: AccountErrorCode.TFA_ALREADY_SET_UP,
+          message: 'Zwei-Faktor bereits eingerichtet',
+        }),
+    ],
   ])('shows a hint without a way out for %s', async (_label, answer) => {
     answer();
     render(<TfaScreen wallet={wallet} />);
 
     expect(await screen.findByTestId('wallet-tfa-app')).toHaveTextContent(WALLET_TFA_APP_HINT);
     expect(screen.queryByText('Next')).not.toBeInTheDocument();
+  });
+
+  it('shows the error, not the hint, for the text of an existing setup without its code (#2199)', async () => {
+    mockKycSetup2fa.mockRejectedValue({ statusCode: 409, message: '2FA already set up' });
+    render(<TfaScreen wallet={wallet} />);
+
+    expect(await screen.findByTestId('error-hint')).toHaveTextContent('2FA already set up');
+    expect(screen.queryByTestId('wallet-tfa-app')).not.toBeInTheDocument();
   });
 
   it('keeps the app page as before', async () => {

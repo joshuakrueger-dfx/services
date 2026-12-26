@@ -1,4 +1,4 @@
-import { lazy, type JSX } from 'react';
+import { lazy, Suspense, type JSX } from 'react';
 import { useAppHandlingContext } from '../../contexts/app-handling.context';
 import { useAppParams } from '../../hooks/app-params.hook';
 import { useLayoutContext } from '../../contexts/layout.context';
@@ -9,11 +9,15 @@ import { ConnectProps } from './connect-shared';
 import PasskeyFrameNote from './passkey-frame-note';
 import type { WalletPage } from './wallet/passkey-wallet-routes';
 import { WalletKyc } from './wallet-kyc';
+import { WalletReferralSkeleton } from './wallet-referral-skeleton';
+import { preloadWalletSupport, WalletSupport } from './wallet-support';
 import { WalletTrade, type WalletTradeKind } from './wallet-trade';
+import type { SupportPage, WalletSupportActions } from './wallet/passkey-desk';
 import './passkey-fonts.css';
 import './wallet-transfer.css';
 
 const ConnectBitbox = lazy(() => import('./wallet/connect-bitbox'));
+const ConnectAgent = lazy(() => import('./connect-agent'));
 const ConnectCli = lazy(() => import('./wallet/connect-cli'));
 const ConnectLedger = lazy(() => import('./wallet/connect-ledger'));
 const ConnectMetaMask = lazy(() => import('./wallet/connect-metamask'));
@@ -39,16 +43,34 @@ export function walletTrade(
 }
 
 // The KYC flow of the passkey wallet's own page /wallet/kyc, handed to the wallet from here for the same reason.
-export function walletKyc({
-  returnTo,
-  onDone,
-  setBack,
-}: {
-  returnTo: WalletPage;
-  onDone: () => void;
-  setBack: (handler: (() => void) | undefined) => void;
-}): JSX.Element {
-  return <WalletKyc returnTo={returnTo} onDone={onDone} setBack={setBack} />;
+export function walletKyc({ returnTo, onDone }: { returnTo: WalletPage; onDone: () => void }): JSX.Element {
+  return <WalletKyc returnTo={returnTo} onDone={onDone} />;
+}
+
+// The support pages of the passkey wallet, handed to the wallet from here, outside the wallet folder: they run on the
+// DFX API (the support exception of the wallet client rule).
+export function walletSupport(page: SupportPage, actions: WalletSupportActions): JSX.Element {
+  return <WalletSupport page={page} actions={actions} />;
+}
+
+// Their code, requested by the wallet as soon as a support page is shown, beside its DFX sign-in. A failed request is
+// not reported here and is forgotten (preloadWalletSupport): the slot (WalletSupport) then requests the code again when
+// it renders. When the slot's own load fails, the slot shows that failure inside the wallet's page with Try again,
+// which builds a new lazy component and so requests the code again; the next support page does the same.
+export function walletSupportCode(): void {
+  preloadWalletSupport().catch(() => undefined);
+}
+
+// The referral link and invitations of the passkey wallet's own page /wallet/referral, handed to the wallet from here
+// for the same reason: they are data of the DFX account on the DFX API.
+const WalletReferral = lazy(() => import('./wallet-referral'));
+
+export function walletReferral(): JSX.Element {
+  return (
+    <Suspense fallback={<WalletReferralSkeleton />}>
+      <WalletReferral />
+    </Suspense>
+  );
 }
 
 export function ConnectWrapper(props: ConnectProps): JSX.Element {
@@ -76,6 +98,9 @@ export function ConnectWrapper(props: ConnectProps): JSX.Element {
     case WalletType.TREZOR_ETH:
       return <ConnectTrezor {...props} wallet={props.wallet} />;
 
+    case WalletType.CLI_ETH:
+      return props.agentLogin ? <ConnectAgent {...props} /> : <ConnectCli {...props} />;
+
     case WalletType.CLI_BTC:
     case WalletType.CLI_SPARK:
     case WalletType.CLI_ARK:
@@ -84,7 +109,6 @@ export function ConnectWrapper(props: ConnectProps): JSX.Element {
     case WalletType.CLI_XMR:
     case WalletType.CLI_ZANO:
     case WalletType.CLI_ICP:
-    case WalletType.CLI_ETH:
     case WalletType.CLI_ADA:
     case WalletType.CLI_AR:
     case WalletType.CLI_SOL:
@@ -128,6 +152,9 @@ export function ConnectWrapper(props: ConnectProps): JSX.Element {
           invitation={invitation}
           invite={invite}
           trade={walletTrade}
+          referral={walletReferral}
+          support={walletSupport}
+          supportCode={walletSupportCode}
           kyc={walletKyc}
         />
       );

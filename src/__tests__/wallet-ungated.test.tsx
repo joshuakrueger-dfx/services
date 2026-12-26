@@ -39,7 +39,7 @@ jest.mock('../components/home/connect-wrapper', () => ({
   ConnectWrapper: ({ wallet }: { wallet: string }) => <div data-testid="connect">{wallet}</div>,
 }));
 
-jest.mock('../components/home/wallet/connect-address', () => ({
+jest.mock('../components/home/wallet/custody-assets', () => ({
   CustodyAssets: [],
 }));
 
@@ -215,7 +215,8 @@ describe('the wallet entry points with the switch walletEntryPoints on', () => {
 
     fireEvent.click(tile as Element);
 
-    // A link like the other entries: the wallet opens on its own page, not as a sign-in in place on /login.
+    // Without a fresh sign-in target the tile leaves /login for /wallet; with walletPasskeyTilePrompt the wallet then
+    // opens the passkey prompt itself (connect-passkey.test.tsx), and with a fresh target it signs in on /login.
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/wallet\?lang=en$/);
     expect(screen.getByTestId('connect')).toHaveTextContent('Passkey');
   });

@@ -112,6 +112,7 @@ jest.mock('@dfx.swiss/react', () => ({
     PHONE_CHANGE: 'PhoneChange',
     ADDRESS_CHANGE: 'AddressChange',
     NAME_CHANGE: 'NameChange',
+    TAX_RESIDENCE: 'TaxResidence',
   },
   KycStepStatus: {
     NOT_STARTED: 'NotStarted',
@@ -208,6 +209,14 @@ jest.mock('../components/error-hint', () => ({
     </div>
   ),
 }));
+// The TaxResidence step (#2038): its own component, which the flow shows inside the wallet page like every other step.
+const mockTaxResidenceProps = jest.fn();
+jest.mock('../components/kyc-tax-residence', () => ({
+  KycTaxResidence: (props: { code: string; onDone: () => void }) => {
+    mockTaxResidenceProps(props);
+    return <div data-testid="kyc-tax-residence">{props.code}</div>;
+  },
+}));
 jest.mock('../components/kyc-status', () => ({
   KycStatusTable: ({ onLimitIncrease }: any) => (
     <div data-testid="kyc-status" data-has-limit-increase={Boolean(onLimitIncrease)}>
@@ -250,6 +259,10 @@ jest.mock('../util/validation-rules', () => ({
   SwissPaymentTextValidation: {},
   normalizeAddressApostrophes: (value: unknown) => value,
   normalizeApostrophes: (value: unknown) => value,
+}));
+// The page's step context of the wallet page (PasskeyWalletPage): the flow names its inner way back there.
+jest.mock('../components/home/wallet/passkey-wallet-page', () => ({
+  useSendPageStep: () => ({ setBack: (handler: unknown) => mockSetBack(handler) }),
 }));
 jest.mock('../screens/kyc-redirect.screen', () => ({ IframeMessageType: 'kyc-message' }));
 // The app's two-factor screen, framed in place on the wallet page (tfa-screen-wallet.test.tsx tests the screen itself).
@@ -394,7 +407,7 @@ function walletTree(path: Entry) {
           path="*"
           element={
             <>
-              <KycScreen wallet={{ redirectUri: REDIRECT_URI, onDone: mockOnDone, setBack: mockSetBack }} />
+              <KycScreen wallet={{ redirectUri: REDIRECT_URI, onDone: mockOnDone }} />
             </>
           }
         />
@@ -567,6 +580,18 @@ describe('KycScreen on the wallet page', () => {
     expect(registeredBack()).toBeDefined();
     view.unmount();
     expect(registeredBack()).toBeUndefined();
+  });
+
+  it('shows the TaxResidence step inside the wallet page, with the inner way back and no navigation (#2038)', async () => {
+    await walletOverview(info({ kycSteps: [step('TaxResidence', { status: 'NotStarted' })] }));
+    mockContinueKyc.mockResolvedValueOnce(session(step('TaxResidence'), { kycSteps: [step('TaxResidence')] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+
+    expect(await screen.findByTestId('kyc-tax-residence', undefined, { timeout: 10000 })).toHaveTextContent('WALLET');
+    expect(mockTaxResidenceProps).toHaveBeenLastCalledWith(expect.objectContaining({ code: 'WALLET' }));
+    expect(registeredBack()).toBeDefined();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    for (const call of mockLayout.mock.calls) expect(call[1]).toBe(false);
   });
 
   it('keeps the limit increase while steps are open', async () => {

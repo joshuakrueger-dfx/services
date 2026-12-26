@@ -56,6 +56,7 @@ jest.mock('../components/home/wallet/wallet-client', () => ({
     seedState: (...args: unknown[]) => mockSeedState(...args),
     unlockFromDevice: (...args: unknown[]) => mockUnlockFromDevice(...args),
     walletConfig: () => mockWalletConfig(),
+    cancelCeremony: () => undefined,
   }),
 }));
 
@@ -156,6 +157,25 @@ async function renderReady() {
   return view;
 }
 
+// The passkey sign-in of /login for a page that asked for it (loginReturn of ConnectPasskey).
+async function renderAutoLogin() {
+  mockCheckPasskeyPlatform.mockResolvedValue(READY);
+  const view = render(
+    <ConnectPasskey
+      rootRef={createRef<HTMLDivElement>()}
+      scrollRef={createRef<HTMLDivElement>()}
+      wallet={'Passkey' as never}
+      isConnect={false}
+      loginReturn="/partner/onboarding-fee"
+      onLogin={jest.fn()}
+      onCancel={jest.fn()}
+      onSwitch={jest.fn()}
+    />,
+  );
+  await act(async () => undefined);
+  return view;
+}
+
 async function click(name: string | RegExp): Promise<void> {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name }));
@@ -184,8 +204,14 @@ async function logIn(address = ADDRESS, password = PASSWORD): Promise<void> {
 describe('ConnectPasskey with the e-mail sign-in', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    // The passkey on every opening (walletPasskeyOnOpen) is switched on only by the cases of that switch below.
-    Object.assign(FeatureFlags, flags, { passwordWallet: true, walletReload: false, walletPasskeyOnOpen: false });
+    // The passkey on every opening (walletPasskeyOnOpen) is switched on only by the cases of that switch below, and the
+    // new wallet on the login card (walletLoginCreate) only by its own case, so the other cases keep their buttons.
+    Object.assign(FeatureFlags, flags, {
+      passwordWallet: true,
+      walletReload: false,
+      walletPasskeyOnOpen: false,
+      walletLoginCreate: false,
+    });
     // wallet-api offers the e-mail account (`features.emailPasswordLogin` of GET /v1/wallet/config).
     resetWalletFeatures();
     mockWalletConfig.mockResolvedValue({ features: { emailPasswordLogin: true } });
@@ -199,7 +225,45 @@ describe('ConnectPasskey with the e-mail sign-in', () => {
     Object.assign(FeatureFlags, flags);
   });
 
+  // loginReturn (a page of LOGIN_RETURN_PATHS asked for the sign-in): the passkey prompt opens at once only where the
+  // passkey login card itself would show, never over the e-mail step of an e-mail account of this tab.
+  describe('the in-place passkey prompt (loginReturn)', () => {
+    it('opens the passkey prompt at once while the e-mail sign-in is offered but no e-mail account of this tab waits', async () => {
+      mockLogin.mockReturnValue(new Promise(() => undefined));
+      await renderAutoLogin();
+      await waitFor(() => expect(mockLogin).toHaveBeenCalledTimes(1));
+    });
+
+    it('opens no passkey prompt over the e-mail step of an e-mail account of this tab', async () => {
+      rememberEmailAccount({ address: ADDRESS });
+      await renderAutoLogin();
+      expect(await screen.findByRole('heading', { name: 'Log in with e-mail and password' })).toBeInTheDocument();
+      expect(mockLogin).not.toHaveBeenCalled();
+    });
+
+    it('opens the passkey prompt once the person leaves that e-mail step for the passkey', async () => {
+      rememberEmailAccount({ address: ADDRESS });
+      mockLogin.mockReturnValue(new Promise(() => undefined));
+      await renderAutoLogin();
+      await screen.findByRole('heading', { name: 'Log in with e-mail and password' });
+      expect(mockLogin).not.toHaveBeenCalled();
+      await click('Use a passkey instead');
+      await waitFor(() => expect(mockLogin).toHaveBeenCalledTimes(1));
+    });
+  });
+
   describe('switch on', () => {
+    it('offers Log in, a new wallet and the e-mail sign-in with walletLoginCreate, without a passkey prompt', async () => {
+      FeatureFlags.walletLoginCreate = true;
+      await renderReady();
+      // The way back of the wallet page at the top left has only its label.
+      const names = screen
+        .getAllByRole('button')
+        .map((button) => button.textContent || button.getAttribute('aria-label'));
+      expect(names).toEqual(['Back to DFX', 'Log in', 'Create a new wallet', 'Use e-mail and password']);
+      expect(mockLogin).not.toHaveBeenCalled();
+    });
+
     it('offers the e-mail sign-in beside the passkey login and opens the wallet with it', async () => {
       const opened = emailSession();
       const answer = deferred<OpenPasskey>();
@@ -536,7 +600,23 @@ describe('ConnectPasskey with the e-mail sign-in', () => {
         'its config names the feature off',
         () => mockWalletConfig.mockResolvedValue({ features: { emailPasswordLogin: false } }),
       ],
-      ['its config lacks the feature', () => mockWalletConfig.mockResolvedValue({ families: {} })],
+      [
+        'its config lacks the feature',
+        () =>
+          mockWalletConfig.mockResolvedValue({
+            networks: {
+              Bitcoin: true,
+              BitcoinMutinynet: true,
+              BitcoinTestnet4: true,
+              BitcoinRegtest: true,
+              Spark: true,
+              Lightning: true,
+              Ethereum: true,
+              Waystone: true,
+            },
+            families: {},
+          }),
+      ],
       ['its config fails', () => mockWalletConfig.mockRejectedValue(new Error('network'))],
       ['the app has its password wallet off', () => (FeatureFlags.passwordWallet = false)],
     ] as const)('offers no e-mail sign-in while %s and sends nothing', async (_reason, arrange) => {

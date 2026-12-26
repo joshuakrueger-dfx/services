@@ -1,10 +1,12 @@
 import {
+  isWalletNewPath,
   isWalletPath,
   isWalletTxPath,
   openedFromParent,
   walletKycPath,
   walletKycReturn,
   walletPage,
+  WALLET_NEW,
   walletParent,
   WALLET_PARENT,
   WALLET_PATHS,
@@ -24,6 +26,10 @@ describe('passkey wallet routes', () => {
       'send-address': '/wallet/send/address',
       sell: '/wallet/sell',
       ultra: '/wallet/ultra',
+      referral: '/wallet/referral',
+      support: '/wallet/support',
+      'support-new': '/wallet/support/new',
+      'support-ticket': '/wallet/support/ticket',
       kyc: '/wallet/kyc',
     });
     expect(new Set(Object.values(WALLET_PATHS)).size).toBe(Object.keys(WALLET_PATHS).length);
@@ -38,9 +44,19 @@ describe('passkey wallet routes', () => {
       'send-address': 'send',
       sell: 'send',
       ultra: 'home',
+      // The referral page opens from the settings; Back returns to the wallet, as from DFX Ultra.
+      referral: 'home',
+      support: 'home',
+      'support-new': 'support',
+      'support-ticket': 'support',
       kyc: 'home',
     });
     expect(WALLET_TITLES.ultra).toBe('DFX Ultra');
+    expect(WALLET_TITLES.referral).toBe('Recommendations');
+    // The support pages: the list, a new ticket, and the chat (named after its ticket once loaded).
+    expect(WALLET_TITLES.support).toBe('Support');
+    expect(WALLET_TITLES['support-new']).toBe('Create ticket');
+    expect(WALLET_TITLES['support-ticket']).toBe('Support ticket');
     expect(WALLET_TITLES.kyc).toBe('Verify identity');
     expect(
       new Set([
@@ -64,9 +80,23 @@ describe('passkey wallet routes', () => {
     expect(walletPage('/')).toBe('home');
   });
 
-  it('lists every wallet page and the transaction page as the wallet routes', () => {
+  it('lists every wallet page, the new-wallet entry and the transaction page as the wallet routes', () => {
     expect(WALLET_TX_ROUTE).toBe('/wallet/tx/:txid');
-    expect(WALLET_ROUTES).toEqual([...Object.values(WALLET_PATHS), '/wallet/tx/:txid']);
+    expect(WALLET_NEW).toBe('/wallet/new');
+    expect(WALLET_ROUTES).toEqual([...Object.values(WALLET_PATHS), '/wallet/new', '/wallet/tx/:txid']);
+  });
+
+  // /wallet/new (switch walletNewEntry) is a wallet route, but no page of the desk: the desk reads it as its home.
+  it('accepts the new-wallet entry like the router, as no desk page', () => {
+    for (const path of ['/wallet/new', '/wallet/new/', '/Wallet/New', '/WALLET/NEW/']) {
+      expect(isWalletNewPath(path)).toBe(true);
+      expect(isWalletPath(path)).toBe(true);
+    }
+    expect(walletPage('/wallet/new')).toBe('home');
+    for (const path of ['/wallet', '/wallet/news', '/wallet/new/more', '/wallet/new//', '/new', '/login/new']) {
+      expect(isWalletNewPath(path)).toBe(false);
+    }
+    expect(isWalletPath('/wallet/new/more')).toBe(false);
   });
 
   it('accepts every wallet page route, with or without a trailing slash', () => {
