@@ -66,6 +66,9 @@ function dfxUser(address: string, kycLevel: number): Record<string, unknown> {
     currency: CHF,
     language: { id: 2, name: 'English', symbol: 'EN', foreignName: 'English', enable: true },
     kyc: { level: kycLevel, status: 'Completed', hash: '', dataComplete: true },
+    // The capability the sale's review reads instead of the KYC level, as the API derives it (the screening notice below
+    // level 30, as in wallet-buy-fixtures.ts), so every scenario shows what it showed before.
+    capabilities: { screeningNoticeRequired: kycLevel < 30 },
     tradingLimit: { limit: 50000, period: 'Month' },
     disabledAddresses: [],
   };

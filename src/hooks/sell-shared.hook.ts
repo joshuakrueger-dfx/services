@@ -27,8 +27,8 @@ import { CloseType, useAppHandlingContext } from '../contexts/app-handling.conte
 import { AssetBalance } from '../contexts/balance.context';
 import { useSettingsContext } from '../contexts/settings.context';
 import { useWalletContext } from '../contexts/wallet.context';
-import { getKycErrorFromMessage } from '../util/api-error';
 import { useTxHelper } from './tx-helper.hook';
+import { isWalletChoiceRequiredError, WALLET_CHOICE_REQUIRED } from './wallets/injected-provider';
 
 // The logic of a sell that the app's sell form (src/screens/sell.screen.tsx, also in the wallet mode of /wallet/sell)
 // and the passkey wallet's own two-step sale (src/components/home/wallet-sell/, switch walletSellFlow) share: the lists
@@ -127,29 +127,28 @@ export function sellQuoteProblem(sell: Sell): SellQuoteProblem | undefined {
     case TransactionError.TRADING_NOT_ALLOWED:
     case TransactionError.RECOMMENDATION_REQUIRED:
     case TransactionError.EMAIL_REQUIRED:
+    case TransactionError.TAX_RESIDENCE_REQUIRED:
       return { kind: 'kyc', error: sell.error };
   }
   return undefined;
 }
 
-// What a refused quote request means: personal data is missing (the profile asks for it), the login was refused (a
-// retry would resend the same request, so the customer signs in again), the KYC path, or DFX's message, `unreachable`
-// when DFX gave no answer or a server fault.
-export type SellQuoteFailure =
-  | { kind: 'profile' }
-  | { kind: 'expired' }
-  | { kind: 'kyc'; error: TransactionError }
-  | { kind: 'error'; message: string; unreachable: boolean };
+// What a refused quote request means: the login was refused (a retry would resend the same request, so the customer
+// signs in again), or DFX's message, `unreachable` when DFX gave no answer or a server fault. PUT /v1/sell/paymentInfos
+// sends no coded KYC or ident-data rejection: its KYC limits come in the quote's error field (sellQuoteProblem), so
+// every other rejection is shown with its message. A paused sale (503 with the code TRANSACTIONS_PAUSED, the API's
+// CheckTransactionsAvailable) is such a rejection, not an unreachable DFX.
+export type SellQuoteFailure = { kind: 'expired' } | { kind: 'error'; message: string; unreachable: boolean };
+
+export const SELL_TRANSACTIONS_PAUSED = 'TRANSACTIONS_PAUSED';
 
 export function sellQuoteFailure(error: ApiError): SellQuoteFailure {
-  if (error.statusCode === 400 && error.message === 'Ident data incomplete') return { kind: 'profile' };
   if (error.statusCode === 401) return { kind: 'expired' };
-  const kycError = getKycErrorFromMessage(error.message);
-  if (kycError) return { kind: 'kyc', error: kycError };
+  const paused = error.statusCode === 503 && (error as { code?: unknown }).code === SELL_TRANSACTIONS_PAUSED;
   return {
     kind: 'error',
     message: error.message ?? 'Unknown error',
-    unreachable: error.statusCode === undefined || error.statusCode >= 500,
+    unreachable: !paused && (error.statusCode === undefined || error.statusCode === 0 || error.statusCode >= 500),
   };
 }
 
@@ -425,6 +424,12 @@ export function useSellPayment({
     } catch (error: any) {
       // User rejected in wallet - silently return, user stays on form
       if (error.code === 4001) return 'failed';
+      // Several browser wallets could belong to this session after a reload: no wallet was asked, and neither Retry nor
+      // the manual transfer settles it, only signing in again with the chosen wallet does.
+      if (isWalletChoiceRequiredError(error)) {
+        setWalletError(translate('general/errors', WALLET_CHOICE_REQUIRED));
+        return 'failed';
+      }
       // A signed passkey payment that failed on submit is kept for the same payment again when wallet-api allows it
       // (see resubmitKept); a final refusal sent nothing and ends here with wallet-api's sentence.
       if (submitFailureCode(error)) {

@@ -94,7 +94,7 @@ import {
   walletApiFeatureOn,
   WRONG_PASSWORD,
 } from './fixtures/password-wallet';
-import { walletBuyCases } from './fixtures/wallet-buy';
+import { deskAfterReload, WALLET_BUY_FLOW_OFF, walletBuyCases, walletBuyFlowOn } from './fixtures/wallet-buy';
 import { setPriceMockMode, setWalletApiReachable, walletAccountOfCredential, walletDb } from './fixtures/wallet-api';
 
 // The STG and DEV builds call stg.api.dfx.swiss and dev.api.dfx.swiss, which only this browser resolves, to tls-edge.
@@ -125,7 +125,7 @@ function asAddable(passkey: StoredPasskey): StoredPasskey {
   return { ...passkey, credentialId: base64 + '='.repeat((4 - (base64.length % 4)) % 4) };
 }
 
-/** A second browser profile (another device) on the DEV build, with a copy of the passkey (a synced passkey). */
+/** A second browser profile (another device) on the isolated loc build, with a copy of the passkey (a synced passkey). */
 async function otherDevice(browser: Browser, passkey: StoredPasskey): Promise<Page> {
   const context = await browser.newContext();
   const other = await context.newPage();
@@ -317,6 +317,7 @@ test.describe('Password wallet on its own (passkey without PRF)', () => {
     page,
   }) => {
     test.setTimeout(420_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
     if (!(await passwordWalletOn(page))) return;
     await registerPasswordWallet(page, 'E2E password buy', { keepUnlocked: false });
     const address = await openReceiveAddress(page);
@@ -334,7 +335,8 @@ test.describe('Password wallet on its own (passkey without PRF)', () => {
         if (await login.isVisible()) await page.getByRole('button', { name: 'Log in' }).click();
         await expect(unlock).toBeVisible({ timeout: 30_000 });
         await submitPassword(page, PASSWORD);
-        await expectDesk(page);
+        // The wallet opens again on the page it stood on (Receive after the buy page's Back), then the desk.
+        await deskAfterReload(page);
       },
     });
   });

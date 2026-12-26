@@ -8,7 +8,9 @@
  * Owns no route: the /wallet routes are claimed by auth.spec.ts (registry/auth-account.ts), which checks
  * that each of them opens the unlock form. This file covers what happens after the unlock.
  *
- * Covered: registration and login with the passkey, no way into the main app before and after the unlock, a payment
+ * Covered: registration and login with the passkey (the login card of the switch walletLoginCreate creates the wallet
+ * without a passkey prompt before Create wallet, the same way for a PRF and a password account, with the single Log in
+ * after Sign out of the tab), no way into the main app before and after the unlock, a payment
  * shown live through wallet-api's event stream without a page reload while the app switch walletLiveUpdates and
  * wallet-api's feature liveUpdates are on (no stream while one is off), Receive (unconfirmed and confirmed in the
  * history and on the transaction page; while wallet-api's feature `portfolioHistory` is on the total and the chart of
@@ -91,6 +93,7 @@ import {
   installPrfAuthenticator,
   loginWallet,
   openReceiveAddress,
+  openManualRecipient,
   openSendAmount,
   openSettingsGroup,
   openWallet,
@@ -102,13 +105,21 @@ import {
   walletPage,
 } from './fixtures/passkey-wallet';
 import {
+  bankPurchaseFromReceive,
+  deskAfterReload,
   makeBuyReady,
   quoteInWallet,
   transferAndConfirm,
+  WALLET_BUY_FLOW_OFF,
   walletBuyCases,
+  walletBuyFlowOn,
   walletConfirmedBeforeAndDeadCase,
+  walletOfflineHeldTransferCase,
+  walletPersonalIbanCurrenciesCase,
   walletProviderSwitchCase,
   walletProvisionalCase,
+  walletRefusedPersonalIbanCase,
+  walletUnrecognizedProviderCase,
 } from './fixtures/wallet-buy';
 import { expectBuyOpen } from './fixtures/business-history';
 import {
@@ -1095,7 +1106,7 @@ test.describe('Passkey wallet with wallet-api', () => {
     const btc = switchOn('walletBtcAmount');
     const shownAmount = btc ? '0.00015 BTC' : '15000 sats';
     const destination = await receiverAddress();
-    const amount = await openSendAmount(page, destination);
+    const amount = await openSendAmount(page, destination, 'loc');
     if (btc) {
       await expect(amount.getByText('Available 0.002 BTC', { exact: true })).toBeVisible();
       await amount.getByLabel('Amount (BTC)').fill('0.00015');
@@ -1227,7 +1238,7 @@ test.describe('Passkey wallet with wallet-api', () => {
     // (The wallet's sell page checks the amount against the balance without the fee, a declared deviation of app#2017;
     // see "a sell above the wallet balance" below.)
     // In sats, after the unit button of walletBtcAmount; the BTC text the button converts is exact.
-    const amount = await openSendAmount(page, await receiverAddress());
+    const amount = await openSendAmount(page, await receiverAddress(), 'loc');
     await amount.getByLabel('Amount (BTC)').fill('0.009');
     await amount.getByRole('button', { name: 'BTC, switch to sats' }).click();
     await expect(amount.getByLabel('Amount (sats)')).toHaveValue('900000');
@@ -1302,7 +1313,7 @@ test.describe('Passkey wallet with wallet-api', () => {
     await waitForAccountSynced(account!.wallet_account_id);
 
     const destination = await receiverAddress();
-    const amount = await openSendAmount(page, destination);
+    const amount = await openSendAmount(page, destination, 'loc');
     await amount.getByLabel('Amount (BTC)').fill('0.00015');
     await amount.getByRole('button', { name: 'Continue', exact: true }).click();
     const review = page.getByTestId('passkey-send-review');
@@ -1354,7 +1365,7 @@ test.describe('Passkey wallet with wallet-api', () => {
     const account = await walletAccountOfCredential(await device.onlyCredentialId());
     await waitForAccountSynced(account!.wallet_account_id);
 
-    const amount = await openSendAmount(page, await receiverAddress());
+    const amount = await openSendAmount(page, await receiverAddress(), 'loc');
     await amount.getByLabel('Amount (BTC)').fill('0.00015');
     await amount.getByRole('button', { name: 'Continue', exact: true }).click();
     const review = page.getByTestId('passkey-send-review');
@@ -1509,10 +1520,7 @@ test.describe('Passkey wallet with wallet-api', () => {
 
     // A mainnet address (BIP-173 test vector) on the regtest wallet, bare and as a BIP21 URI.
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    const send = walletPage(page, 'Send');
-    await send.getByRole('button', { name: 'Enter', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Enter address' });
-    const field = dialog.getByRole('textbox', { name: 'Bitcoin address' });
+    const { dialog, field } = await openManualRecipient(page, 'loc');
     for (const entered of [
       'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
       'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.0001',
@@ -1549,7 +1557,7 @@ test.describe('Passkey wallet with wallet-api', () => {
 
     const destination = await receiverAddress();
     const shown = `${destination.slice(0, 10)}…${destination.slice(-8)}`;
-    const amount = await openSendAmount(page, `bitcoin:${destination}?amount=0.000001&label=E2E%20shop`);
+    const amount = await openSendAmount(page, `bitcoin:${destination}?amount=0.000001&label=E2E%20shop`, 'loc');
     await expect(amount.getByText(shown, { exact: true })).toBeVisible();
     await expect(amount.getByText(/bitcoin:/)).toHaveCount(0);
     await expect(amount.getByLabel('Amount (BTC)')).toHaveValue('0.000001');
@@ -1566,10 +1574,8 @@ test.describe('Passkey wallet with wallet-api', () => {
 
     // The same receiver as a URI without an amount, in the capitals of a QR code: the amount the user types is sent.
     await amount.getByRole('button', { name: 'Change', exact: true }).click();
-    const send = walletPage(page, 'Send');
-    await send.getByRole('button', { name: 'Enter', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Enter address' });
-    await dialog.getByRole('textbox', { name: 'Bitcoin address' }).fill(`BITCOIN:${destination.toUpperCase()}`);
+    const { dialog, field } = await openManualRecipient(page, 'loc');
+    await field.fill(`BITCOIN:${destination.toUpperCase()}`);
     await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(amount.getByText(shown, { exact: true })).toBeVisible();
     await amount.getByLabel('Amount (sats)').fill('15000');
@@ -2202,6 +2208,69 @@ test.describe('Passkey wallet with wallet-api', () => {
     // The card offers the new wallet in the M-14 wording.
     await expect(page.getByRole('button', { name: 'Create a new wallet' })).toBeVisible();
   });
+
+  // #2225, switch walletLoginCreate: the login card offers a new wallet before any passkey prompt opens; Back of the
+  // welcome step returns to the card, and the passkey is created only by Create wallet. The card is the same for a PRF
+  // and a password account: after Sign out this tab shows the single Log in, after a reload both again, and Log in
+  // asks for the passkey in one step.
+  const PASSWORD_LOGIN_CARD = 'correct horse battery login card';
+  for (const kind of ['PRF', 'password'] as const) {
+    test(`the login card offers a new wallet the same way for a ${kind} account`, async ({ page }) => {
+      test.setTimeout(240_000);
+      if (kind === 'password' && !(await passwordWalletOn(page, 'E2E login card password switched off', 'loc'))) return;
+      const device = await installPrfAuthenticator(page, { prf: kind === 'PRF' });
+      const requests = recordWalletRequests(page);
+      const ceremonies = () => requests.filter((request) => /\/v1\/wallet\/(register|authenticate)\//.test(request));
+      const create = page.getByRole('button', { name: 'Create a new wallet' });
+      await openWallet(page);
+      await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
+      if (!switchOn('walletLoginCreate')) {
+        await expect(create).toHaveCount(0);
+        return;
+      }
+
+      await create.click();
+      await expect(page.getByRole('heading', { name: 'Welcome to your DFX wallet' })).toBeVisible();
+      // the Back of the welcome step: the icon button of the flow frame, named by its label only
+      await page.getByTestId('passkey-flow-back').getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(page.getByText('Log in with your passkey')).toBeVisible();
+      await create.click();
+      await page.getByLabel('Wallet name').fill(`E2E login card ${kind}`);
+      expect(ceremonies()).toEqual([]);
+      expect(await device.passkeys()).toHaveLength(0);
+      await page.getByRole('button', { name: 'Create wallet' }).click();
+      if (kind === 'password') {
+        await expect(page.getByRole('heading', { name: 'Set your wallet password' })).toBeVisible({ timeout: 30_000 });
+        await page.getByLabel('Password', { exact: true }).fill(PASSWORD_LOGIN_CARD);
+        await page.getByLabel('Confirm password').fill(PASSWORD_LOGIN_CARD);
+        await page.getByRole('checkbox').uncheck();
+        await page.getByRole('button', { name: 'Set password' }).click();
+      }
+      await expectDesk(page);
+      expect(await device.passkeys()).toHaveLength(1);
+      expect(ceremonies().some((request) => request.includes('/v1/wallet/register/'))).toBe(true);
+
+      // Sign out of this tab: the card waits for this wallet's own factor and offers only Log in.
+      await page.getByRole('button', { name: 'Settings' }).click();
+      await openSettingsGroup(page, 'Help');
+      await page.getByRole('button', { name: 'Sign out' }).click();
+      await expect(page.getByText('You signed out of your wallet.', { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
+      await expect(create).toHaveCount(0);
+
+      // A reload keeps no sign-out: the card is the same as before for either account type.
+      await page.reload();
+      await expect(page.getByText('Log in with your passkey')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
+      await expect(create).toBeVisible();
+      const signIns = countPasskeySignIns(page);
+      await page.getByRole('button', { name: 'Log in', exact: true }).click();
+      if (kind === 'PRF') await expectDesk(page);
+      else await expect(page.getByLabel('Password', { exact: true })).toBeVisible({ timeout: 30_000 });
+      expect(signIns()).toBe(1);
+      expect(await device.passkeys()).toHaveLength(1);
+    });
+  }
 });
 
 // An invitation link (?invite=<wallet name>) on the passkey wallet: the app hands the invite to the DFX API, which
@@ -2608,6 +2677,7 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
     page,
   }) => {
     test.setTimeout(420_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
     await setWalletApiReachable(true);
     await installPrfAuthenticator(page);
     await openWallet(page);
@@ -2617,16 +2687,25 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
     await walletBuyCases(page, {
       address,
       openReceive: () => page.getByRole('button', { name: 'Receive', exact: true }).click(),
+      // The reload opens the wallet again on the page it stood on (Receive after the buy page's Back), then the desk.
       reopen: async () => {
         await page.reload();
         await expect(page.getByText('Log in with your passkey')).toBeVisible({ timeout: 30_000 });
         await page.getByRole('button', { name: 'Log in' }).click();
-        await expectDesk(page);
+        await deskAfterReload(page);
       },
     });
   });
 
-  /** A new PRF wallet open on the desk, with its address and the actions the wallet buy cases take. */
+  /**
+   * A new PRF wallet open on the desk, with its address and the actions the wallet buy cases take. The DFX account of
+   * the wallet exists only after its DFX sign-in, which the first visit of a trade page makes: the wallet opens
+   * /wallet/sell once (the account's row is there) and goes back to the desk before a case prepares the account.
+   * Not /wallet/buy: its first visit reads the account's personal IBANs (GET /v1/buy/personalIban), and the API keeps
+   * that list for 5 minutes (`findCachedBy` of virtual-iban.service.ts:1775, CacheItemResetPeriod.EVERY_5_MINUTES of
+   * cached.repository.ts:11). An empty list read before PW-TR-016 plants its rows would hide them from every later
+   * quote of the case, and the wallet would never ask for Bank Frick. The sell page reads no personal IBANs.
+   */
   async function newBuyWallet(page: Page, name: string) {
     await setWalletApiReachable(true);
     await installPrfAuthenticator(page);
@@ -2636,15 +2715,31 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
     await backToDesk(page, 'Receive');
     const openTile = async () => {
       await page.getByRole('button', { name: 'Receive', exact: true }).click();
-      await walletPage(page, 'Receive').getByRole('button', { name: 'Bank purchase' }).click({ timeout: 30_000 });
-      await expect(page).toHaveURL(/\/wallet\/buy(\?|$)/, { timeout: 60_000 });
+      await bankPurchaseFromReceive(page);
     };
+    // The reload opens the wallet again on the page it stood on, then the desk (deskAfterReload).
     const reopen = async () => {
       await page.reload();
       await expect(page.getByText('Log in with your passkey')).toBeVisible({ timeout: 30_000 });
       await page.getByRole('button', { name: 'Log in' }).click();
-      await expectDesk(page);
+      await deskAfterReload(page);
     };
+
+    const personalIbanReads: string[] = [];
+    const recordRead = (request: Request) => {
+      if (request.method() === 'GET' && new URL(request.url()).pathname === '/v1/buy/personalIban')
+        personalIbanReads.push(request.url());
+    };
+    page.on('request', recordRead);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await walletPage(page, 'Send').getByRole('button', { name: 'To bank', exact: true }).click({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/wallet\/sell(\?|$)/, { timeout: 60_000 });
+    await waitForRow(`SELECT id FROM "user" WHERE address = $1`, [address], 60_000);
+    await walletPage(page, 'Sell').getByRole('button', { name: 'Back' }).click();
+    await expect(page).toHaveURL(/\/wallet\/send(\?|$)/, { timeout: 30_000 });
+    await backToDesk(page, 'Send');
+    page.off('request', recordRead);
+    expect(personalIbanReads, 'the sign-in read no personal IBANs the API would keep').toEqual([]);
     return { address, openTile, reopen };
   }
 
@@ -2653,6 +2748,7 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
     page,
   }) => {
     test.setTimeout(300_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
     const wallet = await newBuyWallet(page, 'E2E buy provisional wallet');
     await walletProvisionalCase(page, wallet);
   });
@@ -2660,17 +2756,77 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
   // PW-TR-015: a quote confirmed before and a quote the API no longer takes (walletConfirmedBeforeAndDeadCase).
   test('the wallet buy of a quote confirmed before, and of a quote the API no longer takes', async ({ page }) => {
     test.setTimeout(420_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
     const wallet = await newBuyWallet(page, 'E2E buy confirmed-before wallet');
     await makeBuyReady(page, wallet.address, wallet.reopen);
     await walletConfirmedBeforeAndDeadCase(page, wallet);
   });
 
-  // PW-TR-016: the provider switch on step 2 against the real API, with planted personal IBANs (walletProviderSwitchCase).
-  test('the wallet buy provider switch: the answer of the API decides what the transfer shows', async ({ page }) => {
+  // PW-TR-016: the Bank Frick default against the real API, with planted personal IBANs that feed the wallet's choice and
+  // the quote without a provider selector. The stack answers the Frick request with its collection account, which the
+  // wallet asks to acknowledge; the quote asked without a provider selector then names the planted Bank Frick IBAN with
+  // isPersonalIban true, its transfer shows it and offers the collection account the API names next to it, and exactly
+  // that quote is confirmed (walletProviderSwitchCase).
+  test("the wallet buy with the Bank Frick default: the stack's collection-account answer is acknowledged, the quote without a provider selector names the planted personal IBAN, its transfer offers the API's collection account, and that quote id is confirmed", async ({
+    page,
+  }) => {
     test.setTimeout(420_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
     const wallet = await newBuyWallet(page, 'E2E buy provider switch wallet');
     await makeBuyReady(page, wallet.address, async () => undefined);
     await walletProviderSwitchCase(page, wallet);
+  });
+
+  // PW-TR-017: a link whose personal IBAN selector names no known provider (walletUnrecognizedProviderCase), entered by a
+  // real navigation and unlocked through the page: the notice without a quote, then "Continue without personal IBAN"
+  // gets the real API's quote and its transfer.
+  test('the wallet buy with an unrecognized personal IBAN provider in the link: the notice, then the quote without a selector and its transfer', async ({
+    page,
+  }) => {
+    test.setTimeout(420_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
+    const wallet = await newBuyWallet(page, 'E2E buy unrecognized provider wallet');
+    await makeBuyReady(page, wallet.address, wallet.reopen);
+    await walletUnrecognizedProviderCase(page, {
+      // A real navigation to the link on the wallet's own origin (openWallet: the page asks for the passkey), then the
+      // login of the PRF session.
+      enter: async (path) => {
+        await openWallet(page, path);
+        await page.getByRole('button', { name: 'Log in' }).click();
+      },
+    });
+  });
+
+  // PW-TR-018: the network goes away while the transfer is open (walletOfflineHeldTransferCase): the transfer stays in
+  // place of the offline view, and back online exactly that quote is confirmed.
+  test('the wallet buy keeps its open transfer offline and confirms the same quote back online', async ({ page }) => {
+    test.setTimeout(420_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
+    const wallet = await newBuyWallet(page, 'E2E buy offline transfer wallet');
+    await makeBuyReady(page, wallet.address, wallet.reopen);
+    await walletOfflineHeldTransferCase(page, wallet);
+  });
+
+  // PW-TR-020: the real API refuses the quote for Bank Frick (400 KycRequired) and the wallet asks once again without a
+  // personal IBAN, with the hint on step 2 (walletRefusedPersonalIbanCase).
+  test('the wallet buy asks again without a personal IBAN after the API refused it, with the hint', async ({
+    page,
+  }) => {
+    test.setTimeout(420_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
+    const wallet = await newBuyWallet(page, 'E2E buy refused personal IBAN wallet');
+    await walletRefusedPersonalIbanCase(page, wallet);
+  });
+
+  // PW-TR-021: the link's selector follows the currencies GET /v1/fiat flags (walletPersonalIbanCurrenciesCase): CHF asks
+  // for Bank Frick, AED asks without a provider and acknowledges the selector before the offer, then the API's answer.
+  test("the wallet buy follows the API's personal IBAN currencies for the link's selector: CHF asks for Bank Frick, AED asks without a provider, acknowledges the selector before the offer and then shows the API's answer", async ({
+    page,
+  }) => {
+    test.setTimeout(420_000);
+    test.skip(!walletBuyFlowOn(), WALLET_BUY_FLOW_OFF);
+    const wallet = await newBuyWallet(page, 'E2E buy personal IBAN currencies wallet');
+    await walletPersonalIbanCurrenciesCase(page, wallet);
   });
 
   test('the tiles open /wallet/buy and /wallet/sell, signed in with the wallet address, without an address', async ({
@@ -2711,23 +2867,31 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
     // With a tradable account the buy gets a real quote and an order on the wallet's own account.
     const { userDataId } = await makeTradeReady(page, address);
     await expect(page).toHaveURL(/\/wallet\/receive(\?|$)/, { timeout: 30_000 });
-    // The wallet's own bank purchase (switch walletBuyFlow, on in the test switch set, fixtures/wallet-buy.ts): step 1
-    // quotes the amount against the real API, and the button opens only for the exact price of that amount.
-    const offer = await quoteInWallet(page, {
-      open: () => walletPage(page, 'Receive').getByRole('button', { name: 'Bank purchase' }).click({ timeout: 30_000 }),
-    });
-    expect(await shownAddresses(page)).toEqual([]);
-    await expect(walletPage(page, 'Buy').getByTestId('receiving-address')).toHaveCount(0);
-    // Step 2 shows the bank details of exactly that quote, and the confirmation sets exactly that order to wait for
-    // the payment on its own route (the money itself never moves in the harness).
-    await transferAndConfirm(page, offer, address, async () => {
+    // The wallet's own bank purchase (walletBuyFlowOn of fixtures/wallet-buy.ts: the switches walletTradePages and
+    // walletBuyFlow, read from the test switch set and recorded): step 1 quotes the amount against the real API, and the
+    // button opens only for the exact price of that amount. While it is off, /wallet/buy shows the earlier one-step
+    // page, whose order the password twin below confirms; this case then skips the buy and goes on with the sell, which
+    // does not depend on it.
+    if (walletBuyFlowOn()) {
+      const offer = await quoteInWallet(page, {
+        open: () =>
+          walletPage(page, 'Receive').getByRole('button', { name: 'Bank purchase' }).click({ timeout: 30_000 }),
+      });
       expect(await shownAddresses(page)).toEqual([]);
-    });
-    expect(await shownAddresses(page)).toEqual([]);
-    const done = walletPage(page, 'Buy');
-    // "To the wallet" of the confirmation returns into the wallet.
-    await done.getByRole('button', { name: 'To the wallet' }).click();
-    await expect(page).toHaveURL(/\/wallet(\?|$)/, { timeout: 30_000 });
+      await expect(walletPage(page, 'Buy').getByTestId('receiving-address')).toHaveCount(0);
+      // Step 2 shows the bank details of exactly that quote, and the confirmation sets exactly that order to wait for
+      // the payment on its own route (the money itself never moves in the harness).
+      await transferAndConfirm(page, offer, address, async () => {
+        expect(await shownAddresses(page)).toEqual([]);
+      });
+      expect(await shownAddresses(page)).toEqual([]);
+      const done = walletPage(page, 'Buy');
+      // "To the wallet" of the confirmation returns into the wallet.
+      await done.getByRole('button', { name: 'To the wallet' }).click();
+      await expect(page).toHaveURL(/\/wallet(\?|$)/, { timeout: 30_000 });
+    } else {
+      await backToDesk(page, 'Receive');
+    }
     await expectDesk(page);
 
     // The sell of 0.001 BTC must lie within the balance: above it the sell page shows no payment text (#2051, "a sell
@@ -2966,9 +3130,13 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
       const isSignIn = (request: Request) =>
         request.method() === 'POST' && new URL(request.url()).pathname === '/v1/auth';
       const signIns: string[] = [];
+      const signInBearers: boolean[] = [];
       const signInAnswers: { address: string; status: number }[] = [];
       page.on('request', (request) => {
-        if (isSignIn(request)) signIns.push((request.postDataJSON() as { address: string }).address);
+        if (!isSignIn(request)) return;
+        signIns.push((request.postDataJSON() as { address: string }).address);
+        // The SDK sends Authorization on every call, empty without a token.
+        signInBearers.push((request.headers()['authorization'] ?? '').startsWith('Bearer '));
       });
       page.on('response', (response) => {
         if (!isSignIn(response.request())) return;
@@ -3031,18 +3199,17 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
       expect(signIns).toEqual([address]);
       await replace.getByRole('button', { name: 'Continue', exact: true }).click();
       await expect(page).toHaveURL(/\/wallet\/sell(\?|$)/, { timeout: 60_000 });
-      // The sign-in carries the open session's bearer (the SDK's call sends the current token), and the API refuses an
-      // address of another account for that session with 409 'Address already linked to another account'; the sign-in
-      // then repeats once without the bearer (the SDK's useAuth().authenticate and the app's sign-in-challenge.hook.ts),
-      // which opens the wallet's own session.
+      // A sign-in that replaces the open session goes without its bearer from the start (passkey-dfx-account.ts, the
+      // request of the 409 repeat of sign-in-challenge.hook.ts), so the API never adds the address to the other account
+      // and opens the wallet's own session at once.
       await expect
         .poll(() => signInAnswers, { timeout: 60_000 })
         .toEqual([
           { address, status: 201 },
-          { address, status: 409 },
           { address, status: 201 },
         ]);
-      expect(signIns).toEqual([address, address, address]);
+      expect(signIns).toEqual([address, address]);
+      expect(signInBearers, 'neither sign-in carried a bearer').toEqual([false, false]);
       const sell = walletPage(page, 'Sell');
       if (flow === 'own') {
         // The account row offers the wallet account's IBAN; its menu at the row lists only that account's.

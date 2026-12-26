@@ -33,7 +33,7 @@ import {
   StyledSearchDropdown,
   StyledVerticalStack,
 } from '@dfx.swiss/react-components';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { FieldPath, FieldPathValue, useForm, useWatch } from 'react-hook-form';
 import { BankAccountSelector } from 'src/components/order/bank-account-selector';
 import { AddressSwitch } from 'src/components/payment/address-switch';
@@ -213,8 +213,8 @@ export default function SellScreen({ wallet }: { wallet?: WalletTradeMode }): JS
   const selectedTargetAmount = useWatch({ control, name: 'targetAmount' });
   const selectedAddress = useWatch({ control, name: 'address' });
 
-  const previousAmountRef = useRef<string>();
-  const previousTargetAmountRef = useRef<string>();
+  const previousAmountRef = useRef<string | undefined>(undefined);
+  const previousTargetAmountRef = useRef<string | undefined>(undefined);
   const spendClearedByUserRef = useRef(false);
   const targetClearedByUserRef = useRef(false);
   const isExactPriceWriteRef = useRef(false);
@@ -535,21 +535,17 @@ export default function SellScreen({ wallet }: { wallet?: WalletTradeMode }): JS
       })
       .catch((error: ApiError) => {
         if (!isRunning || generation !== quoteGeneration.current) return;
+        // PUT /v1/sell/paymentInfos sends no coded KYC or ident-data rejection: its KYC limits come in the quote's
+        // error field (validateSell), so every rejection here is shown with its message.
         const failure = sellQuoteFailure(error);
-        if (failure.kind === 'profile') {
-          navigate('/profile');
+        if (plainQuote) showQuote(plainQuote);
+        else setPaymentInfo(undefined);
+        setIsQuoteFinal(false);
+        if (failure.kind === 'expired') {
+          // The login was rejected: a retry would resend the same request, so ask for a new sign-in.
+          setErrorMessage(SESSION_EXPIRED_ERROR);
         } else {
-          if (plainQuote) showQuote(plainQuote);
-          else setPaymentInfo(undefined);
-          setIsQuoteFinal(false);
-          if (failure.kind === 'expired') {
-            // The login was rejected: a retry would resend the same request, so ask for a new sign-in.
-            setErrorMessage(SESSION_EXPIRED_ERROR);
-          } else if (failure.kind === 'kyc') {
-            setKycError(failure.error);
-          } else {
-            setErrorMessage(failure.message);
-          }
+          setErrorMessage(failure.message);
         }
       })
       .finally(() => {

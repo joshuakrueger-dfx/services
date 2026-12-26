@@ -403,7 +403,9 @@ async function authenticateLightningWallet2(
  *
  * This allows using a second Lightning address under the same account (no second KYC).
  */
-export async function getLinkedLightningAuth(request: APIRequestContext): Promise<{
+export async function getLinkedLightningAuth(
+  request: APIRequestContext,
+): Promise<{
   token: string;
   lnurl: string;
   lightningAddress: string;
