@@ -60,6 +60,7 @@ const KYC_QUOTE_ERRORS: readonly TransactionError[] = [
   TransactionError.TRADING_NOT_ALLOWED,
   TransactionError.RECOMMENDATION_REQUIRED,
   TransactionError.EMAIL_REQUIRED,
+  TransactionError.TAX_RESIDENCE_REQUIRED,
 ];
 
 // A typed amount as the buy takes it: digits with at most one decimal separator (a point, or a comma) and at most two

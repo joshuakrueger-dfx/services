@@ -9,6 +9,7 @@ import { useNavigation } from '../../../hooks/navigation.hook';
 import PasskeyDesk, {
   PasskeyOfflineDesk,
   type WalletReferralSlot,
+  type WalletSupportSlot,
   type WalletTradeFitSlot,
   type WalletTradeFrameSlot,
   type WalletTradeSlot,
@@ -269,6 +270,8 @@ const FLOW_COPY = 'text-center text-base leading-[1.5] text-dfxGray-800';
 // `referral`: the referral link and invitations of /wallet/referral, handed on the same way (see WalletReferralSlot).
 // `tradeFrame`: the frame of the sign-in states of a trade page, handed on the same way (see WalletTradeFrameSlot).
 // `fitsTrade`: which page is the fitted bank purchase, handed on the same way (see WalletTradeFitSlot).
+// `support`: the support pages of /wallet/support, handed on to the desk the same way (see WalletSupportSlot), and
+// `supportCode`, which requests their code (see PasskeyDeskProps).
 export default function ConnectPasskey(
   props: ConnectProps & {
     invitation?: boolean;
@@ -277,9 +280,23 @@ export default function ConnectPasskey(
     tradeFrame?: WalletTradeFrameSlot;
     fitsTrade?: WalletTradeFitSlot;
     referral?: WalletReferralSlot;
+    support?: WalletSupportSlot;
+    supportCode?: () => void;
   },
 ): JSX.Element {
-  const { onCancel, scrollRef, invitation, invite, trade, tradeFrame, fitsTrade, referral, loginReturn } = props;
+  const {
+    onCancel,
+    scrollRef,
+    invitation,
+    invite,
+    trade,
+    tradeFrame,
+    fitsTrade,
+    referral,
+    support,
+    supportCode,
+    loginReturn,
+  } = props;
   const { translate } = useSettingsContext();
   const { navigate } = useNavigation();
   const { txid } = useParams();
@@ -1394,6 +1411,8 @@ export default function ConnectPasskey(
           tradeFrame={tradeFrame}
           fitsTrade={fitsTrade}
           referral={referral}
+          support={support}
+          supportCode={supportCode}
           onCancel={onCancel}
           onRevoked={() => setNotice('The passkey wallet was revoked.')}
         />

@@ -8,7 +8,9 @@ import { isPendingInviteOn } from '../../util/invite-switches';
 import { ConnectProps } from './connect-shared';
 import PasskeyFrameNote from './passkey-frame-note';
 import { WalletReferralSkeleton } from './wallet-referral-skeleton';
+import { preloadWalletSupport, WalletSupport } from './wallet-support';
 import { WalletBuyPreload, WalletTrade, walletTradeFits, walletTradeFrame, type WalletTradeKind } from './wallet-trade';
+import type { SupportPage, WalletSupportActions } from './wallet/passkey-desk';
 import './passkey-fonts.css';
 import './wallet-transfer.css';
 
@@ -46,6 +48,20 @@ export function walletTrade(
   },
 ): JSX.Element {
   return <WalletTrade kind={kind} blockchain={blockchain} onDone={onDone} onBusy={onBusy} onHolding={onHolding} />;
+}
+
+// The support pages of the passkey wallet, handed to the wallet from here, outside the wallet folder: they run on the
+// DFX API (the support exception of the wallet client rule).
+export function walletSupport(page: SupportPage, actions: WalletSupportActions): JSX.Element {
+  return <WalletSupport page={page} actions={actions} />;
+}
+
+// Their code, requested by the wallet as soon as a support page is shown, beside its DFX sign-in. A failed request is
+// not reported here and is forgotten (preloadWalletSupport): the slot (WalletSupport) then requests the code again when
+// it renders. When the slot's own load fails, the slot shows that failure inside the wallet's page with Try again,
+// which builds a new lazy component and so requests the code again; the next support page does the same.
+export function walletSupportCode(): void {
+  preloadWalletSupport().catch(() => undefined);
 }
 
 // The referral link and invitations of the passkey wallet's own page /wallet/referral, handed to the wallet from here
@@ -145,6 +161,8 @@ export function ConnectWrapper(props: ConnectProps): JSX.Element {
             tradeFrame={walletTradeFrame}
             fitsTrade={walletTradeFits}
             referral={walletReferral}
+            support={walletSupport}
+            supportCode={walletSupportCode}
           />
         </>
       );

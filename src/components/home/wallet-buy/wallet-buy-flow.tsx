@@ -48,6 +48,7 @@ export const WALLET_KYC_TEXTS: Record<Exclude<QuoteErrorAction, 'none'>, string>
   recommendation:
     'This purchase needs a recommendation from an existing DFX customer. The wallet cannot record it yet.',
   email: 'This purchase needs your e-mail address. The wallet cannot record it yet.',
+  taxResidence: 'This purchase needs your tax self-certification. The wallet cannot record it yet.',
 };
 
 // Which notice a reason of the API takes, by its code alone: the wallet decides nothing from a KYC level (CONTRIBUTING.md,

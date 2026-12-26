@@ -37,6 +37,7 @@
     "passkey reload": ["passkey-reload"],
     "passkey several wallets": ["passkey-wallets"],
     "passkey sign-in": ["passkey-confirm-request", "passkey-frame-note", "passkey-host", "passkey-new-entry"],
+    "passkey speed-up": ["passkey-speed-up", "src/__fixtures__/wallet-api-planners"],
     "passkey wallet": ["passkey-glyph", "passkey-pull", "passkey-revoke-sheet", "passkey-words-sheet"],
     "payment links": ["payment-status-tile", "stickers."],
     "prd deploy by hand": ["scripts/deploy-prd-by-hand"],
@@ -177,18 +178,20 @@
         "call-queue",
         "chargeback",
         "compliance",
-        "name-check",
+        "pending-review-navigation",
         "pending-reviews",
         "quick-links",
         "recall",
         "recommendation",
         "ref-user-kyc",
+        "review-log",
         "risk-status",
         "sanction",
         "scorechain",
         "staff-action",
         "staff-identity",
         "staff-verified",
+        "transactions-tab",
         "used-ref",
         "user-data",
         "vip-partner"
@@ -244,7 +247,7 @@
       ]
     },
     { "name": "jest/financial dashboard", "tests": ["dashboard"] },
-    { "name": "jest/kyc", "topics": ["kyc capability"], "tests": ["customer-kyc", "kyc-"] },
+    { "name": "jest/kyc", "topics": ["kyc capability"], "tests": ["customer-kyc", "kyc-", "tax-residence"] },
     {
       "name": "jest/navigation and layout",
       "topics": ["widget", "home", "link"],
@@ -267,14 +270,16 @@
     { "name": "jest/passkey desk", "tests": ["passkey-desk"] },
     {
       "name": "jest/passkey fees",
-      "topics": ["passkey cancel"],
+      "topics": ["passkey cancel", "passkey speed-up"],
       "tests": [
         "passkey-cancel",
         "passkey-custom-fee",
         "passkey-fee",
+        "passkey-speed-up",
         "passkey-spendable",
         "passkey-tx-breakdown",
-        "passkey-ultra"
+        "passkey-ultra",
+        "wallet-api-planners"
       ]
     },
     { "name": "jest/passkey lightning", "tests": ["passkey-lightning", "passkey-spark"] },
@@ -382,7 +387,7 @@
     {
       "name": "jest/quotes and orders",
       "topics": ["invoice"],
-      "tests": ["missing-asset", "order-", "quote-", "token-picker", "unknown-recipient"]
+      "tests": ["missing-asset", "order-", "order.hook", "quote-", "token-picker", "unknown-recipient"]
     },
     {
       "name": "jest/realunit",
@@ -516,7 +521,11 @@
       "topics": ["transactions", "invoice", "sepa"],
       "files": ["sepa-misc.spec.ts", "shared/invoices.spec.ts"]
     },
-    { "name": "e2e/kyc", "topics": ["kyc", "download", "link"], "files": ["kyc-continue-race.spec.ts", "kyc.spec.ts"] },
+    {
+      "name": "e2e/kyc",
+      "topics": ["kyc", "download", "link"],
+      "files": ["kyc-continue-race.spec.ts", "kyc-tax-residence.spec.ts", "kyc.spec.ts"]
+    },
     {
       "name": "e2e/lightning",
       "topics": ["passkey lightning"],
@@ -576,7 +585,7 @@
     {
       "name": "e2e/support",
       "topics": ["support", "notes"],
-      "files": ["support-dashboard.spec.ts", "support-debug.spec.ts", "support.spec.ts"]
+      "files": ["support-dashboard.spec.ts", "support-debug.spec.ts", "support-statistics.spec.ts", "support.spec.ts"]
     },
     {
       "name": "e2e/transactions",
@@ -708,6 +717,18 @@
       "files": ["passkey-wallets-recognition.spec.ts", "passkey-wallets-scan.spec.ts", "passkey-wallets.spec.ts"]
     },
     {
+      "name": "e2e/passkey speed-up",
+      "topics": ["passkey speed-up"],
+      "files": [
+        "passkey-speed-up-history.spec.ts",
+        "passkey-speed-up-incoming.spec.ts",
+        "passkey-speed-up-races.spec.ts",
+        "passkey-speed-up-switch.spec.ts",
+        "passkey-speed-up.spec.ts",
+        "passkey-unconfirmed-forward.spec.ts"
+      ]
+    },
+    {
       "name": "e2e/passkey wallet",
       "topics": ["passkey wallet"],
       "files": ["passkey-wallet-buy-paused.spec.ts", "passkey-wallet.spec.ts"]
@@ -764,6 +785,7 @@
       "topics": ["financial dashboard"],
       "files": ["dashboard-financial-kundengelder.spec.ts", "dashboard-financial-log-validity.spec.ts"]
     },
+    { "name": "visual/kyc", "topics": ["kyc"], "files": ["kyc-tax-residence.spec.ts"] },
     {
       "name": "visual/layout",
       "topics": ["navigation and layout", "home", "sitemap"],
@@ -806,7 +828,11 @@
         "wallet-cancel.spec.ts"
       ]
     },
-    { "name": "visual/passkey wallet states", "topics": ["passkey desk"], "files": ["passkey-wallet-states.spec.ts"] },
+    {
+      "name": "visual/passkey wallet states",
+      "topics": ["passkey desk", "passkey speed-up"],
+      "files": ["passkey-wallet-states.spec.ts"]
+    },
     {
       "name": "visual/payment links",
       "topics": ["payment links"],

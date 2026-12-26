@@ -35,7 +35,7 @@
   "walletPullToRefresh": false,
   "walletAssetIcons": false,
   "walletOnchainIcon": false,
-  "walletPasskeyTilePrompt": false,
+  "walletPasskeyTilePrompt": true,
   "rootLoginRedirect": true,
   "walletLoginResilience": false,
   "walletLoginMetrics": false,
@@ -44,5 +44,6 @@
   "walletLoginCreate": false,
   "walletExpertMode": false,
   "walletReferral": false,
-  "complianceBankDataReReview": false
+  "complianceBankDataReReview": false,
+  "walletSupport": false
 }

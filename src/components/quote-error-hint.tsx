@@ -15,8 +15,10 @@ import { useReportDisplayedError } from '../hooks/report-displayed-error.hook';
 import { AlreadyVerifiedLink } from './already-verified-link';
 
 // What a quote error lets the customer do: nothing (a restriction verification does not lift), a video
-// identification, a recommendation, an email, the missing user data, a higher limit, or the KYC process.
-export type QuoteErrorAction = 'none' | 'video' | 'recommendation' | 'email' | 'userData' | 'limit' | 'kyc';
+// identification, a recommendation, an email, the tax self-certification, the missing user data, a higher limit, or
+// the KYC process.
+export type QuoteErrorAction =
+  'none' | 'video' | 'recommendation' | 'email' | 'taxResidence' | 'userData' | 'limit' | 'kyc';
 
 export function quoteErrorAction(error: TransactionError, isComplete: boolean | undefined): QuoteErrorAction {
   switch (error) {
@@ -32,6 +34,8 @@ export function quoteErrorAction(error: TransactionError, isComplete: boolean | 
       return 'recommendation';
     case TransactionError.EMAIL_REQUIRED:
       return 'email';
+    case TransactionError.TAX_RESIDENCE_REQUIRED:
+      return 'taxResidence';
     case TransactionError.KYC_DATA_REQUIRED:
       return 'userData';
     default:
@@ -44,12 +48,14 @@ export const QUOTE_ERROR_ACTION_LABELS: Record<Exclude<QuoteErrorAction, 'none'>
   video: 'Start video identification',
   recommendation: 'Enter recommendation',
   email: 'Enter email',
+  taxResidence: 'Declare tax residence',
   userData: 'Enter user data',
   limit: 'Increase limit',
   kyc: 'Complete KYC',
 };
 
-// Runs the action of a quote error on the existing KYC path: the KYC steps, the profile, or the limit request.
+// Runs the action of a quote error on the existing KYC path: the KYC steps (also the tax self-certification), the
+// profile, or the limit request.
 export function useQuoteErrorActions(): (action: Exclude<QuoteErrorAction, 'none'>) => void {
   const { start, startStep } = useKycHelper();
   const { navigate } = useNavigation();
@@ -61,6 +67,8 @@ export function useQuoteErrorActions(): (action: Exclude<QuoteErrorAction, 'none
         return startStep(KycStepName.RECOMMENDATION);
       case 'email':
         return startStep(KycStepName.CONTACT_DATA);
+      case 'taxResidence':
+        return startStep(KycStepName.TAX_RESIDENCE);
       case 'userData':
         return navigate('/profile', { setRedirect: true });
       case 'limit':
@@ -102,13 +110,17 @@ export function useQuoteErrorText(type: TransactionType): (error: TransactionErr
         );
 
       case TransactionError.RECOMMENDATION_REQUIRED:
-        return translate(
-          'screens/kyc',
-          'To trade, you need a recommendation from an existing DFX customer.',
-        );
+        return translate('screens/kyc', 'To trade, you need a recommendation from an existing DFX customer.');
 
       case TransactionError.EMAIL_REQUIRED:
         return translate('screens/kyc', 'To trade, please enter your email address.');
+
+      case TransactionError.TAX_RESIDENCE_REQUIRED:
+        // the API sends it only while its switch kycTaxResidence is on
+        return translate(
+          'screens/kyc',
+          'To trade, please declare the countries in which you are resident for tax purposes (tax self-certification).',
+        );
 
       case TransactionError.KYC_DATA_REQUIRED:
         return '';
@@ -132,8 +144,8 @@ export function useQuoteErrorText(type: TransactionType): (error: TransactionErr
               type === TransactionType.SELL
                 ? 'your sell transaction volume'
                 : type === TransactionType.SWAP
-                ? 'your swap transaction volume'
-                : 'your credit card transaction volume',
+                  ? 'your swap transaction volume'
+                  : 'your credit card transaction volume',
             ),
             limit: limitToString(defaultLimit),
           },

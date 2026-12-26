@@ -28,6 +28,7 @@ jest.mock('@dfx.swiss/react', () => ({
     VIDEO_IDENT_REQUIRED: 'VideoIdentRequired',
     RECOMMENDATION_REQUIRED: 'RecommendationRequired',
     EMAIL_REQUIRED: 'EmailRequired',
+    TAX_RESIDENCE_REQUIRED: 'TaxResidenceRequired',
     TRADING_NOT_ALLOWED: 'TradingNotAllowed',
     KYC_REQUIRED_INSTANT: 'KycRequiredInstant',
     BANK_TRANSACTION_MISSING: 'BankTransactionMissing',
@@ -35,7 +36,12 @@ jest.mock('@dfx.swiss/react', () => ({
     IBAN_CURRENCY_MISMATCH: 'IbanCurrencyMismatch',
     PAYMENT_METHOD_NOT_ALLOWED: 'PaymentMethodNotAllowed',
   },
-  KycStepName: { RECOMMENDATION: 'Recommendation', CONTACT_DATA: 'ContactData', IDENT: 'Ident' },
+  KycStepName: {
+    RECOMMENDATION: 'Recommendation',
+    CONTACT_DATA: 'ContactData',
+    IDENT: 'Ident',
+    TAX_RESIDENCE: 'TaxResidence',
+  },
   KycStepType: { SUMSUB_VIDEO: 'SumsubVideo' },
   TransactionType: { BUY: 'Buy', SELL: 'Sell', SWAP: 'Swap' },
   Utils: {
@@ -396,6 +402,8 @@ describe('WalletBuyFlow', () => {
     ['VideoIdentRequired', false, WALLET_KYC_TEXTS.video],
     ['RecommendationRequired', false, WALLET_KYC_TEXTS.recommendation],
     ['EmailRequired', false, WALLET_KYC_TEXTS.email],
+    ['TaxResidenceRequired', false, WALLET_KYC_TEXTS.taxResidence],
+    ['TaxResidenceRequired', true, WALLET_KYC_TEXTS.taxResidence],
     [
       'NationalityNotAllowed',
       false,

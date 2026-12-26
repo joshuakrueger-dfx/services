@@ -51,6 +51,7 @@ jest.mock('@dfx.swiss/react', () => ({
     TRADING_NOT_ALLOWED: 'TradingNotAllowed',
     RECOMMENDATION_REQUIRED: 'RecommendationRequired',
     EMAIL_REQUIRED: 'EmailRequired',
+    TAX_RESIDENCE_REQUIRED: 'TaxResidenceRequired',
   },
   VirtualIbanStatus: { ACTIVE: 'Active' },
   useApi: () => ({ call: jest.fn() }),
@@ -265,6 +266,7 @@ describe('classifyBuy', () => {
     [{ error: 'AmountTooLow' }, { kind: 'amount', error: 'AmountTooLow' }],
     [{ error: 'AmountTooHigh' }, { kind: 'amount', error: 'AmountTooHigh' }],
     [{ error: 'KycRequired' }, { kind: 'kyc', error: 'KycRequired' }],
+    [{ error: 'TaxResidenceRequired' }, { kind: 'kyc', error: 'TaxResidenceRequired' }],
     [{ error: 'SomethingNew' }, { kind: 'invalid' }],
     [{ isValid: false }, { kind: 'invalid' }],
     [{ provisionalApproval: true, isValid: false, error: 'KycRequired' }, { kind: 'offer' }],
@@ -986,6 +988,12 @@ describe('useWalletBuyQuote', () => {
     // Asked for with the quote, but a restriction shows none.
     expect(result.current.state).toEqual({ kind: 'kyc', error: 'NationalityNotAllowed' });
     expect(mockReceiveEstimate).toHaveBeenCalledTimes(1);
+
+    // The tax self-certification is a reason of its own, shown without an estimate.
+    mockReceiveFor.mockResolvedValueOnce(quoteOf({ error: 'TaxResidenceRequired' }));
+    act(() => result.current.setAmount('155'));
+    await settle();
+    expect(result.current.state).toEqual({ kind: 'kyc', error: 'TaxResidenceRequired' });
 
     mockReceiveFor.mockResolvedValueOnce(quoteOf({ error: 'LimitExceeded' }));
     mockReceiveEstimate.mockRejectedValueOnce(new Error('down'));
