@@ -5,11 +5,10 @@
  * the config is stubbed or answered by the test: the case reads the answer the app itself loads and checks the screen
  * against it.
  *
- * This file: several networks in each mode, as wallet-api's DEV profile in the harness offers them (Mainnet: Bitcoin,
- * Spark, Lightning; Testnet: Bitcoin Testnet (Mutinynet), Waystone). What it proves: Receive shows the standard choice of
- * exactly the offered networks of the shown mode, with Bitcoin selected after Receive Bitcoin in the choice sheet.
- * The account's stored mode decides which mode shows
- * while both offer networks; a link to a network of the other mode says that it is not available and opens no other
+ * This file: the networks of each mode, as wallet-api's DEV profile in the harness offers them (at most Bitcoin, Spark
+ * and Lightning on Mainnet, Bitcoin Testnet (Mutinynet) and Waystone on Testnet). What it proves: Receive shows the
+ * standard choice of exactly the offered networks of the shown mode; the glass design (switch walletGlassDesign) opens the
+ * first of them at once. The account's stored mode decides which mode shows while both offer networks; a link to a network of the other mode says that it is not available and opens no other
  * network. The case of one network per mode is passkey-wallet-networks.spec.ts.
  *
  * The case follows the switch walletExpertMode of the switch set of the run and records it. While it is off, Receive
@@ -19,7 +18,8 @@
  *
  * Testnet follows the networks wallet-api offers there (Waystone only while its feature waystoneRegtest is on, recorded):
  * with two, Receive shows their choice; with one, it opens that network's deposit view at once, without a choice; with
- * none, the wallet stays on Mainnet.
+ * none, the wallet stays on Mainnet. Mainnet follows its offered networks in the same way; where it offers none, the
+ * wallet shows Testnet, or says that no network is available, and the case ends there.
  *
  * Needs a wallet-api with `networks` (DFXswiss/wallet-api#233): the harness's wallet-api override (full-stack-e2e.yml,
  * input wallet_api). A wallet-api without the field offers no network, and the precondition below fails with that reason.
@@ -54,9 +54,11 @@ const NETWORK_IDS = [
   'Waystone',
 ] as const;
 
+const BITCOIN = 'Bitcoin Onchain';
+
 /** The choice of each network of a mode, by its registry identifier, in the order the choice shows them. */
 const MAINNET_CHOICES: readonly (readonly [string, string])[] = [
-  ['Bitcoin', 'Bitcoin Onchain'],
+  ['Bitcoin', BITCOIN],
   ['Spark', 'Spark'],
   ['Lightning', 'Lightning'],
 ];
@@ -73,43 +75,90 @@ async function inApp(page: Page, path: string): Promise<void> {
   }, path);
 }
 
-/** Of the desk actions, only the choice sheet preselects Bitcoin. A link with ?network=bitcoin does too. */
-async function receiveChoice(page: Page, bitcoin = false): Promise<string[]> {
+/**
+ * Receive with several `names`: none is chosen at first, and the page asks for one. The glass design opens the first one
+ * at once; on Mainnet it calls Bitcoin On-Chain in the choice and names the chosen network by its button alone.
+ */
+async function receiveChoice(page: Page, names: string[]): Promise<void> {
+  const glass = switchOn('walletGlassDesign');
   await chooseDeskAction(page, 'Receive');
   const choice = page.getByRole('group', { name: 'Network' });
   await expect(choice).toBeVisible({ timeout: 60_000 });
-  if (bitcoin) {
-    await expect(page.getByTestId('passkey-deposit-network')).toHaveText('Bitcoin Onchain');
+  const buttons = choice.getByRole('button');
+  await expect(buttons).toHaveText(
+    names.map((name) => (glass && name === BITCOIN ? 'On-Chain' : name)),
+    { timeout: 60_000 },
+  );
+  for (const [index, button] of (await buttons.all()).entries()) {
+    await expect(button).toHaveAttribute('aria-pressed', String(glass && index === 0));
+  }
+  if (!glass) {
+    await expect(page.getByTestId('passkey-network-hint')).toBeVisible();
+    return;
+  }
+  await expect(page.getByTestId('passkey-network-hint')).toHaveCount(0);
+  const named = page.getByTestId('passkey-deposit-network');
+  if (TESTNET_CHOICES.some(([, name]) => name === names[0])) await expect(named).toHaveText(names[0]);
+  else await expect(named).toHaveCount(0);
+  if (names[0] === BITCOIN) {
     await expect(page.getByTestId('passkey-receive-address')).toHaveAttribute('aria-label', /^bc1q/, {
       timeout: 60_000,
     });
-  } else {
-    await expect(page.getByTestId('passkey-network-hint')).toBeVisible();
   }
-  const buttons = choice.getByRole('button');
-  for (const button of await buttons.all()) {
-    const selected = bitcoin && (await button.textContent()) === 'Bitcoin Onchain';
-    await expect(button).toHaveAttribute('aria-pressed', String(selected));
-  }
-  return buttons.allTextContents();
 }
 
 /**
- * Receive of a build without Expert mode, whose Mainnet offers several networks: the choice of their families, Bitcoin
- * by its short name, Spark and Lightning as one choice named by Lightning where wallet-api offers it. Only the choice
- * sheet of the desk (switch walletGlassDesign) preselects Bitcoin.
+ * Receive as the pages of the networks (PasskeyNetworkReceive): with several `names` their choice, with one its deposit
+ * view at once, with none the note that no network is available. No choice and no hint to choose shows for one or none.
  */
-async function expectFamilyChoice(page: Page, networks: Record<string, unknown>, bitcoin: boolean): Promise<void> {
+async function expectReceive(page: Page, names: string[]): Promise<void> {
+  if (names.length > 1) {
+    await receiveChoice(page, names);
+    return;
+  }
   await chooseDeskAction(page, 'Receive');
-  const choice = page.getByTestId('passkey-receive-stage').locator('button[aria-pressed]');
-  const spark = networks.Lightning === true ? 'Lightning' : 'Spark';
-  await expect(choice).toHaveText(['Bitcoin', spark], { timeout: 60_000 });
-  await expect(choice.first()).toHaveAttribute('aria-pressed', String(bitcoin));
-  await expect(choice.last()).toHaveAttribute('aria-pressed', 'false');
+  if (names.length === 1) {
+    await expect(page.getByTestId('passkey-deposit-network')).toHaveText(names[0], { timeout: 60_000 });
+  } else {
+    await expect(page.getByTestId('passkey-no-network')).toHaveText(
+      'No network is available for this wallet right now.',
+      { timeout: 60_000 },
+    );
+  }
   await expect(page.getByRole('group', { name: 'Network' })).toHaveCount(0);
+  await expect(page.getByTestId('passkey-network-hint')).toHaveCount(0);
 }
 
-test.describe('Passkey wallet: the networks wallet-api offers, several per mode (DEV)', () => {
+/**
+ * Receive of a build without Expert mode, whose Mainnet offers several networks or an Ethereum address: the choice of
+ * the families of the offered networks (enabledFamilies of passkey-desk.tsx), Bitcoin by its short name, Spark and
+ * Lightning as one choice named by Lightning where wallet-api offers it. One family alone opens without a choice. Only
+ * the glass design (switch walletGlassDesign) preselects Bitcoin.
+ */
+async function expectFamilyChoice(page: Page, networks: Record<string, unknown>, bitcoin: boolean): Promise<void> {
+  const families: string[] = [];
+  if (networks.Ethereum === true) families.push('EVM');
+  if (networks.Bitcoin === true) families.push('Bitcoin');
+  if (networks.Lightning === true) families.push('Lightning');
+  else if (networks.Spark === true) families.push('Spark');
+  await chooseDeskAction(page, 'Receive');
+  const stage = page.getByTestId('passkey-receive-stage');
+  await expect(stage).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('group', { name: 'Network' })).toHaveCount(0);
+  if (families.length === 1) {
+    for (const name of ['EVM', 'Bitcoin', 'Lightning', 'Spark']) {
+      await expect(stage.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+    return;
+  }
+  const choice = stage.locator('button[aria-pressed]');
+  await expect(choice).toHaveText(families, { timeout: 60_000 });
+  for (const [index, family] of families.entries()) {
+    await expect(choice.nth(index)).toHaveAttribute('aria-pressed', String(bitcoin && family === 'Bitcoin'));
+  }
+}
+
+test.describe('Passkey wallet: the networks wallet-api offers in each mode (DEV)', () => {
   test.beforeEach(async ({ page }) => {
     // Reachable and on wallet-api-dev, also after a case that ended inside a switch of wallet-link-dev.
     await resetWalletLink('dev');
@@ -137,16 +186,23 @@ test.describe('Passkey wallet: the networks wallet-api offers, several per mode 
     expect(Object.keys(networks).sort()).toEqual([...NETWORK_IDS].sort());
     const offered = (choices: readonly (readonly [string, string])[]) =>
       choices.filter(([id]) => networks[id] === true).map(([, name]) => name);
-    // The precondition, as wallet-api's DEV profile in the harness answers it: several networks on Mainnet.
-    expect(offered(MAINNET_CHOICES).length, 'several networks on Mainnet').toBeGreaterThan(1);
+    const mainnet = offered(MAINNET_CHOICES);
+    const testnet = offered(TESTNET_CHOICES);
     // Without its feature waystoneRegtest wallet-api offers no Waystone, whatever its network switch says.
     const features = await walletApiFeatures('dev');
     if (!followWalletApiFeature(features, 'waystoneRegtest')) expect(networks.Waystone).toBe(false);
 
-    // The stored mode Mainnet (no Expert mode yet): its offered networks, as the standard choice while walletExpertMode is
-    // on, else as the choice of their families.
+    // The stored mode Mainnet (no Expert mode yet): its offered networks, as the pages of the networks while
+    // walletExpertMode is on or Mainnet has at most one and no Ethereum address, else as the choice of their families
+    // (networkPages of passkey-desk.tsx).
     const bitcoin = switchOn('walletGlassDesign') && networks.Bitcoin === true;
-    if (expertMode) expect(await receiveChoice(page, bitcoin)).toEqual(offered(MAINNET_CHOICES));
+    const ethereum = networks.Ethereum === true;
+    if (mainnet.length === 0 && !ethereum) {
+      // Mainnet offers nothing: the wallet shows the networks of Testnet, or that there is none.
+      await expectReceive(page, testnet);
+      return;
+    }
+    if (expertMode || (mainnet.length < 2 && !ethereum)) await expectReceive(page, mainnet);
     else await expectFamilyChoice(page, networks, bitcoin);
     // A link to a network of Testnet: not available here, and no network of Mainnet opens in its place.
     await inApp(page, '/wallet/receive?network=waystone');
@@ -174,7 +230,8 @@ test.describe('Passkey wallet: the networks wallet-api offers, several per mode 
         await expect(sendNetworks).toHaveAttribute('data-network', 'bitcoin');
       } else {
         await expect(page.getByTestId('passkey-send-unavailable')).toHaveText(
-          'Bitcoin Onchain is not available for this wallet right now.',
+          // The glass design names the kinds of an address only on Receive.
+          `${switchOn('walletGlassDesign') ? 'Bitcoin' : BITCOIN} is not available for this wallet right now.`,
         );
       }
       await page.goBack();
@@ -199,26 +256,16 @@ test.describe('Passkey wallet: the networks wallet-api offers, several per mode 
     }
 
     // The account chooses Testnet in the settings: exactly its offered networks in the asset list (expectTestnet).
-    const testnet = offered(TESTNET_CHOICES);
-    const rows = await enterTestnet(page);
-    expect(rows).toHaveLength(testnet.length);
+    expect(await enterTestnet(page)).toHaveLength(testnet.length);
     if (testnet.length === 0) {
       // Testnet offers nothing, so the wallet shows Mainnet's networks.
-      expect(await receiveChoice(page, bitcoin)).toEqual(offered(MAINNET_CHOICES));
+      await expectReceive(page, mainnet);
       return;
     }
-    if (testnet.length === 1) {
-      // The one network of Testnet: its deposit view at once, no choice and no hint to choose.
-      await chooseDeskAction(page, 'Receive');
-      await expect(page.getByTestId('passkey-deposit-network')).toHaveText(testnet[0], { timeout: 60_000 });
-      await expect(page.getByRole('group', { name: 'Network' })).toHaveCount(0);
-      await expect(page.getByTestId('passkey-network-hint')).toHaveCount(0);
-    } else {
-      expect(await receiveChoice(page)).toEqual(testnet);
-    }
+    await expectReceive(page, testnet);
     // The Bitcoin address page and a link to a network of Mainnet: not available on Testnet, nothing else opens.
     for (const [path, label] of [
-      ['/wallet/receive/address', 'Bitcoin Onchain'],
+      ['/wallet/receive/address', BITCOIN],
       ['/wallet/send?network=spark', 'Spark'],
     ] as const) {
       await inApp(page, path);

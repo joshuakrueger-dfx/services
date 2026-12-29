@@ -82,7 +82,7 @@ const NETWORK_IDS = [
 
 type Networks = Record<(typeof NETWORK_IDS)[number], boolean>;
 
-/** What Receive and Send say where the build refuses the chain of the session. */
+/** What Receive says where the build refuses the chain of the session, and Send without the glass design. */
 const BITCOIN_UNAVAILABLE = 'Bitcoin Onchain is not available for this wallet right now.';
 
 /**
@@ -194,7 +194,10 @@ test.describe('Passkey wallet: the networks wallet-api offers, one on Mainnet', 
     if (chainServed) {
       await expect(page.getByRole('button', { name: 'Paste', exact: true })).toBeVisible({ timeout: 30_000 });
     } else {
-      await expect(page.getByTestId('passkey-send-unavailable')).toHaveText(BITCOIN_UNAVAILABLE, { timeout: 30_000 });
+      await expect(page.getByTestId('passkey-send-unavailable')).toHaveText(
+        switchOn('walletGlassDesign') ? 'Bitcoin is not available for this wallet right now.' : BITCOIN_UNAVAILABLE,
+        { timeout: 30_000 },
+      );
       await expect(page.getByRole('button', { name: 'Paste', exact: true })).toHaveCount(0);
     }
 

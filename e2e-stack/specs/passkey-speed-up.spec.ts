@@ -588,7 +588,8 @@ test.describe('Passkey wallet: speed up a sale with wallet-api', () => {
   const SALE_TEXT = {
     title: 'Sale of Bitcoin',
     row: 'Sold',
-    waiting: 'Sale waits for confirmation',
+    // Without the glass design, and in it.
+    waiting: /Sale waits for confirmation|Bitcoin sent to DFX|Waiting for the Bitcoin network/,
     speedingUp: 'Sale is being sped up…',
     confirmed: 'Sale confirmed, DFX is processing it',
     pending: 'A faster version of this sale is being sent. It waits for confirmation.',
@@ -601,7 +602,7 @@ test.describe('Passkey wallet: speed up a sale with wallet-api', () => {
     test.skip(!(await speedUpFeatureOn()), SWITCH_OFF_HERE);
   });
 
-  function saleRow(page: Page, status?: string): Locator {
+  function saleRow(page: Page, status?: string | RegExp): Locator {
     const rows = page.getByRole('region', { name: 'History' }).getByRole('button').filter({ hasText: SALE_TEXT.row });
     return status === undefined ? rows : rows.filter({ hasText: status });
   }

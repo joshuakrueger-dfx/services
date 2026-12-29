@@ -554,7 +554,7 @@ export async function recoveryWords(page: Page, password?: string): Promise<stri
  */
 export async function bitcoinReceiveAddress(receive: Locator): Promise<Locator> {
   const address = receive.getByTestId('passkey-receive-address');
-  const bitcoinChoice = receive.locator('button[aria-pressed]', { hasText: /^Bitcoin/ });
+  const bitcoinChoice = receive.locator('button[aria-pressed]', { hasText: /^(Bitcoin|On-Chain)/ });
   await expect(address.or(bitcoinChoice).first()).toBeVisible({ timeout: 30_000 });
   if ((await bitcoinChoice.count()) > 0) {
     await expect(async () => {
@@ -588,7 +588,7 @@ export async function backToDesk(page: Page, title: string): Promise<void> {
 }
 
 /** The selection the glass design shows behind Receive or Send. */
-function deskChoice(page: Page, action: 'Receive' | 'Send'): Locator {
+export function deskChoice(page: Page, action: 'Receive' | 'Send'): Locator {
   return walletPage(page, action).locator('.passkey-action-choice');
 }
 
@@ -661,6 +661,31 @@ export async function openSellFromDesk(page: Page): Promise<void> {
   await deskChoice(page, 'Send')
     .getByRole('button', { name: /^Sell / })
     .click({ timeout: 30_000 });
+}
+
+/** The page a sale of openSellFromDesk was opened from: the selection in the glass design, the camera page without it. */
+export async function expectSellOrigin(page: Page): Promise<void> {
+  if (glassOn()) {
+    await expect(page).toHaveURL(/\/wallet\/send\/choice(\?|$)/, { timeout: 30_000 });
+    await expect(deskChoice(page, 'Send')).toBeVisible();
+  } else await expect(page).toHaveURL(/\/wallet\/send(\?|$)/, { timeout: 30_000 });
+}
+
+/** From there (expectSellOrigin) back to the desk. */
+export async function leaveSellOrigin(page: Page): Promise<void> {
+  await expectSellOrigin(page);
+  if (!glassOn()) return backToDesk(page, 'Send');
+  await walletPage(page, 'Send').getByRole('button', { name: 'Back' }).click();
+  await expectDesk(page);
+}
+
+/** From there (expectSellOrigin) into the sale again. */
+export async function reopenSell(page: Page): Promise<void> {
+  await expectSellOrigin(page);
+  const sell = glassOn()
+    ? deskChoice(page, 'Send').getByRole('button', { name: /^Sell / })
+    : walletPage(page, 'Send').getByRole('button', { name: 'To bank', exact: true });
+  await sell.click();
 }
 
 /**
