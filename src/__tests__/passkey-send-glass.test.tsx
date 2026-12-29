@@ -305,11 +305,15 @@ describe('the form', () => {
     await open({ availableSats: undefined });
     expect(screen.queryByTestId('passkey-send-unit')).toBeNull();
     expect(screen.queryByTestId('passkey-send-available')).toBeNull();
-    // The balance is not known: the form names no figure for everything, above all no zero.
-    expect(screen.getByTestId('passkey-send-amount')).toHaveTextContent('CHF 0.00');
+  });
+
+  it('names no value for everything while the balance is not known', async () => {
+    await open({ fiat: chf(), availableSats: undefined });
+    expect(amount()).toHaveAccessibleName('Amount (BTC)');
+    expect(screen.getByText('≈ CHF 0.00')).toBeInTheDocument();
     await press('Send everything');
     expect(amount()).toHaveValue('');
-    expect(screen.getByTestId('passkey-send-amount')).not.toHaveTextContent('CHF 0.00');
+    expect(screen.queryByText('≈ CHF 0.00')).toBeNull();
   });
 
   it('names no BTC for everything while the balance is not known', async () => {
