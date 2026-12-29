@@ -171,6 +171,23 @@ const PAYMENT = {
   parentTxid: null,
 };
 
+// Pages with a frame of their own each: a trade, a page of the settings, a selection, a transaction and a DFX page.
+export async function walkBackButtons(page: Page, look: Look): Promise<void> {
+  await openWalletBuy(page, 'ok');
+  await look('/wallet/buy');
+  await installDfx(page);
+  for (const [path, title] of [
+    ['/wallet/words', 'Recovery words'],
+    ['/wallet/receive/choice', 'Receive'],
+    [`/wallet/tx/${DESK_RECEIVED.txid}`, 'Received Bitcoin'],
+    ['/wallet/referral', 'Recommendations'],
+  ]) {
+    await goTo(page, path);
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await look(path);
+  }
+}
+
 export const WALLET_WALKS: Record<string, (page: Page, look: Look) => Promise<void>> = {
   'the sign-in': async (page, look) => {
     await openDesk(page, 'unlocked', true);
@@ -430,6 +447,9 @@ export const WALLET_WALKS: Record<string, (page: Page, look: Look) => Promise<vo
     const referral = region(page, 'Recommendations');
     await expect(referral.getByRole('button', { name: 'Create Invitation' })).toBeVisible();
     await look('recommendations');
+    await referral.getByRole('button', { name: 'Create Invitation' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Create Invitation' })).toBeVisible();
+    await look('create invitation');
   },
 
   'the hardware wallets': async (page, look) => {

@@ -5,7 +5,7 @@ import { openDesk, registerThroughGuidance, SEND_DESTINATION } from './helpers/p
 import { TO_REVIEW, enterSendAddress, openCameraFixture, openSendForm } from './helpers/passkey-spec';
 import { openWalletBuy } from './helpers/wallet-buy-fixtures';
 import { openWalletSell, SELL_PAYABLE } from './helpers/wallet-sell-fixtures';
-import { WALLET_WALKS } from './helpers/wallet-walk';
+import { WALLET_WALKS, walkBackButtons } from './helpers/wallet-walk';
 
 /**
  * The glass design of the wallet (switch walletGlassDesign, on in test.json, which this gate builds with), measured in
@@ -289,7 +289,7 @@ test.describe('Buy and Sell in the glass design', () => {
     await expect(main).toBeDisabled();
     // The disabled main button of the other glass pages, whose text keeps a contrast of 4.5:1.
     const fill = await fillOf(main);
-    expect(fill.color).toBe('rgb(232, 237, 244)');
+    expect(fill.color).toBe('rgb(227, 227, 233)');
     expect(fill.image).not.toContain('linear-gradient');
     await expect(main).toHaveCSS('color', 'rgb(86, 97, 116)');
   });
@@ -364,6 +364,29 @@ async function readQr(page: Page, tile: Locator): Promise<string | undefined> {
   }, picture);
   return jsQR(new Uint8ClampedArray(Buffer.from(pixels, 'base64')), width, height)?.data;
 }
+
+test.describe('the way back', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  for (const { width, height, top, left } of [
+    { width: 1280, height: 720, top: 24, left: undefined },
+    { width: 390, height: 844, top: 12, left: 16 },
+  ]) {
+    test(`Back stands at the same place on every page at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const found: Record<string, { left: number; top: number }> = {};
+      await walkBackButtons(page, async (path) => {
+        await layoutAtRest(page);
+        const { x, y } = await boxOf(page.locator('[data-glass="back"]'));
+        found[path] = { left: Math.round(x), top: Math.round(y) };
+      });
+      const paths = Object.keys(found);
+      expect(paths).toHaveLength(5);
+      const place = { left: left ?? found[paths[0]].left, top };
+      expect(found).toEqual(Object.fromEntries(paths.map((path) => [path, place])));
+    });
+  }
+});
 
 test.describe('Fields and quiet buttons', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
