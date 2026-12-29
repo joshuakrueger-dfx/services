@@ -23,7 +23,7 @@ import { FitScreen } from '../wallet-trade-kit/fit-screen';
 import { SegmentFrame, TradeFormFrame } from '../wallet-trade-kit/form-frame';
 import { RateDisclosure } from '../wallet-trade-kit/rate-disclosure';
 import { TradeSignInFrame as SignInFrame } from '../wallet-trade-kit/sign-in-frame';
-import { CheckIcon, CopyIcon, SwapIcon } from '../wallet-trade-kit/trade-icons';
+import { CheckIcon, ClockIcon, CopyIcon, SwapIcon } from '../wallet-trade-kit/trade-icons';
 import {
   AmountCard,
   CardArrow,
@@ -1134,8 +1134,14 @@ function BuyTransfer({
       {buy.remittanceInfo ? (
         glass ? (
           <span>
-            {t('Transfer the amount with these details through your bank.')}{' '}
-            <strong>{t('The remittance info is important!')}</strong>
+            {t(
+              qrShown
+                ? 'Scan the code with your banking app.'
+                : 'Transfer the amount with these details through your bank.',
+            )}{' '}
+            <strong>
+              {t(qrShown ? 'Check the remittance info, it is important!' : 'The remittance info is important!')}
+            </strong>
           </span>
         ) : (
           <strong>{t('The remittance info is important.')}</strong>
@@ -1268,6 +1274,8 @@ function BuyDone({ done, onDone }: { done: Done; onDone: () => void }): JSX.Elem
   const { user } = useUserContext();
   const glass = useContext(GlassDesignContext) !== null;
   const { buy, result } = done;
+  // Glass design: nothing has arrived yet, so it names the transfer and shows a clock, not a check.
+  const onItsWay = glass && result === 'confirmed';
   const t = (text: string, values?: Record<string, string | number>) => translate('screens/buy', text, values);
   const values = {
     // The amount of the transfer (the requested one), as the transfer showed it.
@@ -1280,11 +1288,15 @@ function BuyDone({ done, onDone }: { done: Done; onDone: () => void }): JSX.Elem
       testId="wallet-buy-done"
       main={
         <div className="wtk-done" role="status">
-          <div className="wtk-done-check">
-            <CheckIcon size={24} strokeWidth={2.4} />
-          </div>
+          <div className="wtk-done-check">{onItsWay ? <ClockIcon /> : <CheckIcon size={24} strokeWidth={2.4} />}</div>
           <h2 className="wtk-done-title">
-            {t(result === 'confirmed' ? 'Purchase confirmed' : 'Purchase confirmed before')}
+            {t(
+              onItsWay
+                ? 'Transfer on its way'
+                : result === 'confirmed'
+                  ? 'Purchase confirmed'
+                  : 'Purchase confirmed before',
+            )}
           </h2>
           <div className="wtk-done-amount" data-fit-text>
             ≈ {cryptoAmount(buy.estimatedAmount)} {buy.asset.name}

@@ -36,7 +36,7 @@ import { useLiveVersion } from './passkey-live';
 import { fiatKey, isWalletCurrency, readWalletCurrency, type WalletCurrency } from './passkey-price';
 import { SALE_PAYOUT_ACCOUNT, SALE_PROCEEDS, SALE_PROCEEDS_ABOUT } from './passkey-sale';
 import { getOpenPasskey } from './passkey-session';
-import PasskeyTxPending, { type KnownTransaction } from './passkey-tx-pending';
+import PasskeyTxPending, { TX_CARD, type KnownTransaction } from './passkey-tx-pending';
 import { createWalletClient } from './wallet-client';
 
 export const ENTRY_LOAD_ERROR = 'Could not load the transaction.';
@@ -304,6 +304,7 @@ function EntryFacts({
   receiptError?: string;
   onReceipt: () => void;
 }): JSX.Element {
+  const glass = useContext(GlassDesignContext);
   // A failed or returned entry shows what it paid, and what came back as a fact of its own.
   const split = entryLegs(entry);
   const crypto = legsText(split.legs);
@@ -374,13 +375,15 @@ function EntryFacts({
   return (
     <>
       <p className={`mt-4 break-words text-3xl font-bold ${pending ? TONES.pending : ''}`}>{crypto || fiat}</p>
-      <dl className="mt-6 overflow-hidden rounded-[16px] bg-dfxGray-300">
+      <dl className={glass ? TX_CARD : 'mt-6 overflow-hidden rounded-[16px] bg-dfxGray-300'}>
         {facts.map((fact, index) => (
           <div
             key={`${fact.label}:${index}`}
-            className="flex min-h-[52px] items-center justify-between gap-3 border-b border-white px-4 py-3"
+            className={
+              glass ? undefined : 'flex min-h-[52px] items-center justify-between gap-3 border-b border-white px-4 py-3'
+            }
           >
-            <dt className="text-dfxGray-800">{fact.label}</dt>
+            <dt className={glass ? undefined : 'text-dfxGray-800'}>{fact.label}</dt>
             <dd className={`break-all text-right font-semibold ${fact.tone ? TONES[fact.tone] : ''}`}>{fact.value}</dd>
           </div>
         ))}

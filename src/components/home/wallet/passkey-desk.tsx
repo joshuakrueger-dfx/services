@@ -2857,8 +2857,8 @@ export default function PasskeyDesk({
     // The referral page is in the wallet font like the desk itself, its sheet and its sign-in states included, and on a
     // phone its title bar keeps the distance from the top edge of passkey-page-top (wallet-transfer.css) in every state.
     const choice = current === 'receive-choice' || current === 'send-choice';
-    const step = isSettingsPage(current);
-    const pageFont = `${current === 'referral' ? ' passkey-page-top' : ''}${choice ? ' passkey-choice-main' : ''}${
+    const step = isSettingsPage(current) || (glass !== null && current === 'referral');
+    const pageFont = `${current === 'referral' && !glass ? ' passkey-page-top' : ''}${choice ? ' passkey-choice-main' : ''}${
       step ? ' passkey-step-main' : ''
     }${current === 'referral' || choice || step ? ' [font-family:var(--passkey-font)]' : ''}`;
     // Rendered before the toast below, so it knows whether the failed config read stands in the frame.
@@ -2977,7 +2977,7 @@ export default function PasskeyDesk({
       target,
       entry && !page
         ? knownEntry(entry, translateHome, locale)
-        : account && knownBitcoinTx(account, target, opaqueIds, translateHome, locale),
+        : account && knownBitcoinTx(account, target, opaqueIds, translateHome, locale, glass !== null),
     );
     if (page) openPayment(page);
     else navigate(walletTxPath(id));

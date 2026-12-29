@@ -3407,11 +3407,12 @@ export function PasskeySendPanel({
               ]
             : [],
           onUnit: (next) => enterIn(next === 'BTC' ? 'btc' : (next as WalletCurrency)),
-          error: dust
-            ? t(AMOUNT_BELOW_DUST, { amount: shownAmount(dustLimit as number) })
-            : overBalance
-              ? t(OVER_BALANCE)
-              : undefined,
+          error:
+            dust && satsAmount !== '0'
+              ? t(AMOUNT_BELOW_DUST, { amount: shownAmount(dustLimit as number) })
+              : overBalance
+                ? t(OVER_BALANCE)
+                : undefined,
           missing: satsAmount === undefined || satsAmount === '0',
           counter: fiatUnit ? (
             <p data-testid="passkey-amount-btc">

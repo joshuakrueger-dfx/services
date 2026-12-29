@@ -626,6 +626,31 @@ describe('PasskeyBusinessDetail', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Swapped');
   });
 
+  it('gives the loading and the loaded entry the same card in the glass design', async () => {
+    const later = deferred<BusinessDetail>();
+    mockUseWalletApi.mockReturnValue(client({ getHistoryEntry: jest.fn().mockReturnValue(later.promise) }));
+    render(
+      <GlassDesignContext.Provider value={{ current: new Set<string>() }}>
+        <PasskeyBusinessDetail
+          id="h1"
+          known={knownEntry(swap, (key) => key, 'en-US')}
+          onBack={onBack}
+          fallback={<p>Bitcoin transaction</p>}
+        />
+      </GlassDesignContext.Provider>,
+    );
+    await act(async () => undefined);
+    const card = () => {
+      const list = screen.getByRole('main').querySelector('dl') as HTMLElement;
+      return [list, list.children[0], list.querySelector('dt')].map((element) => element?.className);
+    };
+    const before = card();
+    expect(before).toEqual(['passkey-row-card passkey-values mt-6', '', '']);
+    await act(async () => later.resolve(swap));
+    expect(screen.queryByTestId('passkey-tx-pending')).not.toBeInTheDocument();
+    expect(card()).toEqual(before);
+  });
+
   it('shows what the history row knew at once, and lets the loaded entry replace it', async () => {
     const later = deferred<BusinessDetail>();
     mockUseWalletApi.mockReturnValue(client({ getHistoryEntry: jest.fn().mockReturnValue(later.promise) }));

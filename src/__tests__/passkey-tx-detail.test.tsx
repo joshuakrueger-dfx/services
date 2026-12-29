@@ -199,14 +199,61 @@ describe('PasskeyTxDetail', () => {
 
   // What the history row hands to this page (knownBitcoinTx), as this page shows it once loaded.
   describe('opened from its history row', () => {
-    const known = (id: string, history: unknown[], payments: Record<string, unknown> = {}, opaque = false) =>
+    const known = (
+      id: string,
+      history: unknown[],
+      payments: Record<string, unknown> = {},
+      opaque = false,
+      glass = false,
+    ) =>
       knownBitcoinTx(
         { balance: {}, addresses: [], history, historyComplete: true, ...payments } as never,
         id,
         opaque,
         (key, values) => key.replace(/{{(\w+)}}/g, (_match, name: string) => String(values?.[name])),
         'en-US',
+        glass,
       );
+
+    // Glass design: nothing moves or changes its words when the answer is in.
+    it.each([
+      ['a payment in a block', 'in1', [incoming], {}],
+      ['a payment that comes in', 'in1', [{ ...incoming, confirmed: false, confirmations: 0, time: null }], {}],
+      ['a payment this wallet sent', 'p1', [], { outgoing: [payment('p1', 'broadcast')] }],
+      ['a payment wallet-api still sends', 'q1', [], { outgoing: [payment('q1', 'queued')] }],
+    ])('shows %s in the glass design as its loaded page does', async (_name, id, history, payments) => {
+      const loaded = deferred<unknown>();
+      mockGetAccount.mockImplementation(() => loaded.promise);
+      open();
+      render(
+        <GlassDesignContext.Provider value={{ current: new Set<string>() }}>
+          <PasskeyTxDetail
+            id={id}
+            known={known(id, history, payments, false, true)}
+            onBack={onBack}
+            onUnknown={onUnknown}
+          />
+        </GlassDesignContext.Provider>,
+      );
+      await act(async () => undefined);
+      const main = screen.getByRole('main');
+      const page = () => ({
+        title: screen.getByRole('heading', { level: 1 }).textContent,
+        amount: main.querySelector('p.text-3xl')?.textContent,
+        note: main.querySelector('.passkey-tx-note')?.textContent,
+        card: main.querySelector('dl')?.className,
+        facts: Array.from(main.querySelectorAll('dl > div'))
+          .slice(0, 2)
+          .map((line) => `${line.className}|${line.textContent}`),
+      });
+      const before = page();
+      expect(screen.getByTestId('passkey-tx-pending')).toBeInTheDocument();
+      await act(async () =>
+        loaded.resolve({ ...(await answer(history as never)('Bitcoin', { receiveAddresses: [] })), ...payments }),
+      );
+      expect(screen.queryByTestId('passkey-tx-pending')).not.toBeInTheDocument();
+      expect(page()).toEqual(before);
+    });
 
     it('shows title, amount, status and date at once, and lets the loaded answer replace them', async () => {
       const account = deferred<unknown>();

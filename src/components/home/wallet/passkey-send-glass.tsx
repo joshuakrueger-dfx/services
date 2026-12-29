@@ -4,6 +4,7 @@ import { FitScreen } from '../wallet-trade-kit/fit-screen';
 import { CheckIcon } from '../wallet-trade-kit/trade-icons';
 import { AmountCard, CardArrow, CardNote, FixedUnit, Segment } from '../wallet-trade-kit/trade-parts';
 import { addressGroups, shortMiddle } from './passkey-bitcoin';
+import { GlassIcon } from './passkey-glass/page-parts';
 
 // The pages of a Bitcoin send in the glass design, built like Buy and Sell: the form with the cards "You send" and "To",
 // the review and the result. They only show and collect; what a text pays, what an amount is worth, the fees and the
@@ -17,23 +18,6 @@ export const NO_BALANCE = 'You have no balance yet';
 
 const SMALL_BUTTON =
   'passkey-send-small flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-[12px] text-sm font-semibold';
-
-function Icon({ path }: { path: string }): JSX.Element {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-5 w-5 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={path} />
-    </svg>
-  );
-}
 
 export interface SendAmountField {
   value: string;
@@ -252,7 +236,7 @@ export function PasskeySendForm({
                     disabled={address.checking || busy}
                     onClick={() => void paste()}
                   >
-                    <Icon path="M9 4h6v3H9zM7 5H5v15h14V5h-2" />
+                    <GlassIcon path="M9 4h6v3H9zM7 5H5v15h14V5h-2" className="h-5 w-5 shrink-0" />
                     {t('Paste')}
                   </button>
                   <button
@@ -261,7 +245,10 @@ export function PasskeySendForm({
                     disabled={address.checking || busy}
                     onClick={address.onScan}
                   >
-                    <Icon path="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 12h10" />
+                    <GlassIcon
+                      path="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 12h10"
+                      className="h-5 w-5 shrink-0"
+                    />
                     {t('Scan')}
                   </button>
                 </div>
@@ -336,7 +323,7 @@ export function SendReviewCards({
         </AmountCard>
       ) : null}
       <AmountCard label={translate('screens/home', 'To')} labelId="passkey-review-to-label">
-        <p className="passkey-send-address wtk-mono" aria-label={address} data-testid="passkey-review-to">
+        <p role="group" aria-label={address} className="passkey-send-address wtk-mono" data-testid="passkey-review-to">
           {addressGroups(address).join(' ')}
         </p>
       </AmountCard>
@@ -393,7 +380,10 @@ export function SendFacts({ facts }: { facts: SendFact[] }): JSX.Element {
                 {copy.shown ?? value}
               </span>
               <button type="button" className="wtk-copy" aria-label={copy.label} onClick={copy.onCopy}>
-                <Icon path={copy.copied ? 'M5 12l5 5 9-10' : 'M9 9h10v10H9zM5 15V5h10'} />
+                <GlassIcon
+                  path={copy.copied ? 'M5 12l5 5 9-10' : 'M9 9h10v10H9zM5 15V5h10'}
+                  className="h-5 w-5 shrink-0"
+                />
               </button>
             </dd>
           ) : (

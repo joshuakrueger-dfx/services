@@ -1,4 +1,5 @@
-import type { JSX } from 'react';
+import { type JSX, useContext } from 'react';
+import { GlassDesignContext } from './passkey-glass/context';
 
 // What the history row a transaction was opened from showed of it, translated and formatted. ConnectPasskey keeps it in
 // memory only, for the page the row opened; nothing of it goes into the address, the browser history or a store.
@@ -14,7 +15,12 @@ export interface KnownTransaction {
   date?: string;
   // The page has a line of the state DFX reports between the status and the date.
   dfxStatus?: boolean;
+  // Glass design: the page has a sentence below the amount, that the network still confirms the transaction.
+  note?: string;
 }
+
+// Glass design: the card with the facts of a transaction.
+export const TX_CARD = 'passkey-row-card passkey-values mt-6';
 
 const TONES = {
   pending: 'text-[#8A5A00]',
@@ -45,6 +51,7 @@ export default function PasskeyTxPending({
   dateLabel: string;
   t: (key: string) => string;
 }): JSX.Element {
+  const glass = useContext(GlassDesignContext);
   const facts: { label?: string; value?: string; tone?: 'pending' | 'failed' }[] = [
     { label: t('Status'), value: known?.status, tone: known?.statusTone },
     ...(known?.dfxStatus ? [{ label: t('DFX status') }] : []),
@@ -65,17 +72,20 @@ export default function PasskeyTxPending({
         {known?.amount || <Bar width="w-48" tone="bg-dfxGray-300" />}
       </p>
       {known?.proceeds && <p className="mt-1 text-xl font-semibold">{known.proceeds}</p>}
+      {known?.note && <p className="passkey-tx-note">{known.note}</p>}
       <dl
         aria-busy="true"
         data-testid="passkey-tx-pending"
-        className="mt-6 overflow-hidden rounded-[16px] bg-dfxGray-300"
+        className={glass ? TX_CARD : 'mt-6 overflow-hidden rounded-[16px] bg-dfxGray-300'}
       >
         {facts.map((fact, index) => (
           <div
             key={index}
-            className="flex min-h-[52px] items-center justify-between gap-3 border-b border-white px-4 py-3"
+            className={
+              glass ? undefined : 'flex min-h-[52px] items-center justify-between gap-3 border-b border-white px-4 py-3'
+            }
           >
-            <dt className="text-dfxGray-800">{fact.label ?? <Bar width="w-24" />}</dt>
+            <dt className={glass ? undefined : 'text-dfxGray-800'}>{fact.label ?? <Bar width="w-24" />}</dt>
             <dd className={`break-all text-right font-semibold ${fact.tone ? TONES[fact.tone] : ''}`}>
               {fact.value ?? <Bar width="w-28" />}
             </dd>

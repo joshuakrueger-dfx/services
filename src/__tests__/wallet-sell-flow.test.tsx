@@ -895,6 +895,17 @@ describe('WalletSellFlow', () => {
 describe('WalletSellFlow in the glass design', () => {
   beforeEach(() => (glass = true));
   afterEach(() => (glass = false));
+
+  it.each([
+    ['broadcast', 'Bitcoin sent to DFX', 'Waiting for the Bitcoin network'],
+    ['queued', 'Sale is being sent to DFX', 'Payout in preparation'],
+    ['confirmed', 'Sale confirmed, DFX is processing it', 'Payout in preparation'],
+  ])('names a sale whose payment is %s', async (status, title, state) => {
+    mockStatus.mockResolvedValue(status);
+    show(quote(), payment({ isTxDone: true, confirmedPaymentInfo: sale(), sellTxId: 'txid-1' }));
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.getByRole('status').querySelector('.wtk-status')).toHaveTextContent(state);
+  });
   const note = () => screen.getByTestId('wallet-sell-amount-note');
   const field = () => screen.getByRole('textbox', { name: 'You sell' });
 

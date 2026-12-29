@@ -3972,6 +3972,15 @@ describe('PasskeyDesk', () => {
       }
     });
 
+    it('gives the referral page the frame of the other glass pages in the glass design', async () => {
+      mockOwnSession = true;
+      open();
+      await renderDesk({ referral: referralSlot }, '/wallet/referral', true);
+      const main = screen.getByTestId('referral-content').closest('main');
+      expect(main).toHaveClass('passkey-step-main');
+      expect(main).not.toHaveClass('passkey-page-top');
+    });
+
     it('frames nothing on the page without its content', async () => {
       mockOwnSession = true;
       open();

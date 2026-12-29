@@ -166,6 +166,9 @@ describe('the form', () => {
     expect(amountNote()).toHaveTextContent("You don't have that much available");
     await type(amount(), '0.00000001');
     expect(amountNote()).toHaveTextContent('0.00000294 BTC');
+    // Zero is no amount, not one that is too small.
+    await type(amount(), '0');
+    expect(amountNote()).toHaveTextContent('Enter an amount');
     expect(screen.getByRole('button', { name: 'Continue to review' })).toBeDisabled();
     expect(send).not.toHaveBeenCalled();
   });
@@ -388,7 +391,7 @@ describe('review and result', () => {
     const review = screen.getByTestId('passkey-send-review');
     expect(within(review).getByTestId('passkey-review-amount')).toHaveTextContent('0.00015 BTC');
     expect(within(review).getByTestId('passkey-review-fiat')).toHaveTextContent('≈ CHF 12.00');
-    expect(within(review).getByTestId('passkey-review-to')).toHaveAttribute('aria-label', ADDR);
+    expect(within(review).getByRole('group', { name: ADDR })).toHaveAttribute('data-testid', 'passkey-review-to');
     expect(within(review).getByTestId('passkey-review-fee')).toHaveTextContent('0.00000282 BTC');
     expect(within(review).getByText('≈ CHF 0.23')).toBeInTheDocument();
     expect(review).not.toHaveTextContent('0.00015282');

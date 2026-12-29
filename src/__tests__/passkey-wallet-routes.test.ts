@@ -107,7 +107,7 @@ describe('passkey wallet routes', () => {
     expect([WALLET_TITLES.wallets, WALLET_TITLES.words, WALLET_TITLES.exit, WALLET_TITLES.revoke]).toEqual([
       'Wallets',
       'Recovery words',
-      'Open your wallet outside DFX',
+      'Open in another app',
       'Block passkey',
     ]);
     const pages = Object.keys(WALLET_PATHS) as (keyof typeof WALLET_PATHS)[];

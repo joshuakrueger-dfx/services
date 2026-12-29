@@ -2401,6 +2401,22 @@ describe('WalletBuyFlow in the glass design', () => {
   const note = () => screen.getByTestId('wallet-buy-amount-note');
   const field = () => screen.getByRole('textbox', { name: 'You spend' });
 
+  it('says that the transfer is on its way, with a clock', async () => {
+    show(quote());
+    fireEvent.click(primary());
+    expect(screen.getByTestId('wallet-buy-instruction')).toHaveTextContent('Transfer the amount with these details');
+    fireEvent.click(screen.getByRole('button', { name: 'QR Code' }));
+    expect(screen.getByTestId('wallet-buy-instruction')).toHaveTextContent(
+      'Scan the code with your banking app. Check the remittance info, it is important!',
+    );
+    await transferred();
+    const done = screen.getByTestId('wallet-buy-done');
+    expect(done).toHaveTextContent('Transfer on its way');
+    expect(done).not.toHaveTextContent('Purchase confirmed');
+    expect(done.querySelector('.wtk-done-check circle')).toBeInTheDocument();
+    expect(done).toHaveTextContent('Waiting for the payment');
+  });
+
   it('names a missing amount only after the button, which leads to the field', () => {
     const { update } = show(quote({ state: { kind: 'idle' }, amount: '' }));
     expect(note()).toBeEmptyDOMElement();

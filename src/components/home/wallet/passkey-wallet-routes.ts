@@ -64,7 +64,8 @@ export const WALLET_PATHS: Record<WalletPage, string> = {
 
 // Back on a page returns to this one: the QR or camera page for an address page and for Buy (opened from Receive) and
 // Sell (opened from Send), /wallet for those pages. The KYC page returns to the page named in its URL (walletKycReturn)
-// and only without one to /wallet. Buy and Sell opened from the glass dock return directly to the wallet home.
+// and only without one to /wallet. The glass design puts a selection
+// in between (GLASS_CHOICE).
 export const WALLET_PARENT: Record<WalletSubpage, WalletPage> = {
   receive: 'home',
   'receive-address': 'receive',
@@ -99,7 +100,7 @@ export const WALLET_TITLES: Record<WalletSubpage, string> = {
   ultra: 'DFX Ultra',
   wallets: 'Wallets',
   words: 'Recovery words',
-  exit: 'Open your wallet outside DFX',
+  exit: 'Open in another app',
   revoke: 'Block passkey',
   referral: 'Recommendations',
   support: 'Support',

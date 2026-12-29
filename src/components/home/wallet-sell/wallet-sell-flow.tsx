@@ -1038,6 +1038,8 @@ function SellDone({
   const iban = order.beneficiary?.iban ?? account?.iban;
   const payoutAccount = maskedPayoutAccount(iban) ?? Utils.formatIban(iban) ?? '';
   // wallet-api's states of a payment that did not go to DFX: refused by the network, not sent, or cancelled.
+  // Glass design: a sale just sent says where its Bitcoin are.
+  const justSent = glass && status === 'broadcast';
   const notSent = status === 'rejected' || status === 'failed' || status === 'replaced';
 
   return (
@@ -1051,7 +1053,9 @@ function SellDone({
             </div>
           )}
           <h2 className="wtk-done-title" data-testid="wallet-sell-done-title">
-            {translate('screens/home', status ? SALE_OUTGOING_TITLES[status] : SALE_TITLE)}
+            {justSent
+              ? s('Bitcoin sent to DFX')
+              : translate('screens/home', status ? SALE_OUTGOING_TITLES[status] : SALE_TITLE)}
           </h2>
           {/* A payment wallet-api names as not gone out pays out nothing: only its state, no check and no promise. */}
           {notSent ? null : (
@@ -1061,7 +1065,7 @@ function SellDone({
               </div>
               <span className="wtk-status">
                 <i className="wtk-status-dot" aria-hidden="true" />
-                {s('Payout in preparation')}
+                {s(justSent ? 'Waiting for the Bitcoin network' : 'Payout in preparation')}
               </span>
               <p className="wtk-done-text wsf-done-text">
                 {s(
