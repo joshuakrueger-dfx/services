@@ -461,7 +461,7 @@ test.describe('Fields and quiet buttons', () => {
   });
 
   test('the focus ring of a row in the selection of Send stays inside its card', async ({ page }) => {
-    await openDesk(page, 'unlocked');
+    await openDesk(page, 'unlocked', true);
     await registerThroughGuidance(page);
     const send = await openSelection(page, 'Send');
     await send.getByRole('button', { name: /^Sell / }).focus();
