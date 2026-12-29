@@ -85,6 +85,23 @@ const WATCHED_WALLET = {
   addresses: [],
   secret: null,
 };
+// The account of a hardware wallet with its first address.
+const DEVICE_ACCOUNT = {
+  ...WATCHED_WALLET,
+  id: '0b7c2d4e-5f60-4a1b-9c2d-3e4f5a6b7c8d',
+  kind: 'xpub',
+  addresses: [
+    {
+      blockchain: 'BitcoinRegtest',
+      address: SEND_DESTINATION,
+      scriptType: 'wpkh',
+      descriptor: null,
+      chain: 0,
+      index: 0,
+      syncing: false,
+    },
+  ],
+};
 
 function token(address: string): string {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -413,6 +430,8 @@ export const WALLET_WALKS: Record<string, (page: Page, look: Look) => Promise<vo
       .getByRole('button', { name: 'Add wallet' })
       .click();
     const add = page.getByRole('region', { name: ADD_WALLET_PAGE });
+    await expect(add.getByRole('button', { name: 'Enter' })).toBeVisible();
+    await look('add wallet, the first choice');
     await add.getByRole('button', { name: 'Enter' }).click();
     await add.getByLabel('Words, key or address').fill(SEND_DESTINATION);
     await expect(add.getByTestId('passkey-wallet-recognised')).toBeVisible();
@@ -454,9 +473,19 @@ export const WALLET_WALKS: Record<string, (page: Page, look: Look) => Promise<vo
 
   'the hardware wallets': async (page, look) => {
     await openWallet(page);
+    // The page asks for the device accounts with a query (`?kind=xpub&blockchain=…`).
+    await page.route(/\/v1\/wallet\/wallets(\?.*)?$/, (route) =>
+      route.request().method() === 'GET' ? fulfillJson(route, { items: [DEVICE_ACCOUNT] }) : route.fallback(),
+    );
     await goTo(page, '/wallet/hardware?feature=Passkey');
     await expect(page.getByRole('button', { name: 'Ledger' })).toBeVisible();
+    const account = page.locator('[data-hardware-account]').getByRole('button', { name: /^Show address/ });
+    await expect(account).toBeVisible();
     await look('devices');
+    await account.click();
+    await expect(page.getByTestId('hardware-receive-address')).toBeVisible();
+    await look('address of a device account');
+    await page.getByRole('button', { name: 'Back' }).click();
     await page.getByRole('button', { name: 'Ledger' }).click();
     await expect(page.getByRole('button', { name: 'Connect Ledger with USB' })).toBeVisible();
     await look('connect a device');

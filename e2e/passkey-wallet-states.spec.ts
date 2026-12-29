@@ -4712,13 +4712,22 @@ test.describe('Passkey Spark states', () => {
 
   // The wallet makes no Lightning invoice of its own: Lightning is the wallet's Lightning address (wallet-api's feature
   // lightningAddress, off in this config: DESK_FEATURES names only portfolioHistory), so the page says that Lightning is
-  // not available, also where Lightning is the only network offered besides Bitcoin.
+  // not available, also where Lightning is the only network offered besides Bitcoin. Without Expert mode (off in these
+  // specs, visual/fixtures.ts) Receive names Lightning only for a wallet with a Lightning address, or where a link does.
   test('makes no invoice where only Lightning is offered besides Bitcoin', async ({ page }) => {
     await openSparkWallet(page, SPARK_RUNNING, { config: sparkNetworks(...GATE_BITCOIN, 'Lightning') });
     await page.setViewportSize(DESKTOP);
-    await chooseDeskAction(page, 'Receive');
+    await navigateInApp(page, '/wallet/receive');
     const receive = region(page, 'Receive');
-    await receive.getByRole('button', { name: 'Lightning', exact: true }).click();
+    await expect(receive.getByTestId('passkey-receive-address')).toHaveAttribute('aria-label', /^bcrt1/);
+    await expect(receive.getByRole('button', { name: 'Lightning', exact: true })).toHaveCount(0);
+
+    await navigateInApp(page, '/wallet/receive?network=lightning');
+    await expect(receive.getByRole('button', { name: 'Lightning', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(receive.getByTestId('passkey-receive-address')).toHaveCount(0);
     await expect(receive.getByTestId('passkey-deposit-unavailable')).toHaveText(
       /Lightning is not available for this wallet right now\./,
     );

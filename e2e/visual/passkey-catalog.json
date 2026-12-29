@@ -3660,7 +3660,7 @@
       "id": "receive-lightning-unavailable",
       "source": "src/components/home/wallet/passkey-network-receive.tsx",
       "baseline": "passkey-wallet-states.spec.ts-passkey-receive-lightning-unavailable-desktop",
-      "description": "Receive, network Lightning, where wallet-api offers Lightning without Spark beside Bitcoin: Lightning is not available, no invoice form; the fixture does not turn on wallet-api's feature lightningAddress (desktop)"
+      "description": "Receive, network Lightning, opened by its link where wallet-api offers Lightning without Spark beside Bitcoin: Lightning is not available, no invoice form; the fixture does not turn on wallet-api's feature lightningAddress (desktop)"
     },
     {
       "id": "network-lightning-unavailable",
@@ -4764,7 +4764,7 @@
       "id": "expert-desk-settings-off",
       "source": "src/components/home/wallet/passkey-settings-sheet.tsx",
       "baseline": "passkey-expert-mode.spec.ts-passkey-expert-desk-settings-off",
-      "description": "Settings: Expert mode off in the Display group (switch walletExpertMode), no network choice"
+      "description": "Settings: Expert mode off in the Advanced group (switch walletExpertMode), no network choice"
     },
     {
       "id": "expert-desk-settings-testnet",
@@ -4782,7 +4782,7 @@
       "id": "expert-desk-receive-mainnet",
       "source": "src/components/home/wallet/passkey-network-receive.tsx",
       "baseline": "passkey-expert-mode.spec.ts-passkey-expert-desk-receive-mainnet",
-      "description": "/wallet/receive on Mainnet: the three equal choices Bitcoin, Spark and Lightning, none chosen"
+      "description": "/wallet/receive on Mainnet: the three equal choices On-Chain, Spark and Lightning, On-Chain chosen at once"
     },
     {
       "id": "expert-desk-receive-bitcoin",
@@ -4836,7 +4836,7 @@
       "id": "expert-phone-settings-off",
       "source": "src/components/home/wallet/passkey-settings-sheet.tsx",
       "baseline": "passkey-expert-mode.spec.ts-passkey-expert-phone-settings-off",
-      "description": "Settings: Expert mode off in the Display group (switch walletExpertMode), no network choice (phone)"
+      "description": "Settings: Expert mode off in the Advanced group (switch walletExpertMode), no network choice (phone)"
     },
     {
       "id": "expert-phone-settings-testnet",
@@ -4854,7 +4854,7 @@
       "id": "expert-phone-receive-mainnet",
       "source": "src/components/home/wallet/passkey-network-receive.tsx",
       "baseline": "passkey-expert-mode.spec.ts-passkey-expert-phone-receive-mainnet",
-      "description": "/wallet/receive on Mainnet: the three equal choices Bitcoin, Spark and Lightning, none chosen (phone)"
+      "description": "/wallet/receive on Mainnet: the three equal choices On-Chain, Spark and Lightning, On-Chain chosen at once (phone)"
     },
     {
       "id": "expert-phone-receive-bitcoin",

@@ -182,6 +182,36 @@ test.describe('where more contrast is asked for', () => {
       await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
       expect(await outlines(page, sheet)).toEqual(sheet.map((selector) => `${selector} 1px solid`));
     });
+
+    // The surfaces of further views: walk, step of the walk, selectors.
+    const back = '[data-glass="back"]';
+    for (const [walk, steps] of Object.entries<Record<string, string[]>>({
+      'the sign-in': { 'new wallet': ['.dfx-wallet-auth'] },
+      'the settings, the recovery words and Block passkey': {
+        'recovery words': ['[data-testid="passkey-recovery-warnings"]', back],
+        'recovery words covered': ['.passkey-words-cover'],
+        'recovery words shown': ['.passkey-word'],
+        'open in another app': ['[data-testid="passkey-exit-steps"]', '[data-testid="passkey-exit-steps"] + *', back],
+        'Block passkey': ['label:has(input[type="checkbox"])', back],
+      },
+      'the wallets': { wallets: ['ul[aria-label="Wallets"]', back] },
+      'the hardware wallets': {
+        'address of a device account': ['dl:has([data-testid="hardware-receive-address"])', back],
+      },
+    })) {
+      test(`the surfaces are outlined with ${name}: ${walk}`, async ({ page }) => {
+        await page.emulateMedia(media);
+        const seen: string[] = [];
+        await WALLET_WALKS[walk](page, async (step) => {
+          if (!(step in steps)) return;
+          seen.push(step);
+          expect
+            .soft(await outlines(page, steps[step]), step)
+            .toEqual(steps[step].map((selector) => `${selector} 1px solid`));
+        });
+        expect(seen).toEqual(Object.keys(steps));
+      });
+    }
   }
 });
 
