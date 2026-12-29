@@ -1337,7 +1337,14 @@
     }
   }
 
-  .dfx-wallet-glass :is(.passkey-row, .passkey-disclosure > button, .passkey-icon-button, .passkey-words-cover) {
+  .dfx-wallet-glass
+    :is(
+      .passkey-row,
+      .passkey-disclosure > button,
+      .passkey-icon-button,
+      .passkey-words-cover,
+      .passkey-action-choice > button
+    ) {
     &:focus-visible {
       outline: 2px solid var(--glass-ink);
       outline-offset: -2px;

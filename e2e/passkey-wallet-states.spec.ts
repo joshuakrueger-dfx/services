@@ -889,6 +889,7 @@ test.describe('Passkey receive and send states', () => {
     await expect(review.getByTestId('passkey-review-fiat')).toHaveText(
       `≈ CHF ${SEND_PREPARE_FIAT.chf.amount}${hint}${mark}`,
     );
+    await expect(review.getByTestId('passkey-send-fee-fiat')).toHaveText(`≈ CHF ${SEND_PREPARE_FIAT.chf.fee}${mark}`);
     await expect(review.getByRole('button', { name: 'Confirm and send' })).toBeEnabled();
     await shot(page, 'passkey-send-review-fiat-stale.png');
     await review.getByRole('button', { name: 'Confirm and send' }).click();
@@ -4959,6 +4960,7 @@ test.describe('Passkey send destination states', () => {
     await expect(region(page, 'Scan').getByText('Point the camera at a QR code', { exact: true })).toBeVisible();
     await shot(page, 'passkey-send-camera-any.png');
     const form = await openSendForm(page);
+    await expect(form.getByRole('textbox', { name: 'Address or invoice' })).toBeVisible();
     await shot(page, 'passkey-send-manual-any.png');
     await form.getByRole('button', { name: 'Paste', exact: true }).click();
     await expect(form.locator('#passkey-send-address-note')).toHaveText('Clipboard is empty');

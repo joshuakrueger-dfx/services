@@ -227,6 +227,17 @@ async function openSendByAddress(page: Page, action: 'Send' | 'Senden'): Promise
   await expect(walletPage(page, cameraTitle(action))).toBeVisible({ timeout: 60_000 });
 }
 
+/**
+ * The page of Send behind its selection: the camera, or the page itself where the wallet has no camera to show (Waystone
+ * alone, or no network at all).
+ */
+export function sendPage(page: Page, action: 'Send' | 'Senden' = 'Send'): Locator {
+  const camera = walletPage(page, cameraTitle(action));
+  if (!glassOn()) return camera;
+  const inline = page.getByTestId('waystone-send-inline').or(page.getByTestId('passkey-no-network'));
+  return camera.or(walletPage(page, action).filter({ has: inline }));
+}
+
 export async function chooseDeskAction(page: Page, action: 'Receive' | 'Send' | 'Senden'): Promise<void> {
   const actions = page.getByRole('navigation', { name: action === 'Senden' ? 'Aktionen' : 'Actions' });
   const name = {
@@ -237,7 +248,7 @@ export async function chooseDeskAction(page: Page, action: 'Receive' | 'Send' | 
   const button = actions.getByRole('button', { name });
   // Where Receive offers Buy or Send offers Sell, the action opens its selection first. Send then goes to the camera.
   const choice = walletPage(page, action).locator('.passkey-action-choice');
-  const opened = walletPage(page, action === 'Receive' ? action : cameraTitle(action));
+  const opened = action === 'Receive' ? walletPage(page, action) : sendPage(page, action);
   if (glassOn()) {
     // Once the desk knows that the wallet is empty, the welcome view takes the place of the Actions.
     const welcome = page.getByTestId('passkey-welcome');
@@ -579,11 +590,9 @@ export async function openReceiveAddress(page: Page, network: 'regtest' | 'mainn
   return (await address.getAttribute('aria-label')) ?? '';
 }
 
-/** Leaves a wallet subpage through its Back control (`Send` is its camera page, also where that is named Scan). */
+/** Leaves a wallet subpage through its Back control (`Send` is the page behind its selection, sendPage). */
 export async function backToDesk(page: Page, title: string): Promise<void> {
-  await walletPage(page, title === 'Send' ? cameraTitle() : title)
-    .getByRole('button', { name: 'Back' })
-    .click();
+  await (title === 'Send' ? sendPage(page) : walletPage(page, title)).getByRole('button', { name: 'Back' }).click();
   await expectDesk(page);
 }
 
@@ -727,22 +736,22 @@ export function enterAddress(camera: Locator): Locator {
 }
 
 /**
- * On the open Send page (its camera): enterAddress opens the sheet «Enter address», whose one text field carries the label of the
- * wallet-api of `env` (sendRecipientLabel), in the glass design the form of Send, whose recipient field is always named
- * «Bitcoin address». Returns the sheet or the form, and that field.
+ * On the open Send page (its camera): enterAddress opens the sheet «Enter address», in the glass design the form of Send.
+ * Its recipient field carries the label of the wallet-api of `env` (sendRecipientLabel). Returns the sheet or the form,
+ * and that field.
  */
 export async function openManualRecipient(
   page: Page,
   env: WalletApiConfigEnv,
 ): Promise<{ dialog: Locator; field: Locator }> {
   await enterAddress(walletPage(page, cameraTitle())).click();
+  const label = sendRecipientLabel(await walletApiConfig(env));
   if (glassOn()) {
     const form = walletPage(page, 'Send').getByTestId('passkey-send-form');
-    const field = form.getByRole('textbox', { name: SEND_RECIPIENT_LABEL.bitcoin, exact: true });
+    const field = form.getByRole('textbox', { name: label, exact: true });
     await expect(field).toBeVisible();
     return { dialog: form, field };
   }
-  const label = sendRecipientLabel(await walletApiConfig(env));
   const dialog = page.getByRole('dialog', { name: 'Enter address' });
   const field = dialog.getByRole('textbox', { name: label, exact: true });
   await expect(field).toBeVisible();
