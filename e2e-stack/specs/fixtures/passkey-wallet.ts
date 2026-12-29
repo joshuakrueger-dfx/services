@@ -590,10 +590,20 @@ export async function openReceiveAddress(page: Page, network: 'regtest' | 'mainn
   return (await address.getAttribute('aria-label')) ?? '';
 }
 
+/** Back of a wallet page to the desk: in the glass design over the selection of Receive or Send it was opened from. */
+export async function leaveToDesk(page: Page, region: Locator): Promise<void> {
+  await region.getByRole('button', { name: 'Back' }).click();
+  if (glassOn()) {
+    const choice = page.locator('.passkey-action-choice');
+    await expect(page.getByRole('button', { name: 'Settings' }).or(choice).first()).toBeVisible({ timeout: 30_000 });
+    if (await choice.isVisible()) await page.getByRole('button', { name: 'Back', exact: true }).click();
+  }
+  await expectDesk(page);
+}
+
 /** Leaves a wallet subpage through its Back control (`Send` is the page behind its selection, sendPage). */
 export async function backToDesk(page: Page, title: string): Promise<void> {
-  await (title === 'Send' ? sendPage(page) : walletPage(page, title)).getByRole('button', { name: 'Back' }).click();
-  await expectDesk(page);
+  await leaveToDesk(page, title === 'Send' ? sendPage(page) : walletPage(page, title));
 }
 
 /** The selection the glass design shows behind Receive or Send. */
