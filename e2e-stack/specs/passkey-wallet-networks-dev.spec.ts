@@ -7,8 +7,9 @@
  *
  * This file: the networks of each mode, as wallet-api's DEV profile in the harness offers them (at most Bitcoin, Spark
  * and Lightning on Mainnet, Bitcoin Testnet (Mutinynet) and Waystone on Testnet). What it proves: Receive shows the
- * standard choice of exactly the offered networks of the shown mode; the glass design (switch walletGlassDesign) opens the
- * first of them at once. The account's stored mode decides which mode shows while both offer networks; a link to a network of the other mode says that it is not available and opens no other
+ * standard choice of exactly the offered networks of the shown mode; the glass design (switch walletGlassDesign) opens
+ * the first of them at once. The account's stored mode decides which mode shows while both offer networks; a link to a
+ * network of the other mode says that it is not available and opens no other
  * network. The case of one network per mode is passkey-wallet-networks.spec.ts.
  *
  * The case follows the switch walletExpertMode of the switch set of the run and records it. While it is off, Receive
@@ -76,8 +77,8 @@ async function inApp(page: Page, path: string): Promise<void> {
 }
 
 /**
- * Receive with several `names`: none is chosen at first, and the page asks for one. The glass design opens the first one
- * at once; on Mainnet it calls Bitcoin On-Chain in the choice and names the chosen network by its button alone.
+ * Receive with several `names`: none is chosen at first, and the page asks for one. The glass design opens the first
+ * one at once; on Mainnet it calls Bitcoin On-Chain in the choice and names the chosen network by its button alone.
  */
 async function receiveChoice(page: Page, names: string[]): Promise<void> {
   const glass = switchOn('walletGlassDesign');

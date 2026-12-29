@@ -151,6 +151,7 @@ import {
   walletUnrecognizedProviderCase,
 } from './fixtures/wallet-buy';
 import {
+  expectSaleOnItsWay,
   payForSale,
   pickSaleFlow,
   reviewSale,
@@ -666,9 +667,6 @@ async function pullDown(page: Page) {
 }
 
 /** Whether the loc app of the run pays and receives on the harness's regtest chain (the header). */
-/** A sale DFX was sent and no block holds yet: its row without the glass design, and in it. */
-const SALE_WAITING = /Sale waits for confirmation|Bitcoin sent to DFX|Waiting for the Bitcoin network/;
-
 const CHAIN_SERVED = runSwitchSet() === 'test';
 
 /** Declares a case that needs an address of the regtest chain, a payment on it or a trade for it; else declares none. */
@@ -3928,7 +3926,7 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
           : /^(Sale is being sent to DFX|Sale waits for confirmation|Sale confirmed, DFX is processing it)$/,
         { timeout: 30_000 },
       );
-      await expect(done.getByText('Payout in preparation')).toBeVisible();
+      await expectSaleOnItsWay(done);
     } else {
       await sell.getByRole('button', { name: 'Complete transaction in your wallet' }).click();
       await expect(page.getByText(/Nice! You are all set!/)).toBeVisible({ timeout: 90_000 });
@@ -3956,7 +3954,7 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
     // on its page, never "Sent" with DFX's deposit address as its recipient.
     const history = page.getByRole('region', { name: 'History' });
     const sold = history.getByRole('button').filter({ hasText: 'Sold' });
-    await reloadUntilShown(page, sold.filter({ hasText: SALE_WAITING }));
+    await reloadUntilShown(page, sold.filter({ hasText: 'Sale waits for confirmation' }));
     await expandHistory(history);
     await expect(sold).toHaveCount(1);
     await expect(sold).toContainText(/≈ \+\d+(\.\d{1,2})? [A-Z]{3}/);
@@ -3976,7 +3974,7 @@ test.describe('Passkey wallet: own buy and sell pages', () => {
     // In a block, DFX not done yet: still a sale.
     await mineBlocks(1);
     await expect.poll(() => receivedSats(deposit, 1), { timeout: 60_000 }).toBeGreaterThan(0);
-    await reloadUntilShown(page, sold.filter({ hasNotText: SALE_WAITING }));
+    await reloadUntilShown(page, sold.filter({ hasNotText: 'Sale waits for confirmation' }));
     await expandHistory(history);
     await expect(sold).toHaveCount(1);
     await expect(history.getByRole('button').filter({ hasText: /Sent|Bitcoin gesendet/ })).toHaveCount(0);
