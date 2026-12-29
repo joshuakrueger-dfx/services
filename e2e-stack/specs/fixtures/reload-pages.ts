@@ -18,6 +18,7 @@ import {
   cameraTitle,
   countPasskeySignIns,
   expectDesk,
+  enterAddress,
   glassOn,
   installPrfAuthenticator,
   openReceiveAddress,
@@ -117,7 +118,7 @@ export const PAGES: { path: string; shows: (page: Page) => Promise<void> }[] = [
   {
     path: '/wallet/send',
     shows: async (page) => {
-      await expect(walletPage(page, cameraTitle()).getByRole('button', { name: 'Enter', exact: true })).toBeVisible({
+      await expect(enterAddress(walletPage(page, cameraTitle()))).toBeVisible({
         timeout: 30_000,
       });
     },

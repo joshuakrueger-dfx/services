@@ -719,7 +719,15 @@ export function sendRecipientLabel(config: unknown): string {
 }
 
 /**
- * On the open Send page (its camera): Enter opens the sheet «Enter address», whose one text field carries the label of the
+ * The way from the camera of Send to an address by hand: its tile Enter or, in the glass design, the button Enter address,
+ * which shows while there is no camera picture (the browsers of the harness have no camera, fixtures/qr-camera.ts aside).
+ */
+export function enterAddress(camera: Locator): Locator {
+  return camera.getByRole('button', { name: glassOn() ? 'Enter address' : 'Enter', exact: true });
+}
+
+/**
+ * On the open Send page (its camera): enterAddress opens the sheet «Enter address», whose one text field carries the label of the
  * wallet-api of `env` (sendRecipientLabel), in the glass design the form of Send, whose recipient field is always named
  * «Bitcoin address». Returns the sheet or the form, and that field.
  */
@@ -727,7 +735,7 @@ export async function openManualRecipient(
   page: Page,
   env: WalletApiConfigEnv,
 ): Promise<{ dialog: Locator; field: Locator }> {
-  await walletPage(page, cameraTitle()).getByRole('button', { name: 'Enter', exact: true }).click();
+  await enterAddress(walletPage(page, cameraTitle())).click();
   if (glassOn()) {
     const form = walletPage(page, 'Send').getByTestId('passkey-send-form');
     const field = form.getByRole('textbox', { name: SEND_RECIPIENT_LABEL.bitcoin, exact: true });

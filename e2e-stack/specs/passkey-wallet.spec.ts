@@ -733,6 +733,22 @@ test.describe('Passkey wallet with wallet-api', () => {
       return true;
     };
 
+    /** An empty wallet of the glass design welcomes the visitor in place of the actions: a payment brings them. */
+    const showActions = async (page: Page, address: string): Promise<void> => {
+      test.setTimeout(360_000);
+      await payTo(address, 100_000);
+      await mineBlocks(1);
+      await waitForChainTip(await blockCount());
+      await reloadUntilShown(page, page.getByRole('navigation', { name: 'Actions' }));
+    };
+    /** The same from the desk, whose address the Receive page shows; where the build refuses the chain, the desk shows them. */
+    const showActionsFromDesk = async (page: Page): Promise<void> => {
+      if (!CHAIN_SERVED) return;
+      const address = await openReceiveAddress(page);
+      await backToDesk(page, 'Receive');
+      await showActions(page, address);
+    };
+
     for (const path of ['/wallet/', '/Wallet']) {
       test(`Scan opened at ${path} returns focus (${session})`, async ({ page }) => {
         if (!(await createDeskWallet(page, 'Scan wallet', path))) return;
@@ -742,8 +758,16 @@ test.describe('Passkey wallet with wallet-api', () => {
           return;
         }
         expect(new URL(page.url()).pathname).toBe(path);
+        await showActionsFromDesk(page);
+        // Receive's Back led to /wallet: a link inside the app opens the path again.
+        await page.evaluate((target) => {
+          window.history.pushState({}, '', target);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }, path);
+        await expect(scan).toBeVisible();
+        expect(new URL(page.url()).pathname).toBe(path);
         await scan.click();
-        await expect(walletPage(page, 'Send').getByTestId('passkey-send-camera')).toBeVisible();
+        await expect(walletPage(page, cameraTitle()).getByTestId('passkey-send-camera')).toBeVisible();
         await backToDesk(page, 'Send');
         await expect(scan).toBeFocused();
         expect(new URL(page.url()).pathname).toBe(path);
@@ -766,8 +790,9 @@ test.describe('Passkey wallet with wallet-api', () => {
         return;
       }
 
+      await showActionsFromDesk(page);
       await scan.click();
-      await expect(walletPage(page, 'Send').getByTestId('passkey-send-camera')).toBeVisible();
+      await expect(walletPage(page, cameraTitle()).getByTestId('passkey-send-camera')).toBeVisible();
       await backToDesk(page, 'Send');
       await expect(scan).toBeFocused();
       await settings.click();
@@ -844,7 +869,6 @@ test.describe('Passkey wallet with wallet-api', () => {
       const network = glass ? 'lightning' : 'bitcoin';
       const path = `/wallet?network=${network}&source=desk`;
       if (!(await createDeskWallet(page, 'Actions wallet', path))) return;
-      test.setTimeout(360_000);
       const expectBitcoinPage = async (action: 'receive' | 'send'): Promise<void> => {
         expect(new URL(page.url()).pathname).toBe(`/wallet/${action}`);
         const query = new URL(page.url()).searchParams;
@@ -859,11 +883,7 @@ test.describe('Passkey wallet with wallet-api', () => {
       const actions = page.getByRole('navigation', { name: 'Actions' });
       const send = actions.getByRole('button', { name: 'Send or sell' });
       if (glass) {
-        // An empty wallet welcomes the visitor in place of the actions, so it holds a payment first.
-        await payTo(address, 100_000);
-        await mineBlocks(1);
-        await waitForChainTip(await blockCount());
-        await reloadUntilShown(page, send);
+        await showActions(page, address);
       }
       await chooseDeskAction(page, 'Send');
       await expectBitcoinPage('send');

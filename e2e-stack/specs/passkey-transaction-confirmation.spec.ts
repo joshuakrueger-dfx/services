@@ -66,6 +66,7 @@ import {
   backToAmount,
   backToDesk,
   cameraTitle,
+  enterAddress,
   expectDesk,
   installPrfAuthenticator,
   openReceiveAddress,
@@ -225,7 +226,7 @@ const confirmButton = (page: Page) =>
 async function leaveFailedSend(page: Page): Promise<void> {
   await backToAmount(page, page.getByTestId('passkey-send-review'));
   await page.getByRole('button', { name: 'Back', exact: true }).first().click();
-  await expect(walletPage(page, cameraTitle()).getByRole('button', { name: 'Enter', exact: true })).toBeVisible({
+  await expect(enterAddress(walletPage(page, cameraTitle()))).toBeVisible({
     timeout: 30_000,
   });
   await backToDesk(page, 'Send');
