@@ -1627,6 +1627,25 @@ describe('Add wallet as a page of the glass design', () => {
     expect(heading('Scan QR code')).toBeInTheDocument();
   });
 
+  it.each([
+    ['Words, key or address', /^Enter/],
+    ['Private key (WIF)', /^Private key/],
+    ['Recovery words', /^Recovery words/],
+  ])('keeps what was typed into "%s" when the clipboard answers later', async (label, choice) => {
+    mockRecognize.mockReturnValue({ kind: 'unsupported', reason: 'wrong-network' });
+    await openChoice();
+    click(choice);
+    for (const end of ['resolve', 'reject'] as const) {
+      const pasted = deferred<string>();
+      readText.mockReturnValueOnce(pasted.promise);
+      click('Paste');
+      fireEvent.change(screen.getByLabelText(label), { target: { value: `typed ${end}` } });
+      await act(async () => (end === 'resolve' ? pasted.resolve('late') : pasted.reject(new Error('refused'))));
+      expect(screen.getByLabelText(label)).toHaveValue(`typed ${end}`);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }
+  });
+
   it('leads to the field when the browser does not hand over the clipboard', async () => {
     await openChoice();
     readText.mockRejectedValueOnce(new Error('denied'));

@@ -5,7 +5,8 @@ const mockShownQr: string[] = [];
 
 jest.mock('../contexts/settings.context', () => ({
   useSettingsContext: () => ({
-    translate: (_namespace: string, text: string) => text,
+    translate: (_namespace: string, text: string, params: Record<string, string> = {}) =>
+      text.replace(/{{(\w+)}}/g, (_match, name: string) => params[name]),
   }),
 }));
 jest.mock('react-qr-code', () => ({
@@ -27,6 +28,7 @@ import {
   readLightningAddress,
   type LightningAddressAnswer,
   type LightningAddressSource,
+  type LightningAddressState,
 } from '../components/home/wallet/passkey-lightning-address';
 import {
   PasskeyReceivePanel,
@@ -277,6 +279,34 @@ describe('Receive screen with the Lightning address', () => {
     await act(async () => answer.reject(coded('SessionInvalid', 401)));
     expect(document.body).not.toHaveTextContent('Lightning');
     expectSparkView();
+  });
+
+  // The glass design makes no invoice: without the network Spark the family holds the Lightning address alone.
+  it.each<[string, (() => Promise<LightningAddressState>) | undefined, string]>([
+    ['is off', undefined, 'Lightning is not available for this wallet right now.'],
+    ['is refused', async () => ({ status: 'off' }), 'Lightning is not available for this wallet right now.'],
+    ['cannot be read', () => Promise.reject(null), 'Lightning is not available for this wallet right now.'],
+    [
+      'failed',
+      async () => ({ status: 'failed', errorCode: 'x' }),
+      'Lightning is not available for this wallet right now.',
+    ],
+    ['is pending', async () => ({ status: 'pending' }), LIGHTNING_ADDRESS_PENDING],
+    ['is still read', () => new Promise(() => undefined), 'Loading address …'],
+  ])('says so where the address %s and the wallet has no Spark address', async (_case, read, text) => {
+    render(
+      <PasskeyReceivePanel
+        families={['evm', 'spark']}
+        bitcoinLabel="Bitcoin"
+        readReceive={readReceive}
+        spark={null}
+        readLightningAddress={read}
+        onReceiveError={jest.fn()}
+      />,
+    );
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Lightning' })));
+    expect(screen.getByRole('status')).toHaveTextContent(text);
+    expect(document.body).not.toHaveTextContent('Spark');
   });
 
   it('reads it only while the Spark family is open, again each time it opens', async () => {

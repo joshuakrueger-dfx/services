@@ -12,6 +12,7 @@ import {
 } from './passkey-wallet';
 import { expectWalletApiSideOff } from './switch-off';
 import { waitFor, walletAccountOfCredential, walletApiFeatures, walletDb } from './wallet-api';
+import { fillSecret } from './secrets';
 
 /**
  * The further wallets of the passkey wallet (switch walletManagement) as the specs that import this file reach them
@@ -183,9 +184,9 @@ export async function enterWallet(step: Locator, text: string): Promise<void> {
   const proceed = step.getByRole('button', { name: 'Continue' });
   if (glassOn()) {
     await expect(proceed).toBeDisabled();
-    await field.fill(text);
+    await fillSecret(field, text);
     await expect(step.getByTestId('passkey-wallet-recognised')).toContainText('Recognised');
-  } else await field.fill(text);
+  } else await fillSecret(field, text);
   await proceed.click();
 }
 
@@ -196,7 +197,7 @@ export async function enterWallet(step: Locator, text: string): Promise<void> {
 export async function enterRefused(step: Locator, text: string, sentence: string): Promise<void> {
   const field = await anyWalletField(step);
   const proceed = step.getByRole('button', { name: 'Continue' });
-  await field.fill(text);
+  await fillSecret(field, text);
   if (glassOn()) {
     await expect(proceed).toBeDisabled();
     await field.blur();

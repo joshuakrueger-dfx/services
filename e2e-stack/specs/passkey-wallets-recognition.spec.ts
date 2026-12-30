@@ -60,6 +60,9 @@ import { glassOn, loginWallet, openSettingsGroup } from './fixtures/passkey-wall
 import { passwordWalletOn } from './fixtures/password-wallet';
 import { blockCount, mineBlocks, payTo, receiverAddress } from './fixtures/regtest';
 import { setPriceMockMode, setWalletApiReachable, waitFor, waitForChainTip } from './fixtures/wallet-api';
+import { keepSecretsOutOfArtifacts } from './fixtures/secrets';
+
+keepSecretsOutOfArtifacts();
 
 // The launch arguments of the further-wallets specs (fixtures/further-wallets.ts); the isolated loc build calls its
 // local API http://localhost:3015.
@@ -147,10 +150,7 @@ test.describe('Passkey wallet: Add wallet recognises what the visitor brings', (
     expect(stored.kind).toBe('private-key');
     expect(await walletAddresses(stored.id)).toContain(key.address);
     for (const secret of [key.wif, key.privateKeyHex, name]) {
-      expect(
-        sent.filter((request) => carries(request, secret)),
-        `a request carried ${secret.slice(0, 6)}…`,
-      ).toEqual([]);
+      expect(sent.filter((request) => carries(request, secret)).length, 'a request carried a secret').toBe(0);
     }
   });
 
@@ -183,10 +183,7 @@ test.describe('Passkey wallet: Add wallet recognises what the visitor brings', (
     expect(stored.kind).toBe('private-key');
     expect(await walletAddresses(stored.id)).toContain(key.address);
     for (const secret of [key.wif, key.privateKeyHex, password]) {
-      expect(
-        sent.filter((request) => carries(request, secret)),
-        `a request carried ${secret.slice(0, 6)}…`,
-      ).toEqual([]);
+      expect(sent.filter((request) => carries(request, secret)).length, 'a request carried a secret').toBe(0);
     }
   });
 
@@ -238,10 +235,7 @@ test.describe('Passkey wallet: Add wallet recognises what the visitor brings', (
     expect(stored.kind).toBe('private-key');
     expect(await walletAddresses(stored.id)).toContain(key.address);
     for (const secret of [key.wif, key.privateKeyHex, password, name]) {
-      expect(
-        sent.filter((request) => carries(request, secret)),
-        `a request carried ${secret.slice(0, 6)}…`,
-      ).toEqual([]);
+      expect(sent.filter((request) => carries(request, secret)).length, 'a request carried a secret').toBe(0);
     }
   });
 
@@ -287,10 +281,7 @@ test.describe('Passkey wallet: Add wallet recognises what the visitor brings', (
 
     function expectNotSent(sent: string[], secrets: string[]) {
       for (const secret of secrets) {
-        expect(
-          sent.filter((request) => carries(request, secret)),
-          `a request carried ${secret.slice(0, 6)}…`,
-        ).toEqual([]);
+        expect(sent.filter((request) => carries(request, secret)).length, 'a request carried a secret').toBe(0);
       }
     }
 
@@ -380,10 +371,7 @@ test.describe('Passkey wallet: Add wallet recognises what the visitor brings', (
       () => seedImportAddresses(stored.id),
       (addresses) => addresses.includes(firstAddress),
     );
-    expect(
-      sent.filter((request) => carries(request, mnemonic)),
-      'a request carried the recovery words',
-    ).toEqual([]);
+    expect(sent.filter((request) => carries(request, mnemonic)).length, 'a request carried the recovery words').toBe(0);
   });
 
   test('an output descriptor typed in is recognised and added as watch-only', async ({ page }) => {
@@ -485,9 +473,8 @@ test.describe('Passkey wallet: Add wallet recognises what the visitor brings', (
     if (glassOn()) await sheet.getByRole('button', { name: 'Back' }).click();
     await expectAddChoice(sheet);
     expect(await accountWallets(walletAccountId)).toEqual([]);
-    expect(
-      sent.filter((request) => carries(request, vprv)),
-      'a request carried the private extended key',
-    ).toEqual([]);
+    expect(sent.filter((request) => carries(request, vprv)).length, 'a request carried the private extended key').toBe(
+      0,
+    );
   });
 });

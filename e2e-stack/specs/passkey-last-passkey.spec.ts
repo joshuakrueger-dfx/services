@@ -72,6 +72,9 @@ import {
   walletAccountOfCredential,
 } from './fixtures/wallet-api';
 import type { WalletApiEnv } from './fixtures/wallet-api';
+import { keepSecretsOutOfArtifacts } from './fixtures/secrets';
+
+keepSecretsOutOfArtifacts();
 
 // The password case run on the isolated loc build, which calls its local API; the browser still resolves the hosted names.
 test.use({ launchOptions: { args: [...HOSTED_RESOLVER_ARGS] } });

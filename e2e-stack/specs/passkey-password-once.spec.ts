@@ -48,6 +48,9 @@ import { followSwitch } from './fixtures/follow-switch';
 import { expectNoSettingsEntry, loginWallet, openSettingsGroup } from './fixtures/passkey-wallet';
 import { passwordWalletOn, walletApiFeatureOn } from './fixtures/password-wallet';
 import { setPriceMockMode, setWalletApiReachable, waitFor, walletApiGet } from './fixtures/wallet-api';
+import { keepSecretsOutOfArtifacts } from './fixtures/secrets';
+
+keepSecretsOutOfArtifacts();
 
 // The launch arguments of the further-wallets specs (fixtures/further-wallets.ts); the isolated loc build calls its
 // local API http://localhost:3015.
@@ -95,10 +98,7 @@ async function closeImports(sheet: Locator): Promise<void> {
 
 function expectNotSent(sent: string[], secrets: string[]): void {
   for (const secret of secrets) {
-    expect(
-      sent.filter((request) => carries(request, secret)),
-      `a request carried ${secret.slice(0, 6)}…`,
-    ).toEqual([]);
+    expect(sent.filter((request) => carries(request, secret)).length, 'a request carried a secret').toBe(0);
   }
 }
 

@@ -111,6 +111,15 @@ export function useLightningAddress(
   return active ? state : undefined;
 }
 
+// The read where the Lightning address is all the Spark family offers (no network Spark): without a reader it is off, and
+// a failed read is an answer as well, so the page says what is missing and never stays empty.
+export async function readOnlyLightningAddress(
+  read: (() => Promise<LightningAddressState>) | undefined,
+): Promise<LightningAddressState> {
+  if (read === undefined) return OFF;
+  return read().catch(() => ({ status: 'failed', errorCode: 'read-failed' }));
+}
+
 const KIND_ON = 'min-h-[36px] rounded-full bg-dfxBlue-800 px-3 py-1.5 text-sm text-white';
 const KIND_OFF = 'min-h-[36px] rounded-full border border-dfxGray-500 bg-white px-3 py-1.5 text-sm text-dfxBlue-800';
 
@@ -147,9 +156,33 @@ export function LightningAddressSwitch({
 }
 
 // What the Receive screen says while the Lightning address is not there: being set up, or not available right now.
-// Nothing while it is off, registered or not read yet.
-export function LightningAddressNote({ state }: { state: LightningAddressState | undefined }): JSX.Element | null {
+// Nothing while it is off, registered or not read yet. `only`: the wallet has no Spark address beside it, so the note
+// also stands for these states and names no Spark address.
+export function LightningAddressNote({
+  state,
+  only = false,
+}: {
+  state: LightningAddressState | undefined;
+  only?: boolean;
+}): JSX.Element | null {
   const { translate } = useSettingsContext();
+  if (only && state?.status !== 'registered') {
+    return (
+      <p
+        role="status"
+        data-testid="passkey-lightning-address-only"
+        className="w-full rounded-[16px] bg-dfxGray-300 p-3 text-left text-base font-semibold leading-[24px] text-dfxBlue-800"
+      >
+        {state === undefined
+          ? translate('screens/home', 'Loading address …')
+          : state.status === 'pending'
+            ? translate('screens/home', LIGHTNING_ADDRESS_PENDING)
+            : translate('screens/home', '{{network}} is not available for this wallet right now.', {
+                network: 'Lightning',
+              })}
+      </p>
+    );
+  }
   if (state?.status !== 'pending' && state?.status !== 'failed') return null;
   const [title, hint] =
     state.status === 'pending'

@@ -217,7 +217,10 @@ import {
   waitForSyncJobSuccess,
 } from './fixtures/wallet-api';
 import { createInvitationWallet, expectWalletInvitation, storedInviteKey } from './fixtures/invitation';
+import { keepSecretsOutOfArtifacts } from './fixtures/secrets';
 import { ensurePasskeyPage, PASSKEY_PAGE_ORIGIN } from './passkey-virtual-authenticator';
+
+keepSecretsOutOfArtifacts();
 
 /**
  * wallet-api as the page reaches it: front-api at REACT_APP_API_URL of the stack's frontend build
@@ -611,7 +614,7 @@ async function requestsOutsideTheWallet(
         .filter(([name, value]) => !earlierHeaders.some((item) => item[name] === value))
         .map(([, value]) => value),
     ];
-    for (const word of wordsIn(scanned.join('\n'), words)) problems.push(`the shown word "${word}" goes out`);
+    for (const word of wordsIn(scanned.join('\n'), words)) problems.push('a shown word goes out');
 
     if (problems.length > 0) found.push(`${kindOf(request)}${url.search}: ${problems.join('; ')}`);
   }
@@ -640,7 +643,7 @@ function cookieChanges(before: readonly Cookie[], after: readonly Cookie[], word
   }
   for (const cookie of [...before, ...after]) {
     for (const word of wordsIn(`${cookie.name}\n${cookie.value}`, words)) {
-      changes.push(`the shown word "${word}" is in ${where(cookie)}`);
+      changes.push(`a shown word is in ${where(cookie)}`);
     }
   }
   return changes.filter((item, index) => changes.indexOf(item) === index);
@@ -2464,18 +2467,21 @@ test.describe('Passkey wallet with wallet-api', () => {
       expect(asked).not.toContain(position);
       const expected = words[position - 1];
       const options = (await check.getByRole('button').allInnerTexts()).map((text) => text.trim());
-      expect(options).toContain(expected);
+      expect(options.includes(expected), 'the asked word is an option').toBe(true);
       // Every option is a word of the same list: nothing on the screen gives the answer away.
-      for (const option of options) expect(words).toContain(option);
+      expect(
+        options.every((option) => words.includes(option)),
+        'every option is one of the words',
+      ).toBe(true);
       if (!wrongTried) {
         wrongTried = true;
-        const wrong = options.find((option) => option !== expected) as string;
-        await check.getByRole('button', { name: wrong, exact: true }).click();
+        const wrong = options.findIndex((option) => option !== expected);
+        await check.getByRole('button').nth(wrong).click();
         await expect(feedback).toHaveText('That is not right. Look at your paper again.');
         await expect(check.locator('legend')).toHaveText(legend);
       }
       asked.push(position);
-      await check.getByRole('button', { name: expected, exact: true }).click();
+      await check.getByRole('button').nth(options.indexOf(expected)).click();
       await answered(legend);
     }
     // Twelve words: the check asks RECOVERY_CHALLENGE_SIZE (3) different positions.
@@ -2495,7 +2501,11 @@ test.describe('Passkey wallet with wallet-api', () => {
       const position = Number(/(\d+)/.exec(legend)?.[1]);
       expect(askedAgain).not.toContain(position);
       askedAgain.push(position);
-      await check.getByRole('button', { name: words[position - 1], exact: true }).click();
+      const options = (await check.getByRole('button').allInnerTexts()).map((text) => text.trim());
+      await check
+        .getByRole('button')
+        .nth(options.indexOf(words[position - 1]))
+        .click();
       await answered(legend);
     }
     expect(askedAgain).toHaveLength(3);
@@ -2521,7 +2531,7 @@ test.describe('Passkey wallet with wallet-api', () => {
       'cookies changed since before the reveal, or with a shown word in them',
     ).toEqual([]);
     expect(
-      framesJudged.map((frame) => `${frame} (shown words in it: ${wordsIn(frame, words).join(', ') || 'none'})`),
+      framesJudged.map((frame) => `${frame} (shown words in it: ${wordsIn(frame, words).length})`),
       'WebSocket frames sent from the reveal until Done closed the sheet',
     ).toEqual([]);
   });

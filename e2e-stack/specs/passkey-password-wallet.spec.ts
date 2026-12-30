@@ -112,6 +112,9 @@ import {
 } from './fixtures/password-wallet';
 import { deskAfterReload, walletBuyCases, walletBuyFlowOn } from './fixtures/wallet-buy';
 import { setPriceMockMode, setWalletApiReachable, walletAccountOfCredential, walletDb } from './fixtures/wallet-api';
+import { keepSecretsOutOfArtifacts } from './fixtures/secrets';
+
+keepSecretsOutOfArtifacts();
 
 // The STG and DEV builds call stg.api.dfx.swiss and dev.api.dfx.swiss, which only this browser resolves, to tls-edge.
 test.use({ launchOptions: { args: [...HOSTED_RESOLVER_ARGS] } });
@@ -253,7 +256,7 @@ test.describe('Password wallet on its own (passkey without PRF)', () => {
     expect(regtestReceiveAddress(words!, 0)).toBe(address);
     const bytes = seed.seeds[0].ciphertext.toString('latin1');
     for (const word of words!.split(' ').filter((item) => item.length >= 4)) {
-      expect(bytes.includes(word), `the ciphertext holds "${word}" as plaintext`).toBe(false);
+      expect(bytes.includes(word), 'the ciphertext holds a word as plaintext').toBe(false);
     }
     await page.getByRole('button', { name: 'Done' }).click();
     await page.keyboard.press('Escape');

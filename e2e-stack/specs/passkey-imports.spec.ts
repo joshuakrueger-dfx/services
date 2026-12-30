@@ -50,6 +50,9 @@ import {
   walletAccountOfCredential,
   walletDb,
 } from './fixtures/wallet-api';
+import { fillSecret, keepSecretsOutOfArtifacts } from './fixtures/secrets';
+
+keepSecretsOutOfArtifacts();
 
 const MAX_IMPORTS = 20;
 
@@ -73,7 +76,7 @@ async function addImport(
   refusal?: string,
 ): Promise<string> {
   await sheet.getByRole('button', { name: 'Add existing wallet' }).click();
-  await sheet.getByLabel('Recovery words').fill(input.words);
+  await fillSecret(sheet.getByLabel('Recovery words'), input.words);
   if (input.passphrase !== undefined) {
     await sheet.getByLabel('This wallet uses a BIP39 passphrase (advanced)').check();
     await sheet.getByLabel(/^BIP39 passphrase/).fill(input.passphrase);
@@ -278,7 +281,7 @@ test.describe('Imported wallets of the passkey wallet', () => {
     expect(stored).toMatchObject({ purpose: 'imported-seed', format_version: 1, alg: 'A256GCM' });
     const bytes = stored.ciphertext.toString('latin1');
     for (const plain of [...words.split(' ').filter((word) => word.length >= 4), name, firstAddress]) {
-      expect(bytes.includes(plain), `the ciphertext holds "${plain}" as plaintext`).toBe(false);
+      expect(bytes.includes(plain), 'the ciphertext holds a word or the name as plaintext').toBe(false);
     }
     expect(await slotsOfImport(stored.id)).toEqual([
       { kind: 'passkey-prf', credential_id: await credentialRowId(await device.onlyCredentialId()) },
@@ -309,7 +312,8 @@ test.describe('Imported wallets of the passkey wallet', () => {
     await sheet.getByRole('button', { name: 'Show recovery words' }).click();
     const shown = sheet.getByRole('listitem').filter({ hasText: /^\d+\. / });
     await expect(shown).toHaveCount(12, { timeout: 30_000 });
-    expect((await shown.allInnerTexts()).map((text) => text.replace(/^\d+\.\s*/, '').trim()).join(' ')).toBe(words);
+    const texts = (await shown.allInnerTexts()).map((text) => text.replace(/^\d+\.\s*/, '').trim());
+    expect(texts.join(' ') === words, 'the words shown are the words added').toBe(true);
   });
 
   test('a BIP39 passphrase opens its own wallet', async ({ page }) => {

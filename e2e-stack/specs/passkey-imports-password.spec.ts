@@ -51,6 +51,9 @@ import {
   walletApiGet,
   walletDb,
 } from './fixtures/wallet-api';
+import { fillSecret, keepSecretsOutOfArtifacts } from './fixtures/secrets';
+
+keepSecretsOutOfArtifacts();
 
 /**
  * The isolated loc build on DEV's wallet-api profile, in both switch sets: the position of wallet-api's feature
@@ -221,7 +224,7 @@ test.describe('Imported wallets of a password account', () => {
     const name = 'E2E password savings';
     let sheet = await openImportsSheet(page);
     await sheet.getByRole('button', { name: 'Add existing wallet' }).click();
-    await sheet.getByLabel('Recovery words').fill(words);
+    await fillSecret(sheet.getByLabel('Recovery words'), words);
     const preview = sheet.locator('p', { hasText: 'First address' }).locator('b');
     await expect(preview).toHaveText(regtestReceiveAddress(words, 0), { timeout: 30_000 });
     // The note names the factor of this account.
@@ -240,7 +243,7 @@ test.describe('Imported wallets of a password account', () => {
       name,
       regtestReceiveAddress(words, 0),
     ]) {
-      expect(bytes.includes(plain), `the ciphertext holds "${plain}" as plaintext`).toBe(false);
+      expect(bytes.includes(plain), 'the ciphertext holds a word or the name as plaintext').toBe(false);
     }
     expect(await slotsOfImport(stored.id)).toEqual([{ kind: 'passphrase', credential_id: null }]);
     await waitForImportSynced(stored.id);

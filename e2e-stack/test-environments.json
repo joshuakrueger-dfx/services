@@ -93,6 +93,7 @@
   "response-times.spec.ts": { "ci": true, "dev": false, "stg": false, "prd": false },
   "route-coverage.spec.ts": { "ci": true, "dev": false, "stg": false, "prd": false },
   "screen-sync.spec.ts": { "ci": true, "dev": false, "stg": false, "prd": false },
+  "secrets.unit.spec.ts": { "ci": true, "dev": false, "stg": false, "prd": false },
   "sell-payment-chain.spec.ts": { "ci": true, "dev": false, "stg": false, "prd": false },
   "sell-swap.spec.ts": { "ci": true, "dev": false, "stg": false, "prd": false },
   "sell-wallet-aml.spec.ts": { "ci": true, "dev": false, "stg": false, "prd": false },

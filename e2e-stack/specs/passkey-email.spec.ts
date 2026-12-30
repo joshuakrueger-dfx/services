@@ -72,7 +72,10 @@ import {
   walletApiPost,
   walletDb,
 } from './fixtures/wallet-api';
+import { keepSecretsOutOfArtifacts } from './fixtures/secrets';
 import { refusePromptBeforeClick } from './passkey-virtual-authenticator';
+
+keepSecretsOutOfArtifacts();
 
 /**
  * The isolated loc build on DEV's wallet-api profile, in both switch sets: which of wallet-api's features it has on is

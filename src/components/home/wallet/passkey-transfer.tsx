@@ -54,6 +54,7 @@ import { bindScannedDestination, DESTINATION_NOT_SCANNED } from './passkey-scann
 import {
   LightningAddressNote,
   LightningAddressSwitch,
+  readOnlyLightningAddress,
   useLightningAddress,
   type LightningAddressState,
 } from './passkey-lightning-address';
@@ -926,7 +927,9 @@ export function PasskeyReceivePanel({
 
   // The Spark family also offers the wallet's Lightning address once wallet-api answers it registered; the card then
   // shows the one the user chose, with its QR code, copy and share.
-  const lightning = useLightningAddress(family === 'spark' ? readLightningAddress : undefined);
+  const lightningOnly = family === 'spark' && spark === null;
+  const readLightning = lightningOnly ? () => readOnlyLightningAddress(readLightningAddress) : readLightningAddress;
+  const lightning = useLightningAddress(family === 'spark' ? readLightning : undefined);
   const [lightningChosen, setLightningChosen] = useState(false);
   // Every change of the open family, by a button or by a new list of families, starts again on the Spark address.
   useEffect(() => {
@@ -979,7 +982,7 @@ export function PasskeyReceivePanel({
         whole={shownLightning}
         notice={
           <>
-            <LightningAddressNote state={lightning} />
+            <LightningAddressNote state={lightning} only={lightningOnly} />
             {dfxUnreachable ? <ReceiveDfxNotice /> : null}
           </>
         }
