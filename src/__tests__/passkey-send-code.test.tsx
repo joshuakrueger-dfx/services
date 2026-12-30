@@ -18,7 +18,12 @@ jest.mock('../components/home/wallet/passkey-scanned-destination', () => ({
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { GlassDesignContext } from '../components/home/wallet/passkey-glass/context';
-import { PasskeySendForm, preloadSendGlass, sendGlassCode } from '../components/home/wallet/passkey-send-views';
+import {
+  PasskeySendForm,
+  preloadSendGlass,
+  SendDoneScreen,
+  sendGlassCode,
+} from '../components/home/wallet/passkey-send-views';
 import { PasskeySendPanel } from '../components/home/wallet/passkey-transfer';
 import { FeatureFlags } from '../config/feature-flags';
 
@@ -89,6 +94,12 @@ it('keeps the scanned recipient and its pending check through a failed load, and
   expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
   expect(checkDestination).toHaveBeenCalledTimes(1);
   expect(send).not.toHaveBeenCalled();
+});
+
+it('shows a page at once when its code was loaded before', async () => {
+  await preloadSendGlass();
+  render(<SendDoneScreen headingRef={{ current: null }} amount="1 BTC" facts={[]} status={null} onDone={jest.fn()} />);
+  expect(screen.getByTestId('passkey-send-done')).toBeInTheDocument();
 });
 
 it('lets an error of the form itself go on to the app, not into the notice of a failed load', async () => {

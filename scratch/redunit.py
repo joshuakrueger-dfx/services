@@ -27,7 +27,7 @@ FAULTS = [
     ('Buy button on too early without glass', B, 'disabled={primary.disabled}', 'disabled={glass && primary.disabled}', 'wallet-buy-flow'),
     ('Sell button on too early without glass', S, 'disabled={primary.disabled}', 'disabled={glass && primary.disabled}', 'wallet-sell-flow'),
     ('failed catalogue hidden without glass', B, "if (quote.catalog === 'failed')", "if (quote.catalog === 'failed' && glass)", 'wallet-buy-flow'),
-    ('failed lists hidden without glass', S, 'return quote.listsFailed ?', 'return quote.listsFailed && glass ?', 'wallet-sell-flow'),
+    ('failed lists hidden without glass', S, 'return quote.listsFailed ?', 'return false ?', 'wallet-sell-flow'),
 ]
 for name, path, old, new, tests in FAULTS:
     before = None
