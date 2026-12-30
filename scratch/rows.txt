@@ -1,5 +1,4 @@
 test-run 2026-12-30T10:07:56Z 1071.714 8 pass e2e/stack setup
-test-run 2026-12-30T10:25:15Z 350.612 8 pass e2e/passkey confirmation
 test-run 2026-12-30T10:31:07Z 87.250 8 pass e2e/passkey wallet functions
 test-run 2026-12-30T06:32:03Z 5.258 18 pass jest/passkey business
 test-run 2026-12-30T06:32:53Z 35.647 18 pass jest/passkey desk
