@@ -2766,7 +2766,6 @@
     --notch: 4px;
     inline-size: 28px;
     block-size: 28px;
-    margin-block: calc(var(--wtk-gap) * -1 - 10px);
     border: 0;
     border-radius: 50%;
     background: var(--glass-ground);
@@ -2907,7 +2906,6 @@
 
   .dfx-wallet-glass .wtk-group-title {
     flex: none;
-    margin: 0 0 calc(4px - var(--wtk-gap));
     font-size: 14px;
     font-weight: 600;
     line-height: 1.3;

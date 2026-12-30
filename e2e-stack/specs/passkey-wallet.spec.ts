@@ -126,6 +126,7 @@ import {
   registerPasswordWallet,
   registerWallet,
   reloadUntilShown,
+  sendPage,
   reopenSell,
   sendContinue,
   settingsStep,
@@ -1136,6 +1137,27 @@ test.describe('Passkey wallet with wallet-api', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
     await loginWallet(page);
     expect(await openReceiveAddress(page)).toBe(address);
+  });
+
+  // chooseDeskAction clicks again where the page did not open, so a lost first click would not show there.
+  it('one click on Send and one on Receive open their page once the desk has settled', async ({ page }) => {
+    test.setTimeout(240_000);
+    await installPrfAuthenticator(page);
+    await openWallet(page);
+    await registerWallet(page, 'Single click wallet');
+    const address = await openReceiveAddress(page);
+    await backToDesk(page, 'Receive');
+    await payTo(address, 50_000);
+    const received = page.getByRole('region', { name: 'History' }).getByRole('button', { name: /Received Bitcoin/ });
+    await reloadUntilShown(page, received);
+    const actions = page.getByRole('navigation', { name: 'Actions' });
+    await actions.getByRole('button', { name: /^Send( or sell)?$/ }).click();
+    const send = walletPage(page, 'Send').or(sendPage(page)).first();
+    await expect(send).toBeVisible();
+    await send.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(received).toBeVisible();
+    await actions.getByRole('button', { name: /^Receive( or buy)?$/ }).click();
+    await expect(walletPage(page, 'Receive')).toBeVisible();
   });
 
   // The wallet is a product of its own (owner decision of 2026-12-10): neither the unlock form nor the open wallet
