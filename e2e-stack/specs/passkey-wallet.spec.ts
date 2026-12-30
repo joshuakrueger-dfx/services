@@ -1653,7 +1653,10 @@ test.describe('Passkey wallet with wallet-api', () => {
     const pending = history.getByRole('button').filter({ hasText: 'Sent, waiting for confirmation' });
     await reloadUntilShown(page, pending);
     await expect(pending).toHaveCount(1);
-    await expect(pending).toContainText('0.00015');
+    // The amount alone, or with the network fee once the sync service has seen the payment in the mempool.
+    const { fees } = await bitcoinRpc<{ fees: { base: number } }>('getmempoolentry', [sent.txid]);
+    const withFee = String((15_000 + Math.round(fees.base * 100_000_000)) / 100_000_000);
+    await expect(pending).toContainText(new RegExp(`-(0\\.00015|${withFee.replace('.', '\\.')}) BTC`));
     // Once the sync service has seen the broadcast payment in the mempool, it is also in the chain history, unconfirmed:
     // the row stays one row, and the transaction page, which reads the history first, opens that entry.
     await expect(async () => {
