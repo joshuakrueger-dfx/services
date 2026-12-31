@@ -2458,11 +2458,11 @@
     /* In a card of a linked transaction the copy sign has the size and the place it has in the facts above. */
     & li button:has(> .passkey-copy-icon) {
       margin-inline-end: -12px;
+    }
 
-      & > svg {
-        inline-size: 24px;
-        block-size: 24px;
-      }
+    & li button > .passkey-copy-icon {
+      inline-size: 24px;
+      block-size: 24px;
     }
 
     /* No line below the last row of a card. */
@@ -2982,12 +2982,12 @@
 
     & > .passkey-send-notices:not(:empty) {
       margin-block-start: 8px;
-
-      /* Without the tools below it, the notice keeps their distance from the lower edge. */
-      &:not(:has(+ .passkey-send-tiles)) {
-        margin-block-end: calc(var(--glass-gutter) + env(safe-area-inset-bottom));
-      }
     }
+  }
+
+  /* Without the tools below them, the notices of the camera keep the distance of the tools from the lower edge. */
+  .dfx-wallet-glass .passkey-camera-surface > .passkey-send-notices:not(:empty, :has(+ .passkey-send-tiles)) {
+    margin-block-end: calc(var(--glass-gutter) + env(safe-area-inset-bottom));
   }
 
   /* The measured surface starts below the bar. The camera column includes that bar and both safe areas. */
