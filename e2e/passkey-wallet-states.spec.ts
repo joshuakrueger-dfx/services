@@ -646,6 +646,8 @@ test.describe('Passkey invitation states', () => {
 
     await release?.();
     await expect(page.getByRole('status')).toBeVisible();
+    // One line is a pill (48px high); a message of several lines is a card, not an oval.
+    await expect(page.getByRole('status')).toHaveCSS('border-radius', '26px');
     await expect(page.getByRole('button', { name: /^Receive( or buy)?$/ })).toBeEnabled();
     await shot(page, 'passkey-home-invitation-failed.png');
   });
@@ -5149,6 +5151,9 @@ test.describe('Passkey send destination states', () => {
     const refused = page.getByTestId('passkey-spark-destination-unavailable');
     await expect(refused.getByRole('status')).toHaveText('Lightning is not available for this wallet right now.');
     await expect(refused.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+    // It has the column of the other steps of Send (380px on this window), without a second gutter.
+    const backBox = await refused.getByRole('button', { name: 'Back', exact: true }).boundingBox();
+    expect(backBox && [Math.round(backBox.x), Math.round(backBox.width)]).toEqual([380, 520]);
     // The refusal is the Lightning stage of the send page (passkey-transfer.tsx, passkey-send-lightning), so that frame is
     // there; inside it nothing of a Lightning payment opens: no amount entry, no confirmation, no merchant offer.
     const stage = page.getByTestId('passkey-send-lightning');

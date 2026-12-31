@@ -274,7 +274,7 @@
     text-align: center;
     top: calc(12px + env(safe-area-inset-top));
     bottom: auto;
-    border-radius: var(--glass-pill);
+    border-radius: var(--glass-group-radius);
     width: max-content;
     max-width: calc(100% - 2 * var(--glass-gutter));
   }
@@ -369,7 +369,7 @@
     animation: none;
   }
 
-  .dfx-wallet-glass div[data-testid='passkey-mode-loading'] {
+  .dfx-wallet-glass div:is([data-testid='passkey-mode-loading'], [data-testid='passkey-trade-pending']) {
     color: var(--glass-ink);
 
     & > :first-child:not(.sr-only) {
@@ -2340,6 +2340,21 @@
     }
   }
 
+  /* A step without the sign-in card draws its way back itself (passkey-login-frame.tsx): Back stands where it stands on
+     every page, and the step has the same column. The frame pulls itself up by 20px, which the first line gives back. */
+  .dfx-wallet-glass [data-testid='passkey-flow'] > [data-testid='passkey-flow-back'] {
+    padding-block-start: calc(
+      20px + var(--glass-page-top) - var(--dfx-page-padding-top, 20px) + env(safe-area-inset-top, 0px)
+    );
+    padding-inline: 20px;
+  }
+
+  @media (min-width: 640px) {
+    .dfx-wallet-glass [data-testid='passkey-flow']:has(> [data-testid='passkey-flow-back']) > * {
+      padding-inline: var(--glass-gutter);
+    }
+  }
+
   @media (min-width: 640px) and (min-height: 501px) {
     #app-root.dfx-wallet-glass main.passkey-fit-main {
       padding-block-start: 0;
@@ -2661,6 +2676,18 @@
 
   .dfx-wallet-glass main.passkey-receive-main {
     font-family: var(--passkey-font);
+  }
+
+  .dfx-wallet-glass .passkey-receive-stage > .bg-dfxGray-300.mx-5 {
+    margin-inline: var(--glass-gutter);
+  }
+
+  /* The stage of Receive takes the page to the screen edges on a phone (useReceiveMain). While the page only loads, or
+     could not load, there is no stage and the page padding is the gutter of the bar. */
+  @media (max-width: 639px) {
+    .dfx-wallet-glass main.passkey-receive-main:not(:has(.passkey-receive-stage)) .passkey-page-head {
+      padding-inline: 0;
+    }
   }
 
   /* Receive: the code with its address in one line, then the buttons. The code gives its height to a small screen, and
@@ -2987,8 +3014,15 @@
   }
 
   /* The page brings the gutter already. */
-  .dfx-wallet-glass [data-testid='waystone-send-inline'] {
+  .dfx-wallet-glass [data-testid='waystone-send-inline'],
+  .dfx-wallet-glass main.passkey-page-main [data-testid='passkey-spark-destination-unavailable'],
+  .dfx-wallet-glass main.passkey-page-main [data-testid^='passkey-trade-'].px-4,
+  .dfx-wallet-glass main.passkey-page-main > section > div > [role='alert'].px-4 {
     padding-inline: 0;
+  }
+
+  .dfx-wallet-glass main.passkey-page-main [data-testid='passkey-send-networks'] .bg-dfxGray-300.mx-4 {
+    margin-inline: 0;
   }
 
   /* The surface positions the video. The finder still uses only the space above the notices and tools. */
