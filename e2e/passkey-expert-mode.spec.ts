@@ -539,7 +539,7 @@ for (const size of Object.keys(SIZES) as Size[]) {
       const back = await page.locator('[data-glass="back"]').boundingBox();
       expect(back && [Math.round(back.x), Math.round(back.y)]).toEqual(size === 'phone' ? [16, 12] : [376, 24]);
       const confirm = await send.getByTestId('waystone-confirm').boundingBox();
-      expect(confirm && Math.round(confirm.x)).toBe(size === 'phone' ? 16 : 380);
+      expect(confirm && Math.round(confirm.x)).toBe(size === 'phone' ? 16 : 376);
       await expect(page.getByTestId('passkey-deposit-network')).toHaveCSS('font-family', /^"DFX Passkey Inter"/);
       await shot(page, `passkey-expert-${size}-send-waystone-review.png`);
       // The result in the structure of every network's Send.

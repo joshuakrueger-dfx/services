@@ -202,6 +202,17 @@
         line-height: 26px;
         letter-spacing: normal;
       }
+
+      /* The title stands as far from the round Back button as on the pages. */
+      &[data-back] {
+        gap: 12px;
+      }
+    }
+
+    /* A neutral notice inside the white card stands out from it, like the red one. */
+    & [data-testid='passkey-login-notice'] {
+      border-radius: 16px;
+      background: var(--glass-ground);
     }
 
     & .dfx-wallet-auth-content button.w-full {
@@ -1437,6 +1448,12 @@
       border-end-start-radius: var(--glass-group-radius);
       border-end-end-radius: var(--glass-group-radius);
     }
+
+    /* The line that closes the list keeps its distance from the card's edge. */
+    & > p.pb-1:last-child,
+    & > .passkey-history-rows:not([data-long]) > p.pb-1:last-child {
+      padding-block-end: 16px;
+    }
   }
 
   .dfx-wallet-glass [data-testid='passkey-spark-history'] {
@@ -1472,6 +1489,24 @@
         background: var(--glass-ground);
       }
     }
+
+    /* The card of the payments ends above the button for older ones. */
+    & > [data-testid='passkey-spark-payment']:has(+ [data-testid='passkey-spark-history-more']) {
+      border-block-end: 0;
+      border-end-start-radius: var(--glass-group-radius);
+      border-end-end-radius: var(--glass-group-radius);
+    }
+
+    & > button[data-testid='passkey-spark-history-more'] {
+      margin-block-start: 12px;
+    }
+  }
+
+  /* The progress of a Lightning payment and the note of its on-chain fallback are cards like the others. */
+  .dfx-wallet-glass :is([data-testid='passkey-spark-progress'], [data-testid='passkey-send-review-fallback']) {
+    padding-inline: var(--glass-gutter);
+    border-color: transparent;
+    border-radius: var(--glass-group-radius);
   }
 
   .dfx-wallet-glass [data-glass='fold'] {
@@ -2009,7 +2044,9 @@
     }
   }
 
-  .dfx-wallet-glass :is(main.passkey-step-main, .dfx-wallet-auth, [role='dialog']) input[type='checkbox'] {
+  .dfx-wallet-glass
+    :is(main.passkey-step-main, main.passkey-review-main, .dfx-wallet-auth, [role='dialog'])
+    input[type='checkbox'] {
     appearance: none;
     flex-shrink: 0;
     inline-size: 24px;
@@ -2112,6 +2149,13 @@
       padding-block: 0;
       color: inherit;
       text-align: center;
+    }
+
+    /* A note on the review is a card like the figures; the gap of the page sets its distance. */
+    & .passkey-review > :is([data-testid='passkey-speed-up-hint'], [data-testid='passkey-speed-up-high-fee']) {
+      margin-block: 0;
+      padding: 12px var(--glass-gutter);
+      text-align: start;
     }
 
     & .passkey-review-actions {
@@ -2361,6 +2405,11 @@
     }
   }
 
+  /* A step of Send has the column of its page (528px between the gutters), not one of its own. */
+  .dfx-wallet-glass main [class~='max-w-[520px]'] {
+    max-inline-size: 528px;
+  }
+
   /* The page of a transaction: its title stands beside the back button, as on every other page. */
   .dfx-wallet-glass main.passkey-tx-main {
     font-family: var(--passkey-font);
@@ -2404,6 +2453,21 @@
       inline-size: var(--glass-circle);
       block-size: var(--glass-circle);
       padding: 0;
+    }
+
+    /* In a card of a linked transaction the copy sign has the size and the place it has in the facts above. */
+    & li button:has(> .passkey-copy-icon) {
+      margin-inline-end: -12px;
+
+      & > svg {
+        inline-size: 24px;
+        block-size: 24px;
+      }
+    }
+
+    /* No line below the last row of a card. */
+    & section > ul > li:last-child {
+      border-block-end: 0;
     }
   }
 
@@ -2453,6 +2517,11 @@
       color: var(--glass-ink);
       font-size: 16px;
       line-height: 1.5;
+    }
+
+    /* The state of a ticket in the bar ends at the page's edge, like the messages below it. */
+    & span.mr-3:has(> .passkey-support-badge) {
+      margin-inline-end: 0;
     }
 
     & .passkey-support-badge {
@@ -2581,6 +2650,13 @@
 
     & .justify-between:has(> .uppercase) {
       inline-size: 100%;
+    }
+
+    /* The second action beside the blue one is gray glass, as everywhere. */
+    & .justify-between > button.uppercase:first-child:not(:only-child, :disabled) {
+      border-color: transparent;
+      background: var(--glass-button-glaze), var(--glass-button-fill);
+      box-shadow: var(--glass-button-edge);
     }
 
     & label.text-start {
@@ -2906,6 +2982,11 @@
 
     & > .passkey-send-notices:not(:empty) {
       margin-block-start: 8px;
+
+      /* Without the tools below it, the notice keeps their distance from the lower edge. */
+      &:not(:has(+ .passkey-send-tiles)) {
+        margin-block-end: calc(var(--glass-gutter) + env(safe-area-inset-bottom));
+      }
     }
   }
 
