@@ -3015,6 +3015,7 @@
 
   /* The page brings the gutter already. */
   .dfx-wallet-glass [data-testid='waystone-send-inline'],
+  .dfx-wallet-glass [data-testid='passkey-fiat-dfx'],
   .dfx-wallet-glass main.passkey-page-main [data-testid='passkey-spark-destination-unavailable'],
   .dfx-wallet-glass main.passkey-page-main [data-testid^='passkey-trade-'].px-4,
   .dfx-wallet-glass main.passkey-page-main > section > div > [role='alert'].px-4 {
